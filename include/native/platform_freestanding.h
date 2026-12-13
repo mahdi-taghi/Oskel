@@ -5,23 +5,27 @@
 
 #include "platform.h"
 
-// Freestanding `Platform` for the AOT runtime (PHASE 7c).
-//
-// This is the second implementation of the `Platform` contract, next to
-// `PlatformPosix`. It reaches the kernel directly (Linux x86-64 `syscall`)
-// and never calls libc, so the same code can be linked into a generated
-// binary that has no runtime to install. The dev engine keeps using
-// `PlatformPosix`; nothing here is on the hosted hot path.
-//
-// Only Linux x86-64 has a backend today. On any other host the class still
-// compiles (the dev library must build on Windows and on every CI compiler)
-// but every operation throws, so a caller cannot silently get the hosted
-// behaviour under a freestanding name.
+/**
+ * Freestanding `Platform` for the AOT runtime (PHASE 7c).
+ *
+ * This is the second implementation of the `Platform` contract, next to
+ * `PlatformPosix`. It reaches the kernel directly (Linux x86-64 `syscall`)
+ * and never calls libc, so the same code can be linked into a generated
+ * binary that has no runtime to install. The dev engine keeps using
+ * `PlatformPosix`; nothing here is on the hosted hot path.
+ *
+ * Only Linux x86-64 has a backend today. On any other host the class still
+ * compiles (the dev library must build on Windows and on every CI compiler)
+ * but every operation throws, so a caller cannot silently get the hosted
+ * behaviour under a freestanding name.
+ */
 class PlatformFreestanding final : public Platform {
  public:
-  // The allocator's backing region is mapped lazily, `regionSize` bytes at a
-  // time. The default is generous for the small programs the AOT backend emits
-  // today; the parameter exists so tests can force exhaustion.
+  /**
+   * The allocator's backing region is mapped lazily, `regionSize` bytes at a
+   * time. The default is generous for the small programs the AOT backend emits
+   * today; the parameter exists so tests can force exhaustion.
+   */
   explicit PlatformFreestanding(std::size_t regionSize = 1u << 20) noexcept
       : regionSize_(regionSize) {}
 
@@ -59,9 +63,11 @@ class PlatformFreestanding final : public Platform {
   // the caller report a clear error instead of calling a wrong address.
   void* lookupSymbol(const char* name) override;
 
-  // The freestanding shim has no view of the machine: the real value comes from
-  // the boot loader's memory map, which the generated `oskel_mem_size` reads.
-  // Returning 0 keeps `memSize()` honest here instead of inventing a number.
+  /**
+   * The freestanding shim has no view of the machine: the real value comes from
+   * the boot loader's memory map, which the generated `oskel_mem_size` reads.
+   * Returning 0 keeps `memSize()` honest here instead of inventing a number.
+   */
   std::uint64_t physicalMemory() const override { return 0; }
 
  private:
