@@ -65,6 +65,11 @@ may change between minor versions.
   own output back, prints `N passed, M failed` and one clickable line per
   failure that opens the test at the line that raised -- naming the test's
   source rather than the runner the tool generates under `target/`.
+- VS Code: **Oskel: Preview UI** runs a file with `--dump` and paints its
+  display list as SVG in a webview, with the widget tree beside it and an
+  inspector for the selected widget. A click on the canvas or a tree row
+  answers the deepest widget under the point; the geometry is the program's
+  own output, so the preview cannot disagree with the file.
 - NetBeans: **Preview UI** runs an Oskel file with `--dump` and paints its
   display list (`std.ui.commands`) in a tab, with the widget tree
   (`std.ui.describe`) beside it. The dump is the program's own output, so the
