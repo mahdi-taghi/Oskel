@@ -10,6 +10,18 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`x as T`: a checked downcast (BACKLOG item 43d).** `any` is the only
+  dynamic type, and `as` is the checked way back out of it: the compiler tests
+  `type(v) == "T"` -- the same comparison a `match` type pattern builds -- and
+  raises `cannot cast 'X' to 'T'` otherwise, naming both types. The target is
+  one runtime type name (`int`, `float`, `double`, `bool`, `string`, `error`,
+  `array`, `map`, `function`, `range`) or a class name; `T?` and `T | U` are
+  rejected because `match` handles alternatives. A cast is a type test, not a
+  conversion (`1 as double` fails; `double(1)` converts), and no test is
+  emitted when the compiler already knows the type. Front-end only, so the VM,
+  the compiled image and WebAssembly agree by construction
+  (`tests/native_build_any_cast.oskl`, `oskel.build_binary_any_cast`,
+  `oskel.build_wasm_any_cast`; `tests/errors/cast_*.oskl` pin the rejections).
 - **arm64: string concatenation, indexing, iteration, `length` and ordering.**
   `a + b` on two strings allocates a fresh `AotString` (byte concatenation,
   valid UTF-8); `<`/`<=`/`>`/`>=` compare byte-wise lexicographically like the
