@@ -149,6 +149,7 @@ The language surface this reference documents is implemented on the development 
    - [12.39 Database API](#1239-database-api)
    - [12.40 Compression](#1240-compression)
    - [12.41 Zstandard](#1241-zstandard)
+   - [12.42 Tar archives](#1242-tar-archives)
 13. [Errors and diagnostics](#13-errors-and-diagnostics)
    - [13.1 Recovering from an error: `pcall`](#131-recovering-from-an-error-pcall)
    - [13.2 Errors as values](#132-errors-as-values)
@@ -6483,6 +6484,34 @@ import std.zstd.*;
 
 let packed = encode(std.bytes.fromString("hello"));
 print(std.bytes.toString(decode(packed))); // "hello"
+```
+
+### 12.42 Tar archives
+
+`std.tar` reads and writes tar archives: ustar, plus the PAX extended header
+and the GNU long-name records a `tar` writes for a long or non-ASCII path.
+`entries` walks the 512-byte headers and answers one map per entry (`name`,
+`data`, `type`, `mode`, `mtime`, `linkname`, `size`); `names`, `has` and
+`extract` look one up; `create` writes an archive from maps carrying `name`
+and `data`, with an optional `type` (`"file"`, `"dir"`, `"symlink"`), `mode`,
+`mtime` and `linkname`. Every header checksum is verified, a path that fits
+ustar is split over its prefix field, and a longer one gets a PAX `path`
+record.
+
+| Function | Description |
+| --- | --- |
+| `entries(bytes)` | One map per entry, with the file contents. |
+| `names(bytes)` | The entry names, in archive order. |
+| `has(bytes, name)` | Whether the archive holds `name`. |
+| `extract(bytes, name)` | The contents of the regular-file entry `name`. |
+| `create(entries)` | A tar archive holding the given entry maps. |
+
+```oskl
+import std.tar.*;
+import std.bytes.*;
+
+let archive = create([{ name: "a.txt", data: fromString("hello") }]);
+print(toString(extract(archive, "a.txt"))); // "hello"
 ```
 
 ## 13. Errors and diagnostics

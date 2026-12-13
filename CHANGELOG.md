@@ -10,6 +10,15 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+
+- **`std.tar`, the tar archive layer.** `entries`, `names`, `has` and
+  `extract` read ustar archives (including the PAX extended header and the GNU
+  long-name records), verifying every header checksum; `create` writes files,
+  directories and symlinks, splitting a long path over the ustar prefix field
+  and falling back to a PAX `path` record. `tests/check_tar_interop.py` checks
+  both directions against Python's `tarfile`.
+
+### Added
 - NetBeans: a project answers *Rebuild* (`clean` then `build`) and the project
   menu has **Check Project**, which runs `oskelp check` over the whole project
   -- the one project command the platform has no standard action for.
