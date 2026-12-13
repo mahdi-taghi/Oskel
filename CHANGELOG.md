@@ -10,6 +10,18 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`x as T`: a checked downcast (BACKLOG item 43d).** `any` is the only
+  dynamic type, and `as` is the checked way back out of it: the compiler tests
+  `type(v) == "T"` -- the same comparison a `match` type pattern builds -- and
+  raises `cannot cast 'X' to 'T'` otherwise, naming both types. The target is
+  one runtime type name (`int`, `float`, `double`, `bool`, `string`, `error`,
+  `array`, `map`, `function`, `range`) or a class name; `T?` and `T | U` are
+  rejected because `match` handles alternatives. A cast is a type test, not a
+  conversion (`1 as double` fails; `double(1)` converts), and no test is
+  emitted when the compiler already knows the type. Front-end only, so the VM,
+  the compiled image and WebAssembly agree by construction
+  (`tests/native_build_any_cast.oskl`, `oskel.build_binary_any_cast`,
+  `oskel.build_wasm_any_cast`; `tests/errors/cast_*.oskl` pin the rejections).
 - **arm64: string concatenation, indexing, iteration, `length` and ordering.**
   `a + b` on two strings allocates a fresh `AotString` (byte concatenation,
   valid UTF-8); `<`/`<=`/`>`/`>=` compare byte-wise lexicographically like the
@@ -65,6 +77,25 @@ may change between minor versions.
   own output back, prints `N passed, M failed` and one clickable line per
   failure that opens the test at the line that raised -- naming the test's
   source rather than the runner the tool generates under `target/`.
+- VS Code: **Oskel: Preview UI** runs a file with `--dump` and paints its
+  display list as SVG in a webview, with the widget tree beside it and an
+  inspector for the selected widget. A click on the canvas or a tree row
+  answers the deepest widget under the point; the geometry is the program's
+  own output, so the preview cannot disagree with the file.
+- VS Code: **Oskel: Design UI** opens a designer in a webview -- a palette, the
+  canvas the design lays out, the widget tree and Export to Oskel. Every edit
+  writes the generated program, runs it with `--dump` and paints the dump, so
+  the canvas and the exported `<name>-ui.oskl` are the same tree.
+- NetBeans: **Preview UI** selects and inspects as well as paints. A click on
+  the canvas (or a row of the tree) answers the deepest widget under the point,
+  outlines it and fills an inspector with its kind, frame, child count and the
+  commands it paints -- the geometry is still the program's own display list.
+- NetBeans: **Design UI** opens a visual designer. A palette adds widgets to
+  the selected container, Delete/Up/Down edit the tree, a label field renames
+  a leaf, and **Export to Oskel** writes `<name>-ui.oskl` beside the source
+  without overwriting an existing file. Every edit writes the generated
+  program, runs it with `--dump` and paints the dump, so the canvas is the
+  real `std.ui` layout and the export builds the same tree.
 - NetBeans: **Preview UI** runs an Oskel file with `--dump` and paints its
   display list (`std.ui.commands`) in a tab, with the widget tree
   (`std.ui.describe`) beside it. The dump is the program's own output, so the
