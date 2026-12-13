@@ -10,6 +10,13 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.zip`, the ZIP archive layer.** `entries`, `names`, `has` and
+  `extract` read an archive's central directory (stored and deflated entries,
+  CRC-32 and size verified); `create` writes one from `name`/`data` maps.
+  Encrypted entries, ZIP64 archives and other methods are refused by name.
+  `std.compress.deflate` exposes the raw DEFLATE stream the entries use, and
+  `tests/check_zip_interop.py` checks both directions against Python's
+  `zipfile`.
 - **arm64: variadic functions and the first half of the collection surface.**
   A trailing `rest...` parameter is packed into a fixed `AotArray` (a 24-byte
   header plus 16-byte items) by a runtime helper, and the body reads
