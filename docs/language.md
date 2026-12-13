@@ -1172,6 +1172,35 @@ Use a union when the two alternatives share the operations the caller performs;
 when the caller must branch on the alternative, the checks above or an `error`
 result model it.
 
+#### Checked downcast (`x as T`)
+
+`any` is the escape hatch, and `x as T` is the checked way back out of it. The
+cast asks the engine what the value is, exactly as `match` does, and raises
+`cannot cast 'X' to 'T'` when it is not the named type:
+
+```oskel
+var boxed: any = "oskel";
+print((boxed as string).upper());        // OSKEL: the type is now string
+let bad: string = boxed as int;          // runtime error: cannot cast 'string' to 'int'
+```
+
+A cast is a **type test, not a conversion**. `1 as double` fails because the
+value really is an `int`; `double(1)` is the conversion. The target is one
+runtime type name -- the vocabulary `type()` reports (`int`, `float`, `double`,
+`bool`, `string`, `error`, `array`, `map`, `function`, `range`) or a class name,
+which tests the class the instance was built from. `T?` and `T | U` are
+rejected: a cast names one test, and `match` (§6.10.1) is the construct that
+handles alternatives.
+
+The check is erased into code, not into a type: it is the same
+`type(v) == "T"` comparison `match` builds, so a program behaves identically on
+the VM, in a compiled image and in a WebAssembly module, and a failure is an
+ordinary runtime error (`pcall` observes it). When the compiler already knows
+the value has the target type the test is not emitted at all. A cast does not
+replace the annotations of §4.5 -- assigning an `any` to a narrower type is
+still accepted without a check -- so write `as` where a wrong assumption should
+fail loudly rather than be reinterpreted silently.
+
 ---
 
 ### 4.6 `struct`

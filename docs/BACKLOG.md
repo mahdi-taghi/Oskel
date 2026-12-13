@@ -126,9 +126,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    same wrapping as `intPow`; a negative or variable exponent and a float base
    stay interpreted.
 
-10. **[P2]** `successors` adds `in.jump` even when it is negative or beyond the
-    end; filtered later in the fixpoint, but fragile.
-
 13. **[P2]** The 1.0 performance bar is not recorded. The measurements live in
     §6 (PHASE 14): `fib` 22 ms, `arith` 8 ms, a call ~8.4 ns fixed plus
     3.3 ns/arg. Either commit to a target (for example `fib` under 15 ms) and
@@ -744,9 +741,13 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     class/interface suites and the `tests/ns` and `tests/packages` trees; (b) the same
     rule for *locals*, which needs the scope-aware slot table of item 42 first;
     (c) a mode that also rejects an implicit `any` where the checker can prove
-    a narrower type (the "no silent dynamic" half); (d) decide whether `any`
-    keeps its current unchecked behaviour or gains a checked downcast at the
-    boundary; (e) drop the marker and the two flags once (a) is empty, which is
+    a narrower type (the "no silent dynamic" half); (d) decided: `any`
+    keeps its unchecked assignment -- no program breaks -- and the checked exit
+    is the `x as T` cast, which landed with its own tests
+    (`tests/native_build_any_cast.oskl`, `tests/errors/cast_*.oskl`). What stays
+    open is whether (c)'s mode should also flag the *implicit* `any` -> narrow
+    assignment, which is the same "silent dynamic" complaint the cast answers
+    only when the author asks for it; (e) drop the marker and the two flags once (a) is empty, which is
     the release that makes the rule unconditional.
 
 32. **[P1]** Inline assembly (`asm fn`, PHASE 13) is a first slice. The
