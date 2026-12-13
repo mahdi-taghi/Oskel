@@ -367,8 +367,10 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `index == length` (growing by doubling), `GETTABLE` reads an index or
     `length`, and `ITER` walks an array. Maps lower too: `NEWTABLE` allocates
     an `AotMap` with in-line entries, `GETTABLE`/`SETTABLE` take a string key
-    (dynamic or constant) and `ITER` yields the key and value. Still open: the
-    string surface (string indexing, iteration and methods), so the
+    (dynamic or constant) and `ITER` yields the key and value. Strings lower
+    for concatenation (`+`), ordering (`<`/`<=`/`>`/`>=`), `length`/
+    `byteLength`, indexing (`s[i]`) and iteration (`for c in s`). Still open:
+    slicing (`s[a:b]`), the string methods and the `str()` builtin, so the
     `aarch64-macos-aapcs64` target is still not exposed on the CLI and fails
     with a dedicated message (exit 65, no output).
 
