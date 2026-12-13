@@ -311,6 +311,10 @@ To write a literal `${`, escape the dollar sign:
 print("\${not evaluated}"); // ${not evaluated}
 ```
 
+The braces hold an **expression**, never a statement: `${1;}` is an error
+(`expected end of input, found ';'`), because a `;` there would terminate
+nothing.
+
 Strings are UTF-8 and **immutable**. Length and index operations work on code points, not bytes.
 
 ---
@@ -6844,6 +6848,14 @@ assertEq(args(), ["one", "two", "three"]);
 With no arguments the result is an empty array, not `nil`. With `-e`, the
 arguments after the code are the script arguments; `--` ends the options, so
 `oskel -- -weird.oskl a` runs a file whose name starts with `-`.
+
+A compiled image answers the same array on every native target. The Linux
+`_start` reads the vector the kernel leaves on the stack and the Windows entry
+point parses the command line with `__getmainargs`, so the platform's own
+quoting rules apply (`"two words"` is one element); a hosted image takes the C
+runtime's `main` arguments. Only a bare-metal boot has no command line, and
+there `oskel build` rejects `args()` by name instead of compiling a program that
+would always see an empty array.
 
 `oskel build` runs the full AOT pipeline: lex, parse, compile to bytecode and lower
 that bytecode to machine code, then wrap it in a static executable. The emitted
