@@ -19,6 +19,15 @@ may change between minor versions.
   type-tagged key, so `1` and `"1"` are distinct; a container or class instance
   is rejected as a key (`tests/153_std_collection_classes.oskl`,
   `tests/native_build_collection_classes.oskl`).
+- **arm64: map literals, keyed access, `for` key/value and growth.** `NEWTABLE`
+  allocates an `AotMap` (a 56-byte header plus in-line 24-byte entries), a
+  string key is compared byte for byte, `SETTABLE` updates a matching entry or
+  appends one (growing the block by doubling), `GETTABLE` reads a string key
+  or `length` (dynamic `m[k]` or constant `m.field`), and `ITER` walks a map
+  yielding the key and the paired value. `arm64_runtime_test` runs a map
+  fixture on an arm64 macOS host; the growth path and the non-string-key
+  failure were checked against the VM under Unicorn. The string surface
+  remains.
 - **arm64: array literals, indexing, appends and `for-in`.** `NEWTABLE`
   allocates an `AotArray` with an in-line items block, `SETTABLE` normalizes a
   negative index and appends at `index == length` (growing the block by
@@ -826,6 +835,14 @@ may change between minor versions.
 
 ### Changed
 
+- **A loop condition narrows its body.** `while (type(x) == "int") { ... }` and
+  the same condition in a `for` narrow `x` inside the body exactly as `if`
+  does, so a union (or a nullable) can be used where one type is required
+  without repeating the check. The narrowing ends with the loop — a `break`
+  leaves with the condition still true — and a `do { ... } while` narrows
+  nothing, because its first pass runs before the test. Compile-time only: the
+  bytecode is unchanged, so the VM, a compiled image and a WebAssembly module
+  still agree.
 - **One builtin vocabulary for every engine.** `include/native/builtin_catalogue.h` lists
   the 91 builtins and the family each one belongs to (`Core`, `Files`,
   `Threads`, `Loader`, `Errno`, `HostAddress`), which is what decides whether
