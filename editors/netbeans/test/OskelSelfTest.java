@@ -432,6 +432,8 @@ public final class OskelSelfTest {
         check(root.getChildren().size() == 2, "the designer starts with a label and a button");
         check(OskelUiDesign.acceptsChildren("Column"), "a column holds children");
         check(!OskelUiDesign.acceptsChildren("Text"), "a text holds no children");
+        check(OskelUiDesign.hasText("Text"), "a text widget takes a label");
+        check(!OskelUiDesign.hasText("Divider"), "a divider takes no label");
         try {
             OskelUiDesign.add(root.getChildren().get(0), "Text");
             check(false, "a widget added to a leaf is rejected");
@@ -460,6 +462,10 @@ public final class OskelSelfTest {
         check(!OskelUiDesign.remove(root, checkbox), "a removed widget is gone");
 
         root.getChildren().get(0).setText("He said \"hi\"");
+        for (String kind : List.of("Switch", "Slider", "ProgressBar", "Link",
+                "Badge", "Avatar", "Divider", "Spinner", "Row")) {
+            OskelUiDesign.add(root, kind);
+        }
         String source = OskelUiDesign.toOskel(root, 320, 200);
         check(source.contains("He said \\\"hi\\\""), "a quote in a label is escaped");
         check(source.contains("ui.Column(theme.spacingMedium, ["),

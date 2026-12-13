@@ -51,10 +51,16 @@ public final class OskelUiDesign {
 
     /** The palette, in the order it offers the widgets. */
     private static final List<String> KINDS = Arrays.asList(
-            "Text", "Button", "Checkbox", "TextField", "Spacer", "Column", "Row");
+            "Text", "Button", "Checkbox", "TextField", "Switch", "Slider",
+            "ProgressBar", "Link", "Badge", "Avatar", "Divider", "Spinner",
+            "Spacer", "Column", "Row");
 
     /** The kinds that hold children; a leaf added to one is rejected. */
     private static final List<String> CONTAINERS = Arrays.asList("Column", "Row");
+
+    /** The kinds whose label the designer's field can edit. */
+    private static final List<String> TEXT_KINDS = Arrays.asList(
+            "Text", "Button", "Checkbox", "TextField", "Switch", "Link", "Badge", "Avatar");
 
     private OskelUiDesign() {
     }
@@ -65,6 +71,11 @@ public final class OskelUiDesign {
 
     public static boolean acceptsChildren(String kind) {
         return CONTAINERS.contains(kind);
+    }
+
+    /** Whether {@code kind} shows a text label the designer can edit. */
+    public static boolean hasText(String kind) {
+        return TEXT_KINDS.contains(kind);
     }
 
     /** A new design: a column with a label and a button, so the canvas has content. */
@@ -98,6 +109,14 @@ public final class OskelUiDesign {
                 return "Checkbox";
             case "TextField":
                 return "Placeholder";
+            case "Switch":
+                return "Switch";
+            case "Link":
+                return "Link";
+            case "Badge":
+                return "Badge";
+            case "Avatar":
+                return "Avatar";
             default:
                 return null;
         }
@@ -186,6 +205,22 @@ public final class OskelUiDesign {
             case "TextField":
                 return "ui.TextField(\"\", " + quote(widget.getText())
                         + ", (value: string) => { })";
+            case "Switch":
+                return "ui.Switch(" + quote(widget.getText()) + ", false, (checked: bool) => { })";
+            case "Slider":
+                return "ui.Slider(0, 100, 50, (value: int) => { })";
+            case "ProgressBar":
+                return "ui.ProgressBar(50, 100)";
+            case "Link":
+                return "ui.Link(" + quote(widget.getText()) + ", () => { })";
+            case "Badge":
+                return "ui.Badge(" + quote(widget.getText()) + ")";
+            case "Avatar":
+                return "ui.Avatar(" + quote(widget.getText()) + ")";
+            case "Divider":
+                return "ui.Divider()";
+            case "Spinner":
+                return "ui.Spinner()";
             case "Spacer":
                 return "ui.Spacer(8)";
             default:
