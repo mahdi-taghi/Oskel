@@ -47,6 +47,11 @@ and `oskel-lsp` for the language features.
   (`std.ui.describe(root)`) beside it. It is a read-only view: the file stays
   the only source of truth, and the geometry is the program's own display
   list, not a layout the IDE guesses.
+- **Test summarises the run.** When `oskelp test` ends, the output carries the
+  tool's own counts (`3 passed, 1 failed`) and one clickable line per failure --
+  `tests/bad.oskl:4  fails: boom 1` -- which opens the test where it raised. The
+  file named is the test's own source, not the runner `oskelp` generates under
+  `target/`.
 - **New File -> Oskel -> Oskel File** starts a file from a template that
   compiles: the wizard copies a small program the compiler's own `-c` accepts,
   so a new file is checkable from the first keystroke instead of starting empty.
