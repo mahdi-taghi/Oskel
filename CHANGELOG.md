@@ -10,6 +10,19 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **Annotation processing runs in rounds (BACKLOG §20 #24).** A processor may
+  now consume another processor's output: each round re-collects the model, so
+  a module generated in one round is an ordinary module of the next, and a
+  processor never reads back its *own* output. The model carries a `generated`
+  list (`{module, processor}`) naming who wrote each generated module, which is
+  both what removes a processor's own output from the document it reads and how
+  a processor can see that a module is generated. A round whose processors leave
+  the output directory byte for byte unchanged ends the pass; a processor that
+  keeps generating new modules is stopped after eight rounds with
+  `annotation processing did not settle after 8 rounds: a processor keeps
+  generating new modules` and exit 1 instead of looping forever.
+  `tests/run_oskelp_case.cmake` drives a two-stage chain (a generated module's
+  own annotation feeds a second processor) and the runaway case.
 - **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
   render their argument exactly like `print` renders a value (a string is
   shared, an int/bool/nil/float/double/function is formatted into a fresh
