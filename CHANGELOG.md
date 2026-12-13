@@ -10,6 +10,16 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.ui` reactivity: signals, computed values and effects.** `ui.signal`
+  holds mutable state, `ui.computed` a lazily memoized derived value and
+  `ui.effect` a side effect; dependency tracking is automatic, `ui.flush` runs
+  the queue once per frame and `ui.bind` updates a widget in place and marks
+  the tree for a new layout. The window loop calls `ui.flush`, so a `set` from
+  a callback repaints without rebuilding the tree. The layer is pure Oskel, so
+  the VM, the compiled image and WebAssembly agree
+  (`tests/native_build_ui_reactive.oskl`, `oskel.build_binary_ui_reactive`,
+  `oskel.build_wasm_ui_reactive`); `examples/ui/reactive.oskl` is the counter
+  reference.
 - **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
   render their argument exactly like `print` renders a value (a string is
   shared, an int/bool/nil/float/double/function is formatted into a fresh
