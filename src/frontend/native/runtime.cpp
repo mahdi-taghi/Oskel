@@ -224,6 +224,17 @@ struct DataBlob {
   std::string text;
 };
 
+// The per-field failures a returned struct can report, parallel to its layout.
+// The VM builds the same sentence from the field path (`the struct returned by
+// a callback, field 'p' is missing field 'y'`), so the names have to be in the
+// image; `DataBlob` is interned once per field rather than assembled at run
+// time.
+struct AotStructMessages {
+  std::vector<DataBlob> missingField;
+  std::vector<DataBlob> notStruct;
+  std::vector<AotStructMessages> nested;
+};
+
 // Everything the collection helpers (PHASE 7c.3a) need from the surrounding
 // runtime: the labels of the helpers they call and the error/format text they
 // reference. Bundled so the emitters take one argument instead of twenty.
@@ -17694,10 +17705,33 @@ int structNestingDepth(const AotStructLayout& arg) {
   return depth;
 }
 
+// Builds the message tree for a returned struct. `prefix` names the value the
+// way the VM's `writeStructFields` does, and grows by one `, field 'name'` per
+// nested level, so a failure deep in the shape names its whole path.
+template <typename AddText>
+AotStructMessages buildStructMessages(const AotStructLayout& arg, const std::string& prefix,
+                                      AddText& addText) {
+  AotStructMessages messages;
+  for (std::size_t k = 0; k < arg.layout.fields.size(); ++k) {
+    const std::string& name = arg.layout.fields[k].name;
+    messages.missingField.push_back(addText(prefix + " is missing field '" + name + "'"));
+    messages.notStruct.push_back(
+        addText(prefix + ", field '" + name + "', must be a struct value"));
+    if (arg.nested[k].layout.fields.empty()) {
+      messages.nested.emplace_back();
+    } else {
+      messages.nested.push_back(
+          buildStructMessages(arg.nested[k], prefix + ", field '" + name + "'", addText));
+    }
+  }
+  return messages;
+}
+
 void emitStructArgBytes(CodeGen& cg, const AotStructLayout& arg, std::int64_t argSlot,
                         X64Reg bufBase, std::int64_t bufDisp, CodeGen::Label memberGet,
                         CodeGen::Label oom, CodeGen::Label allocLabel, CodeGen::Label fail,
-                        const DataBlob& msgType, std::int64_t scratchBase, int depth = 0) {
+                        const DataBlob& msgType, std::int64_t scratchBase, int depth = 0,
+                        const AotStructMessages* messages = nullptr) {
   // Zero the buffer first: the padding a C compiler leaves between fields is
   // part of the value the callee may copy. A class-MEMORY struct is larger than
   // the 16-byte register-class buffers, so the span comes from the layout.
@@ -17707,6 +17741,10 @@ void emitStructArgBytes(CodeGen& cg, const AotStructLayout& arg, std::int64_t ar
   const ffi::StructLayout& layout = arg.layout;
   for (std::size_t k = 0; k < layout.fields.size(); ++k) {
     const std::int64_t fieldOffset = static_cast<std::int64_t>(layout.offsets[k]);
+    const bool hasMessages = messages != nullptr && k < messages->missingField.size();
+    const DataBlob& missing = hasMessages ? messages->missingField[k] : msgType;
+    const DataBlob& notStruct =
+        messages != nullptr && k < messages->notStruct.size() ? messages->notStruct[k] : msgType;
     // rdi:rsi = the struct value (the map), rdx:rcx = the field name.
     cg.movFromMem(Rdi, Rbx, argSlot);
     cg.movFromMem(Rsi, Rbx, argSlot + 8);
@@ -17722,7 +17760,7 @@ void emitStructArgBytes(CodeGen& cg, const AotStructLayout& arg, std::int64_t ar
       CodeGen::Label present = cg.newLabel();
       cg.cmpImm32(Rax, static_cast<std::int32_t>(kTagNil));
       cg.jcc(Jcc::Ne, present);
-      emitFailCall(cg, fail, msgType);
+      emitFailCall(cg, fail, missing);
       cg.bind(present);
     }
     if (!arg.nested[k].layout.fields.empty()) {
@@ -17732,13 +17770,15 @@ void emitStructArgBytes(CodeGen& cg, const AotStructLayout& arg, std::int64_t ar
       CodeGen::Label isMap = cg.newLabel();
       cg.cmpImm32(Rax, static_cast<std::int32_t>(kTagMap));
       cg.jcc(Jcc::Eq, isMap);
-      emitFailCall(cg, fail, msgType);
+      emitFailCall(cg, fail, notStruct);
       cg.bind(isMap);
       const std::int64_t slot = scratchBase - 16LL * (depth + 1);
       cg.movImmToMem(Rbx, slot, kTagMap);
       cg.movToMem(Rbx, slot + 8, Rdx);
+      const AotStructMessages* child =
+          messages != nullptr && k < messages->nested.size() ? &messages->nested[k] : nullptr;
       emitStructArgBytes(cg, arg.nested[k], slot, bufBase, bufDisp + fieldOffset, memberGet, oom,
-                         allocLabel, fail, msgType, scratchBase, depth + 1);
+                         allocLabel, fail, msgType, scratchBase, depth + 1, child);
       continue;
     }
     // The field's boxed value is in rax (tag) / rdx (payload). Store its bytes
@@ -19353,7 +19393,7 @@ void emitCallbackBody(CodeGen& cg, const AotCallbackSignature& sig, CodeGen::Lab
                       CodeGen::Label memberGet, CodeGen::Label voidPtrBox, CodeGen::Label fail,
                       const DataBlob& msgOom, const DataBlob& msgType,
                       const DataBlob& msgCStringTooLong, const DataBlob& msgStructReturn,
-                      const DataBlob& msgStructField) {
+                      const DataBlob& msgStructField, const AotStructMessages* returnMessages) {
   constexpr std::int32_t kStageBytes = (6 + 8) * 8;  // six GPRs and eight SSE slots
   const bool win64 = sig.win64;
   // Five callee-saved registers are pushed (rbx, r12-r15), then the stage and
@@ -19727,7 +19767,7 @@ void emitCallbackBody(CodeGen& cg, const AotCallbackSignature& sig, CodeGen::Lab
       cg.movToMem(Rbp, kContextSlot, R12);
       cg.movReg(Rbx, Rbp);
       emitStructArgBytes(cg, sig.returnStruct, kStructValue, Rbp, kReturnBuf, memberGet, oom,
-                         allocLabel, fail, msgStructField, kStructScratchBase);
+                         allocLabel, fail, msgStructField, kStructScratchBase, 0, returnMessages);
       cg.movFromMem(R12, Rbp, kContextSlot);
       if (sig.returnMemory) {
         cg.movFromMem(Rdi, Rbp, kSretSlot);
@@ -23542,6 +23582,7 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
     data.push_back(std::move(blob));
     return data.back();
   };
+  auto addTextString = [&](const std::string& text) { return addText(text.c_str()); };
   // Arbitrary bytes, not a NUL-terminated string: the source snippet must keep
   // embedded NULs and every byte exactly as the file spelled them.
   auto addBytes = [&](std::string bytes) {
@@ -24971,10 +25012,24 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
                          extras.callbackStateSlot, extras.abi, extras.os, bareMetal || !hosted);
     }
     if (hasCallbacks) {
+      std::vector<AotStructMessages> callbackMessages;
+      callbackMessages.reserve(callbacks->size());
       for (const AotCallbackSignature& signature : *callbacks) {
+        if (signature.returnsStruct) {
+          callbackMessages.push_back(buildStructMessages(
+              signature.returnStruct, "the struct returned by a callback", addTextString));
+        } else {
+          callbackMessages.emplace_back();
+        }
+      }
+      for (std::size_t i = 0; i < callbacks->size(); ++i) {
+        const AotCallbackSignature& signature = (*callbacks)[i];
+        const AotStructMessages* messages =
+            signature.returnsStruct ? &callbackMessages[i] : nullptr;
         emitCallbackBody(cg, signature, handles.call, handles.alloc, handles.tableNew,
                          handles.memberSet, handles.memberGet, voidPtrBox, fail, msgOom,
-                         msgExternType, msgCStringTooLong, msgCallbackStruct, msgCallbackField);
+                         msgExternType, msgCStringTooLong, msgCallbackStruct, msgCallbackField,
+                         messages);
       }
     }
     if (externThunks != nullptr) {

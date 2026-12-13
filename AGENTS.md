@@ -338,8 +338,11 @@ what is not true rather than reporting it as a caveat:
   has no member 'nope'`), the two-operand form (`cannot compare 'int' with
   'string'`, `operator 'in' is not supported for 'int' and 'int'`,
   `unsupported operand types for '+': 'int' and 'string'`) and the callback
-  method's own name (`map() must be a function, got 'int'`). The only tail
-  still missing is the FFI struct-field name (BACKLOG §6 item 25). The file
+  method's own name (`map() must be a function, got 'int'`). The FFI
+  struct-field name is covered for a callback's returned struct, nested path
+  included (`the struct returned by a callback, field 'p' is missing field
+  'y'`); a struct *argument* still reports the generic extern-type message.
+  The file
   builtins name the function too (`fsRead() expects a file handle`), and
   `$slice` checks the receiver before the bounds so `5[1:2]` names the receiver
   in both engines.
@@ -1072,10 +1075,10 @@ what is not true rather than reporting it as a caveat:
   arithmetic, bitwise, shift and power helpers name the operator from the
   selector they already receive (`unsupported operand types for '+': 'int' and
   'string'`), and a shift by a non-integer reports that pair rather than the
-  count range. One tail is still truncated: the FFI struct-field name (`the
-  struct returned by a callback is missing field`), which names a C layout
-  field; its names are static, so the fix is a pre-built message per field
-  (BACKLOG §6 item 25).
+  count range. The FFI struct-field name is a pre-built message per field
+  (`AotStructMessages`), nested path included, so a returned map that misses a
+  field reports the VM's sentence; a struct *argument* still uses the generic
+  extern-type message.
 - A *direct* call to a user function is checked at compile time — arity and
   argument types against the annotations — by `Compiler::checkUserCall`, using
   the parameter list `functionParams_` records at the declaration. It mirrors
