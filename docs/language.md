@@ -151,6 +151,7 @@ The language surface this reference documents is implemented on the development 
    - [12.41 Zstandard](#1241-zstandard)
    - [12.42 ZIP archives](#1242-zip-archives)
    - [12.43 Tar archives](#1243-tar-archives)
+   - [12.44 Text encodings](#1244-text-encodings)
 13. [Errors and diagnostics](#13-errors-and-diagnostics)
    - [13.1 Recovering from an error: `pcall`](#131-recovering-from-an-error-pcall)
    - [13.2 Errors as values](#132-errors-as-values)
@@ -6652,6 +6653,31 @@ import std.bytes.*;
 
 let archive = create([{ name: "a.txt", data: fromString("hello") }]);
 print(toString(extract(archive, "a.txt"))); // "hello"
+```
+
+### 12.44 Text encodings
+
+`std.encoding` carries the encodings `std.bytes` does not: RFC 4648 base32,
+Ascii85 (the btoa alphabet, with the `z` shortcut for four zero bytes) and
+RFC 3492 punycode over one label. `base32Decode` accepts the text with or
+without its `=` padding and in either case, `base85Decode` accepts the
+`<~`/`~>` delimiters and ignores whitespace, and every decoder refuses a
+character outside its alphabet by name.
+
+| Function | Description |
+| --- | --- |
+| `base32Encode(bytes)` | RFC 4648 base32 text, with `=` padding. |
+| `base32Decode(text)` | The bytes a base32 text stands for. |
+| `base85Encode(bytes)` | Ascii85 text (`z` for four zero bytes). |
+| `base85Decode(text)` | The bytes an Ascii85 text stands for. |
+| `punycodeEncode(label)` | The RFC 3492 form of one label. |
+| `punycodeDecode(text)` | The label a punycode text stands for. |
+
+```oskl
+import std.encoding.*;
+
+print(punycodeEncode("ñandú")); // "and-6ma2c"
+print(base32Encode([102]));      // "MY======"
 ```
 
 ## 13. Errors and diagnostics
