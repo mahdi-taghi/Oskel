@@ -835,6 +835,21 @@ may change between minor versions.
 
 ### Changed
 
+- **The proven-int fast path also covers `&`, `|` and `^`.** The three are
+  int-only and never fail, so for a pair the analysis proved the inline body
+  *is* the helper: the payloads combine and the tag stays `Int`. 8 bytes per
+  site, 136 over the corpus. A shift keeps its call on purpose -- its range
+  check costs four instructions, which makes an inline two bytes longer than
+  `mov r8, selector; call`.
+
+- **The arithmetic and comparison fast paths skip the tag checks when the
+  analysis proved both operands are ints.** `ADD`/`SUB`/`MUL` and the six
+  comparisons already inlined the int case and jumped to the helper for
+  everything else; a proven pair now goes straight to that body, without the two
+  tag compares, the jump around the helper and the helper's own copy of it. Over
+  the corpus 196 objects shrink and none grows, by 440 592 bytes in total; a
+  `while (i < 100) { s = s + i; i = i + 1; }` loop loses 144.
+
 - **A loop condition narrows its body.** `while (type(x) == "int") { ... }` and
   the same condition in a `for` narrow `x` inside the body exactly as `if`
   does, so a union (or a nullable) can be used where one type is required
@@ -912,6 +927,16 @@ may change between minor versions.
 
 ### Fixed
 
+- **A parameter annotation is not a type proof.** `slotTypes` seeded every
+  parameter declared `int` as provably an integer, and the promoted loop reads a
+  proven slot as an unboxed int without its tag. A call through a value is
+  checked by neither engine against the declared type, so `let g = f; g("s")`
+  reached the body with a string and the promoted loop printed a number where
+  the VM reports `unsupported operand types for '+': 'string' and 'int'`. Every
+  parameter now starts unknown, and only an operation the analysis models can
+  make a slot an int. `tests/aot_param_annotation.oskl` pins the VM's exit code,
+  message and trace, and `oskel.build_runtime_error_param_annotation` builds
+  the image.
 - **A `;` inside a string interpolation is rejected.** A `${...}` holds an
   expression, not a statement, but `parseFullExpression` consumed an optional
   `;` for every caller, so `"${1;}"` compiled and printed `1`. The terminator
