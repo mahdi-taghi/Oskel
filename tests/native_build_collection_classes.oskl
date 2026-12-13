@@ -1,0 +1,129 @@
+// Fixture for `oskel build` and WebAssembly: the `std.collections` classes.
+//
+// The classes are plain Oskel over arrays, maps and closures, so every engine
+// must print the same lines. The harness compares stdout byte for byte; there
+// is no assertion here, so a divergence shows up as a diff instead of hiding
+// behind an expected value. Panic paths stay in `153_std_collection_classes`
+// because a raised runtime error would end the process.
+
+import std.collections.Stack;
+import std.collections.Queue;
+import std.collections.Deque;
+import std.collections.Set;
+import std.collections.Bag;
+import std.collections.PriorityQueue;
+import std.collections.LruCache;
+import std.collections.RingBuffer;
+import std.collections as c;
+import { Stack, Set } from std.collections;
+
+// --- Stack ------------------------------------------------------------------
+
+let stack = Stack();
+stack.push(1).push(2).push(3);
+print("stack =", stack.size(), stack.isEmpty(), stack.peek(), stack.contains(2));
+print("stack =", stack.pop(), stack.pop(), stack.toArray(), stack.popOr("empty"));
+
+// --- Queue ------------------------------------------------------------------
+
+let queue = Queue();
+queue.enqueue("a").push("b").enqueue("c");
+print("queue =", queue.size(), queue.peek(), queue.contains("b"), queue.toArray());
+print("queue =", queue.dequeue(), queue.dequeueOr("empty"), queue.toArray());
+var qn = 0;
+while (qn < 40) {
+  queue.enqueue(qn);
+  qn = qn + 1;
+}
+print("queue =", queue.size(), queue.peek(), queue.dequeue(), queue.dequeue(), queue.size());
+
+// --- Deque ------------------------------------------------------------------
+
+let deque = c.Deque();
+deque.pushBack(2).pushFront(1).pushBack(3);
+print("deque =", deque.size(), deque.peekFront(), deque.peekBack(), deque.toArray());
+print("deque =", deque.popFront(), deque.popBack(), deque.toArray());
+var dn = 0;
+while (dn < 12) {
+  deque.pushBack(dn);
+  dn = dn + 1;
+}
+print("deque =", deque.size(), deque.peekFront(), deque.peekBack(), deque.toArray());
+print("deque =", deque.popFrontOr("empty"), deque.popBackOr("empty"), deque.size());
+
+// --- Set --------------------------------------------------------------------
+
+let set = Set();
+set.add("a").add("b").add("a").add(1).add("1");
+print("set =", set.size(), set.contains("a"), set.contains(2), set.toArray());
+let other = Set();
+other.add("b").add("c").add(2);
+print("set =", set.union(other).toArray(), set.intersection(other).toArray(), set.difference(other).toArray());
+print("set =", set.isSubsetOf(set.union(other)), set.equals(set.union(other)), other.remove("b"), other.toArray());
+
+// --- Bag --------------------------------------------------------------------
+
+let bag = Bag();
+bag.add("a").add("a").add("b").addN("c", 3);
+print("bag =", bag.size(), bag.uniqueSize(), bag.count("a"), bag.count("z"), bag.toArray());
+print("bag =", bag.unique(), bag.toMap());
+print("bag =", bag.remove("a"), bag.count("a"), bag.removeAll("c"), bag.size(), bag.toArray());
+
+// --- PriorityQueue ----------------------------------------------------------
+
+let minHeap = PriorityQueue((a: any, b: any) => a < b);
+minHeap.push(3).push(1).push(4).push(1).push(5).push(9).push(2).push(6);
+print("pq =", minHeap.size(), minHeap.peek(), minHeap.contains(5), minHeap.toArray());
+print("pq =", minHeap.pop(), minHeap.pop(), minHeap.pop(), minHeap.toArray());
+let maxHeap = PriorityQueue((a: any, b: any) => a > b);
+maxHeap.pushAll([3, 1, 4, 1, 5]);
+print("pq =", maxHeap.toArray(), maxHeap.popOr("empty"), maxHeap.size());
+
+// --- LruCache ---------------------------------------------------------------
+
+let cache = LruCache(2);
+cache.put("a", 1).put("b", 2).get("a");
+print("lru =", cache.size(), cache.capacity(), cache.has("a"), cache.keys(), cache.values());
+cache.put("c", 3);
+print("lru =", cache.has("b"), cache.keys(), cache.values(), cache.entries());
+print("lru =", cache.getOr("b", "miss"), cache.peek("a"), cache.leastRecent(), cache.mostRecent());
+cache.put("n", nil);
+print("lru =", cache.has("n"), cache.get("n"), cache.size(), cache.keys());
+print("lru =", cache.remove("a"), cache.remove("a"), cache.keys(), cache.clear().size());
+
+// --- type-tagged keys -------------------------------------------------------
+
+let typedSet = Set();
+typedSet.add(1).add("1").add(true).add("true");
+print("typed =", typedSet.size(), typedSet.toArray(), typedSet.contains(1), typedSet.contains("1"));
+
+let typedBag = Bag();
+typedBag.add(1).add("1").add(1);
+print("typed =", typedBag.count(1), typedBag.count("1"), typedBag.uniqueSize(), typedBag.toMap());
+
+let typedCache = LruCache(3);
+typedCache.put(1, "int").put("1", "string").put(true, "bool");
+print("typed =", typedCache.size(), typedCache.get(1), typedCache.get("1"), typedCache.keys(), typedCache.entries());
+
+// --- RingBuffer -------------------------------------------------------------
+
+let ring = RingBuffer(3);
+ring.write(1).write(2).write(3);
+print("ring =", ring.size(), ring.capacity(), ring.isEmpty(), ring.isFull(), ring.toArray());
+ring.write(4).write(5);
+print("ring =", ring.size(), ring.toArray(), ring.peek(), ring.contains(4));
+print("ring =", ring.read(), ring.readOr("empty"), ring.toArray(), ring.clear().isEmpty());
+
+// --- chaining and copies ----------------------------------------------------
+
+let chain = Stack();
+chain.push("x").push("y");
+let snapshot = chain.toArray();
+snapshot[0] = "changed";
+print("chain =", chain.toArray(), snapshot);
+
+var visited = [];
+let q2 = Queue();
+q2.enqueue(1).enqueue(2).enqueue(3);
+q2.each(x: any => visited[len(visited)] = x * 10);
+print("each =", visited);

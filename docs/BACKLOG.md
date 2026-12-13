@@ -22,7 +22,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | # | Area | P0 | P1 | P2 | P3 | Done | Open |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | VM (`src/runtime/vm.cpp`) | 0 | 0 | 0 | 0 | 17 | 0 |
-| 2 | Parser (`src/frontend/parser.cpp`) | 0 | 0 | 0 | 1 | 14 | 1 |
+| 2 | Parser (`src/frontend/parser.cpp`) | 0 | 0 | 0 | 0 | 16 | 0 |
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 3 | 0 | 9 | 4 |
@@ -41,7 +41,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 3 | 1 | 11 | 4 |
 | 20 | Tooling and project | 0 | 0 | 9 | 3 | 19 | 12 |
-| | **Total** | **0** | **10** | **40** | **21** | **194** | **71** |
+| | **Total** | **0** | **10** | **40** | **20** | **196** | **70** |
 
 <!-- backlog-dashboard:end -->
 
@@ -51,9 +51,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 ---
 
 ## 2. Parser (`src/frontend/parser.cpp`)
-
-11. **[P3]** `parseFullExpression` accepts an optional `;` then requires `Eof`;
-    in the REPL this can mask errors.
 
 ---
 
@@ -117,14 +114,17 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    constant divisor (the leaf body has no error path); a variable divisor stays
    interpreted.
 
-7. **[P2]** `emitProto` does not handle `POW`, a float `DIV` or `MOD` with a
+7. **[P2]** `emitProto` does not handle a float `DIV` or `MOD` with a
    variable divisor, `CALL`, `SETGLOBAL` or
    `NEWTABLE`/`GETTABLE`/`SETTABLE`; any function using a builtin, assigning a
    module-level global or a collection is not compiled. The integer `MOD` landed: a power-of-two divisor
    takes a mask path, any other constant one `idiv`, and a zero divisor or -1
    is refused (the interpreter raises on the first and `idiv` traps on
    `INT64_MIN % -1`, where the interpreter answers 0), so `i % 2` in a loop
-   compiles now.
+   compiles now. Integer `POW` landed too: a constant, non-negative exponent
+   is unrolled as exponentiation by squaring over unsigned arithmetic, the
+   same wrapping as `intPow`; a negative or variable exponent and a float base
+   stay interpreted.
 
 10. **[P2]** `successors` adds `in.jump` even when it is negative or beyond the
     end; filtered later in the fixpoint, but fragile.
@@ -517,6 +517,34 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     register reuse forces: it writes `R0` from two different locals in the same
     body, so sharing a local's register needs liveness and renaming, not a
     per-slot alias. That is the next step, together with the parameter prologue.
+
+    PHASE 14.5 landed the scalar entry for an all-`int` signature, so the half
+    of (b) that matters most is done and `tests/native_build_scalar_entry.oskl`
+    pins it. **The `double` half is not worth a second convention**: 10 000 000
+    calls of `fn step(x: T): T { return x * 2 + 1; }`, best of three, Release
+    image, measure 100.0 ms with the `int` scalar entry, 98.8 ms for `double`
+    (which keeps the generic window) and 104.6 ms for `int` through
+    `oskel_call` -- the three sit inside this backend's placement noise, so the
+    entry is worth at most ~0.5 ns of a ~2 ns call. Do not add a `double`
+    scalar entry on the assumption that it must help: the window copy and the
+    arity check are not what the call costs.
+
+    The cliff that *is* measurable is the one (a) leaves open, and it is not a
+    parameter at all. The same 10 000 000-iteration loop (`acc = acc * 2 + 1`
+    plus a clamp) runs in **12.3 ms when `acc` is a local and 69.8 ms when it
+    is a global** -- the identical function, only the variable's kind changed.
+    `promotedOpcode` does not accept `GETGLOBAL`/`SETGLOBAL`, so a script-style
+    loop (where a top-level `var` is a global) never reaches the promoted path:
+    a top-level loop measures 67.0 ms against 12.3 ms for the same loop in a
+    function. Promoting a global needs a proof `slotTypes` does not give,
+    because it types registers and locals only. The gate would be (i) every
+    `SETGLOBAL` of that name **anywhere in the chunk** stores a slot proven
+    `Int` at that point, (ii) a `SETGLOBAL` of it in the *same proto* before the
+    loop head, so the value at entry is an `int` and not the unset `nil`,
+    (iii) no `CALL`/closure in the loop (already true, `promotedOpcode` excludes
+    them), and (iv) publish it to the global table at the exit label. Rule (ii)
+    is why a function that reads a top-level `var` stays unpromoted; widening it
+    needs a dominance argument across protos, not a bigger whitelist.
 
     What the earlier per-local promotion measured, kept for the record: A forward dataflow over the proto proves
     each local is `int` on entry to every instruction of the body -- per program
