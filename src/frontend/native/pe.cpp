@@ -88,10 +88,10 @@ const char* importName(PeImport import) {
       return "WaitForMultipleObjects";
     case PeImport::Sleep:
       return "Sleep";
-    case PeImport::GetMainArgs:
-      return "__getmainargs";
     case PeImport::GlobalMemoryStatusEx:
       return "GlobalMemoryStatusEx";
+    case PeImport::GetMainArgs:
+      return "__getmainargs";
     case PeImport::Count:
       break;
   }
@@ -132,6 +132,10 @@ IdataLayout idataLayout() {
   for (int i = 0; i < kImportCount; ++i) {
     const char* dll = dllOf(static_cast<PeImport>(i));
     if (layout.dllCount == 0 || std::strcmp(layout.dlls[layout.dllCount - 1].name, dll) != 0) {
+      if (layout.dllCount == kMaxDlls) {
+        throw std::runtime_error(
+            "native/pe: the imports of one DLL are not contiguous in PeImport");
+      }
       layout.dlls[layout.dllCount] = IdataLayout::Dll{dll, 0, 0, i, 0};
       ++layout.dllCount;
     }

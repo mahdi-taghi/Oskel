@@ -60,8 +60,8 @@ enum class PeImport : int {
   GetFileType,
   WaitForMultipleObjects,
   Sleep,
-  GetMainArgs,
   GlobalMemoryStatusEx,
+  GetMainArgs,
   Count,
 };
 
