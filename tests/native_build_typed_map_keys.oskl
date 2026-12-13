@@ -1,0 +1,40 @@
+// Map keys keep their type: a string key is stored as written and every other
+// key is canonicalized to a type-tagged string. The fixture is shared by the
+// VM/AOT comparison and the WebAssembly run, so the three engines must print
+// the same bytes.
+
+import std.json;
+
+let m = {1: "int", "1": "str", true: "bool", "true": "strbool", nil: "nil", "nil": "strnil", 1.5: "double", "1.5": "strdouble"};
+print(m.length);
+print(m[1], m["1"], m[true], m["true"], m[nil], m["nil"], m[1.5], m["1.5"]);
+print(m.has(1), m.has("1"), m.has(true), m.has("true"), m.has(nil), m.has("nil"));
+print(m.get(1), m.get("1"), m.get(true), m.get("true"), m.get(nil), m.get("nil"));
+
+let keys = m.keys();
+for k in keys {
+  print(type(k), k);
+}
+
+let entries = m.entries();
+print(len(entries), entries[0], entries[1]);
+
+let c = m.clone();
+print(c.length, c[1], c["1"]);
+print(c.delete(1), c.has(1), c.length);
+
+let n = {};
+n.merge(m);
+print(n.length, n[1], n["1"]);
+
+let computed = {};
+computed[2 + 2] = "four";
+computed["4"] = "strfour";
+print(computed.length, computed[4], computed["4"]);
+
+let onlyTyped = {1: "int", true: "bool"};
+print(json.stringify(onlyTyped));
+let duplicate = pcall(() => json.stringify({1: "int", "1": "str"}));
+print(duplicate.ok, duplicate.error.message);
+
+print(m);

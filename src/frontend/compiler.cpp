@@ -7394,12 +7394,14 @@ int Compiler::compileMap(const MapExpr& map) {
   for (const MapEntry& entry : map.entries) {
     int key;
     if (entry.keyExpr) {
-      // Computed keys use the language's canonical string form, exactly like
-      // the interpreter (`Value::toString`).
-      int rawKey = compileExpr(*entry.keyExpr);
-      key = compileToString(rawKey, entry.keyExpr->line, entry.keyExpr->col);
+      key = compileExpr(*entry.keyExpr);
+    } else if (entry.literalKey.isStr()) {
+      // A string key keeps the compact member form: the VM canonicalizes it
+      // exactly like an index, but no register is spent on it.
+      key = -addString(entry.literalKey.asStr()) - 1;
     } else {
-      key = -addString(entry.literalKey) - 1;
+      key = allocReg();
+      emit(OpCode::LOADK, key, addConstant(entry.literalKey));
     }
     int value = compileExpr(*entry.value);
     emit(OpCode::SETTABLE, value, table, key);

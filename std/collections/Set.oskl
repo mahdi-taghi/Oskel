@@ -1,0 +1,101 @@
+/**
+ * `std.collections.Set` is a class module: one file, one public class.
+ *
+ * A set over typed map keys. `1` and `"1"` are different members, and
+ * iteration follows insertion order.
+ *
+ *   let s = Set();
+ *   s.add(1).add("1");
+ *   s.has(1)      // true
+ *   s.has("1")    // true
+ *   s.size()      // 2
+ */
+class Set {
+  /** The membership map; every present key maps to `true`. */
+  items: map;
+
+  /** Creates an empty set. */
+  fn init(): void {
+    self.items = {};
+  }
+
+  /** Adds `value` and returns the set, so calls chain. */
+  fn add(value: any): Set {
+    self.items[value] = true;
+    return self;
+  }
+
+  /** True when `value` is a member. */
+  fn has(value: any): bool {
+    return self.items.has(value);
+  }
+
+  /** Removes `value` and answers whether it was a member. */
+  fn remove(value: any): bool {
+    return self.items.delete(value);
+  }
+
+  /** The number of members. */
+  fn size(): int {
+    return len(self.items);
+  }
+
+  /** True when the set has no member. */
+  fn isEmpty(): bool {
+    return len(self.items) == 0;
+  }
+
+  /** Removes every member. */
+  fn clear(): void {
+    self.items = {};
+  }
+
+  /** A new array of the members in insertion order. */
+  fn toArray(): array {
+    return self.items.keys();
+  }
+
+  /** A new set with every member of this set and of `other`. */
+  fn union(other: Set): Set {
+    let out = Set();
+    for value in self.items.keys() {
+      out.add(value);
+    }
+    for value in other.items.keys() {
+      out.add(value);
+    }
+    return out;
+  }
+
+  /** A new set with the members present in both sets. */
+  fn intersection(other: Set): Set {
+    let out = Set();
+    for value in self.items.keys() {
+      if (other.has(value)) {
+        out.add(value);
+      }
+    }
+    return out;
+  }
+
+  /** A new set with the members of this set that `other` does not hold. */
+  fn difference(other: Set): Set {
+    let out = Set();
+    for value in self.items.keys() {
+      if (!other.has(value)) {
+        out.add(value);
+      }
+    }
+    return out;
+  }
+
+  /** True when every member of this set is also a member of `other`. */
+  fn isSubsetOf(other: Set): bool {
+    for value in self.items.keys() {
+      if (!other.has(value)) {
+        return false;
+      }
+    }
+    return true;
+  }
+}

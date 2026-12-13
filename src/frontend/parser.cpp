@@ -2961,7 +2961,7 @@ static StmtPtr makeFieldBuilder(const ClassInfo& own, const std::string& parent,
     MapExpr fields;
     for (const StructField& field : own.fields) {
       MapEntry entry;
-      entry.literalKey = field.name;
+      entry.literalKey = Value(field.name);
       entry.value = field.initializer ? field.initializer : classNil(field.line, field.col);
       fields.entries.push_back(std::move(entry));
     }
@@ -4702,35 +4702,35 @@ ExprPtr Parser::parsePrimary() {
         if (check(Tok::RBrace)) break;
         // Key forms: identifier, string literal, numeric/bool/nil literal
         // (stored as literalKey), or `[expr]` for computed keys (keyExpr).
-        std::string key;
+        Value key;
         ExprPtr keyExpr;
         if (check(Tok::Ident)) {
-          key = advance().lexeme;
+          key = Value(advance().lexeme);
         } else if (check(Tok::Str)) {
           const Token& keyToken = advance();
           if (keyToken.parts.size() != 1 || keyToken.parts[0].isExpr) {
             error(keyToken, "map keys must be plain strings or identifiers");
           }
-          key = keyToken.parts[0].text;
+          key = Value(keyToken.parts[0].text);
         } else if (check(Tok::Int)) {
           const Token& keyToken = advance();
           if (keyToken.intNeedsNegation) {
             throw CompileError{"integer literal is out of range", keyToken.line, keyToken.col};
           }
-          key = std::to_string(keyToken.intValue);
+          key = Value(static_cast<int64_t>(keyToken.intValue));
         } else if (check(Tok::Double)) {
-          key = Value(advance().floatValue).toString();
+          key = Value(advance().floatValue);
         } else if (check(Tok::Float)) {
-          key = Value::fromFloat(static_cast<float>(advance().floatValue)).toString();
+          key = Value::fromFloat(static_cast<float>(advance().floatValue));
         } else if (check(Tok::True)) {
           advance();
-          key = "true";
+          key = Value(true);
         } else if (check(Tok::False)) {
           advance();
-          key = "false";
+          key = Value(false);
         } else if (check(Tok::Nil)) {
           advance();
-          key = "nil";
+          key = Value();
         } else if (check(Tok::LBracket)) {
           advance();
           keyExpr = parseExpression();

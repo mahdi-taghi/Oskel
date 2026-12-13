@@ -19,11 +19,34 @@
  * Every function returns a **new** array or map and never mutates its input,
  * so a caller can keep the original and chain freely.
  *
- * A `groupBy`/`countBy`/`uniqueBy`/`*By` key is compared and grouped through
- * `str`, because map keys must be strings (`docs/language.md` §10); `2` and
- * `"2"` therefore land in the same bucket, which is the useful default for a
- * grouping key.
+ * The stateful collections are classes in their own PascalCase modules, so
+ * they can be imported one at a time (`import std.collections.Stack;`) or
+ * taken from this facade:
+ *
+ *   - `Stack` -- last-in, first-out.
+ *   - `Queue` -- first-in, first-out.
+ *   - `Deque` -- double-ended queue.
+ *   - `PriorityQueue` -- binary heap with a caller-supplied comparator.
+ *   - `Set` -- typed-key set in insertion order.
+ *
+ * A `groupBy`/`countBy`/`uniqueBy`/`*By` key keeps the type the callback
+ * returns (`docs/language.md` §10), so `2` and `"2"` are different buckets.
  */
+
+// The stateful collections live in their PascalCase class modules, so a
+// consumer can import one directly (`import std.collections.Stack;`) or take
+// the whole grouped surface from here.
+import std.collections.Stack as _Stack;
+import std.collections.Queue as _Queue;
+import std.collections.Deque as _Deque;
+import std.collections.PriorityQueue as _PriorityQueue;
+import std.collections.Set as _Set;
+
+let Stack = _Stack;
+let Queue = _Queue;
+let Deque = _Deque;
+let PriorityQueue = _PriorityQueue;
+let Set = _Set;
 
 // --- mapping and filtering --------------------------------------------------
 
@@ -550,7 +573,7 @@ fn uniqueBy(xs: array, key: function): array {
   let out = [];
   let seen = [];
   for x in xs {
-    let k = str(key(x));
+    let k = key(x);
     if (!_contains(seen, k)) {
       seen[len(seen)] = k;
       out[len(out)] = x;
@@ -561,16 +584,16 @@ fn uniqueBy(xs: array, key: function): array {
 
 // --- grouping ---------------------------------------------------------------
 
-// Groups the elements by `str(key(element))`. The result is a map from key to
-// the array of elements that produced it, in first-seen order.
+// Groups the elements by `key(element)`. The result is a map from key to the
+// array of elements that produced it, in first-seen order.
 //
-//   groupBy([1, 2, 3, 4], x => x % 2) -> {"1": [1, 3], "0": [2, 4]}
+//   groupBy([1, 2, 3, 4], x => x % 2) -> {1: [1, 3], 0: [2, 4]}
 /** Groups elements into a map keyed by `key(x)`. */
 @MustUse
 fn groupBy(xs: array, key: function): map {
   let out = {};
   for x in xs {
-    let k = str(key(x));
+    let k = key(x);
     if (out[k] == nil) {
       out[k] = [];
     }
@@ -580,8 +603,8 @@ fn groupBy(xs: array, key: function): map {
   return out;
 }
 
-// A map from `str(key(element))` to the element. A later element with the same
-// key replaces the earlier one.
+// A map from `key(element)` to the element. A later element with the same key
+// replaces the earlier one.
 //
 //   indexBy([{id: "a"}, {id: "b"}], x => x.id) -> {"a": {id: "a"}, "b": {id: "b"}}
 /** Builds a map from `key(x)` to the element (the last wins). */
@@ -589,20 +612,20 @@ fn groupBy(xs: array, key: function): map {
 fn indexBy(xs: array, key: function): map {
   let out = {};
   for x in xs {
-    out[str(key(x))] = x;
+    out[key(x)] = x;
   }
   return out;
 }
 
-// Counts the elements by `str(key(element))`.
+// Counts the elements by `key(element)`.
 //
-//   countBy([1, 2, 3, 4], x => x % 2) -> {"1": 2, "0": 2}
+//   countBy([1, 2, 3, 4], x => x % 2) -> {1: 2, 0: 2}
 /** Counts elements by `key(x)`. */
 @MustUse
 fn countBy(xs: array, key: function): map {
   let out = {};
   for x in xs {
-    let k = str(key(x));
+    let k = key(x);
     let n = out[k];
     if (n == nil) {
       out[k] = 1;

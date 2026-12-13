@@ -1,0 +1,108 @@
+/**
+ * `std.collections.PriorityQueue` is a class module: one file, one public
+ * class.
+ *
+ * A binary heap ordered by a caller-supplied comparator. `less(a, b)` must
+ * answer true when `a` should leave the queue before `b`, so a min-heap is
+ * `(a, b) => a < b` and a max-heap is `(a, b) => a > b`.
+ *
+ *   let q = PriorityQueue((a, b) => a < b);
+ *   q.push(3).push(1).push(2);
+ *   q.pop()   // 1
+ *   q.pop()   // 2
+ */
+class PriorityQueue {
+  /** The heap array; `items[0]` is the next element to leave. */
+  items: array;
+  /** The ordering comparator. */
+  less: function;
+
+  /** Creates an empty priority queue with the comparator `less`. */
+  fn init(less: function): void {
+    self.items = [];
+    self.less = less;
+  }
+
+  /** Inserts `value` and returns the queue, so calls chain. */
+  fn push(value: any): PriorityQueue {
+    self.items[len(self.items)] = value;
+    var i = len(self.items) - 1;
+    while (i > 0) {
+      let parent = (i - 1) / 2;
+      if (!self.less(self.items[i], self.items[parent])) {
+        break;
+      }
+      _swap(self.items, i, parent);
+      i = parent;
+    }
+    return self;
+  }
+
+  /** Removes and returns the highest-priority element. Raises when empty. */
+  fn pop(): any {
+    let n = len(self.items);
+    if (n == 0) {
+      panic("PriorityQueue.pop: the queue is empty");
+    }
+    let top = self.items[0];
+    let last = self.items[n - 1];
+    self.items = self.items[0:n - 1];
+    let remaining = len(self.items);
+    if (remaining > 0) {
+      self.items[0] = last;
+      var i = 0;
+      while (true) {
+        let left = 2 * i + 1;
+        if (left >= remaining) {
+          break;
+        }
+        var smallest = left;
+        let right = left + 1;
+        if (right < remaining && self.less(self.items[right], self.items[left])) {
+          smallest = right;
+        }
+        if (!self.less(self.items[smallest], self.items[i])) {
+          break;
+        }
+        _swap(self.items, i, smallest);
+        i = smallest;
+      }
+    }
+    return top;
+  }
+
+  /** Returns the highest-priority element without removing it. Raises when empty. */
+  fn peek(): any {
+    if (len(self.items) == 0) {
+      panic("PriorityQueue.peek: the queue is empty");
+    }
+    return self.items[0];
+  }
+
+  /** True when the queue holds no element. */
+  fn isEmpty(): bool {
+    return len(self.items) == 0;
+  }
+
+  /** The number of elements. */
+  fn size(): int {
+    return len(self.items);
+  }
+
+  /** Removes every element. */
+  fn clear(): void {
+    self.items = [];
+  }
+
+  /** A shallow copy in heap order; use `pop` to consume it in priority order. */
+  fn toArray(): array {
+    return self.items[0:len(self.items)];
+  }
+}
+
+// Swaps two positions of an array in place.
+fn _swap(items: array, a: int, b: int): void {
+  let tmp = items[a];
+  items[a] = items[b];
+  items[b] = tmp;
+}

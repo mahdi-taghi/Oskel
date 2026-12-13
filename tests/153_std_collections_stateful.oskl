@@ -1,0 +1,65 @@
+// The stateful collection classes are importable one by one, through a
+// selective import and through the grouped facade. They are plain Oskel, so
+// the same fixture also runs as a native binary and a WebAssembly module
+// (tests/native_build_collections_stateful.oskl).
+import std.collections.Stack;
+import { Deque, PriorityQueue, Set } from std.collections;
+import std.collections as collections;
+
+let s = Stack();
+s.push("a").push("b");
+assertEq(s.pop(), "b");
+assertEq(s.peek(), "a");
+assertEq(s.size(), 1);
+assertEq(s.toArray(), ["a"]);
+assert(!s.isEmpty());
+s.clear();
+assert(s.isEmpty());
+
+let q = collections.Queue();
+q.enqueue(1).enqueue(2);
+assertEq(q.dequeue(), 1);
+assertEq(q.peek(), 2);
+assertEq(q.size(), 1);
+assertEq(q.toArray(), [2]);
+
+let d = Deque();
+d.pushFront(2).pushFront(1).pushBack(3);
+assertEq(d.toArray(), [1, 2, 3]);
+assertEq(d.popFront(), 1);
+assertEq(d.popBack(), 3);
+assertEq(d.peekFront(), 2);
+
+let pq = PriorityQueue((a, b) => a < b);
+pq.push(3).push(1).push(2);
+assertEq(pq.peek(), 1);
+assertEq(pq.pop(), 1);
+assertEq(pq.pop(), 2);
+assertEq(pq.pop(), 3);
+assert(pq.isEmpty());
+
+let set = Set();
+set.add(1).add("1").add(true);
+assertEq(set.size(), 3);
+assert(set.has(1));
+assert(set.has("1"));
+assert(set.has(true));
+assertEq(set.toArray(), [1, "1", true]);
+assert(set.remove(1));
+assert(!set.has(1));
+
+let other = Set();
+other.add("1").add(2);
+assertEq(set.union(other).toArray(), ["1", true, 2]);
+assertEq(set.intersection(other).toArray(), ["1"]);
+assertEq(set.difference(other).toArray(), [true]);
+assert(set.isSubsetOf(set.union(other)));
+assert(!set.isSubsetOf(other));
+
+assertEq(pcall(() => Stack().pop()).error.message, "Stack.pop: the stack is empty");
+assertEq(pcall(() => collections.Queue().dequeue()).error.message, "Queue.dequeue: the queue is empty");
+assertEq(pcall(() => Deque().popFront()).error.message, "Deque.popFront: the deque is empty");
+assertEq(pcall(() => PriorityQueue((a, b) => a < b).pop()).error.message,
+  "PriorityQueue.pop: the queue is empty");
+
+print("std.collections stateful ok");

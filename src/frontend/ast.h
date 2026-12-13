@@ -199,13 +199,11 @@ struct ArrayExpr {
 };
 
 struct MapEntry {
-  // Scalar map keys are stored directly in `literalKey` (the common case:
-  // identifiers, string literals and numeric literals). Any other key shape
-  // (variables, expressions) is stored in `keyExpr` and evaluated at runtime;
-  // its Value is then normalized to its canonical toString() form, because
-  // the runtime Map is a string-keyed container. Exactly one of the two is
-  // set: keyExpr == nullptr <=> literalKey holds the key.
-  std::string literalKey;
+  // A literal key keeps its value: a string stays a string, an int stays an
+  // int, and so on. Any other key shape (a variable, an expression) is stored
+  // in `keyExpr` and evaluated at runtime. Exactly one of the two is set:
+  // keyExpr == nullptr <=> literalKey holds the key.
+  Value literalKey;
   ExprPtr keyExpr;  // may be null
   ExprPtr value;
 };

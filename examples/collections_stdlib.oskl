@@ -100,3 +100,28 @@ print("busiest = ${len(busiest)} groups, largest ${len(busiest[0])}");
 // The import forms all reach the same functions.
 print("alias   = ${c.reverse([1, 2, 3])}");
 print("selective = ${sort([2, 1])} ${groupBy([1, 2, 3, 4], (x: any) => x % 2)}");
+
+
+// --- stateful collections ---------------------------------------------------
+
+// The classes live in `std.collections.*` and keep their state between calls.
+// A wildcard import brings them in with the free functions.
+let stack = Stack();
+stack.push(1).push(2).push(3);
+print("stack   = ${stack.pop()}, ${stack.peek()}, ${stack.size()}");
+
+let queue = Queue();
+queue.enqueue("a").enqueue("b");
+print("queue   = ${queue.dequeue()}, ${queue.peek()}, ${queue.size()}");
+
+let deque = Deque();
+deque.pushBack(2).pushFront(1);
+print("deque   = ${deque.popFront()}, ${deque.popBack()}, ${deque.isEmpty()}");
+
+let priorities = PriorityQueue((a: any, b: any) => a < b);
+priorities.push(3).push(1).push(2);
+print("pq      = ${priorities.pop()}, ${priorities.pop()}, ${priorities.pop()}");
+
+let seen = Set();
+seen.add(1).add("1").add(true);
+print("set     = ${seen.size()}, ${seen.has(1)}, ${seen.has("1")}, ${seen.toArray()}");

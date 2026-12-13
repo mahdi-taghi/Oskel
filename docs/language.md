@@ -3644,18 +3644,18 @@ let person = {
   "key with spaces": true,
 };
 
-// Scalar literals are canonicalized to their string form.
+// Scalar literals keep their type: 1 and "1" are different keys.
 let coded = {1: "one", 1.5: "one and a half", true: "yes", nil: "nothing"};
-assertEq(coded["1"], "one");
-assertEq(coded["1.5"], "one and a half");
+assertEq(coded[1], "one");
+assertEq(coded[1.5], "one and a half");
 
 // Computed keys use the [expr] syntax and are evaluated at runtime.
 let n = 2;
 let dyn = {[n * 10]: "twenty", ["a" + str(n)]: "a2"};
-assertEq(dyn["20"], "twenty");
+assertEq(dyn[20], "twenty");
 ```
 
-All map keys are strings internally: scalar and computed keys are normalized with the value's canonical string form (for example `1` becomes `"1"` and `1.5` becomes `"1.5"`), so lookups always use strings. If a key is repeated, the last value wins, but the position of its first appearance is kept.
+Map keys keep their type. A string key is stored as written, and every other key is canonicalized to a type-tagged string internally, so `1` and `"1"` are different keys, and `1.5` and `"1.5"` are different keys. If a key is repeated, the last value wins, but the position of its first appearance is kept.
 
 ### 10.2 Access and assignment
 
@@ -3667,9 +3667,13 @@ person.age = 37;
 person["city"] = "London";
 ```
 
-Accessing a missing key returns `nil` (both with `.` and with `[]`). Keys must be strings; using another type as an index is an error.
+Accessing a missing key returns `nil` (both with `.` and with `[]`). Any value may be a key; a string key is distinct from its textual spelling as a non-string key.
 
 Maps preserve insertion order. Reassigning an existing key does not move it.
+
+The stateful collection classes built on maps and arrays (`Stack`, `Queue`,
+`Deque`, `PriorityQueue` and `Set`) are described in
+[collections.md](collections.md).
 
 ### 10.3 Members and collisions with methods
 
@@ -4588,9 +4592,9 @@ other free functions.
 | `intersperse(xs, separator)` | `separator` between consecutive elements. |
 | `reverse(xs)` | The elements in reverse order. |
 | `unique(xs)` / `uniqueBy(xs, key)` | The elements with duplicates removed, keeping the first. |
-| `groupBy(xs, key)` | A map from `str(key(element))` to the elements that produced it. |
-| `indexBy(xs, key)` | A map from `str(key(element))` to the element; the last duplicate wins. |
-| `countBy(xs, key)` | A map from `str(key(element))` to how many produced it. |
+| `groupBy(xs, key)` | A map from `key(element)` to the elements that produced it. |
+| `indexBy(xs, key)` | A map from `key(element)` to the element; the last duplicate wins. |
+| `countBy(xs, key)` | A map from `key(element)` to how many produced it. |
 | `sort(xs)` / `sortBy(xs, less)` / `sortByKey(xs, key)` | A new sorted array. `sort` is stable. |
 
 ```oskl
@@ -4602,16 +4606,18 @@ print(filter(nums, x => x > 4));          // [5, 8, 9, 8]
 print(fold(nums, (acc, x) => acc + x, 0)); // 37
 print(sort(nums));                        // [1, 1, 2, 3, 5, 8, 8, 9]
 print(unique(nums));                      // [5, 3, 8, 1, 9, 2]
-print(groupBy(nums, x => x % 3));         // {"2": [5, 8, 2, 8], "0": [3, 9], "1": [1, 1]}
+print(groupBy(nums, x => x % 3));         // {2: [5, 8, 2, 8], 0: [3, 9], 1: [1, 1]}
 print(take(sortBy(nums, (a, b) => a > b), 3)); // [9, 8, 8]
 ```
 
-A `groupBy`/`countBy`/`uniqueBy`/`*By` key is compared through `str`, because a
-map key must be a string (§10); `2` and `"2"` therefore land in the same bucket,
-which is the useful default for a grouping key. `sort` is a stable merge sort, so
+A `groupBy`/`countBy`/`uniqueBy`/`*By` key keeps the type the callback returns
+(§10), so `2` and `"2"` land in different buckets. `sort` is a stable merge sort, so
 two elements the comparator considers equal keep their input order. `sort`,
 `minimum`/`maximum` and the `By` variants need the elements (or their keys) to be
 mutually comparable: numbers with numbers, strings with strings.
+
+The stateful collection classes (`Stack`, `Queue`, `Deque`, `PriorityQueue` and
+`Set`) are also part of this module; see [collections.md](collections.md).
 
 `scan` returns `len(xs) + 1` elements (the initial value plus one accumulator
 per element). `sliding` rejects a `size` below 1 and returns `[]` when `size`
@@ -7027,7 +7033,7 @@ future work. `-c` is implemented; the `.oskc` format is specified in §19.1.
   wheel, redraws only the damaged rectangle, and recreates its frame target on
   resize. Animation remains post-1.0 work.
 - No generics, full pattern matching, generators or transactions. These are out of scope (see `DEVELOPMENT.md`). `async fn`/`await` has the PHASE 11.2.3 state-machine splitter (real suspension for every construct that can contain an `await`), PHASE 11.2.4a top-level `await`, PHASE 11.2.4b deadlock/unhandled-rejection diagnostics, the PHASE 11.2.5 runtime `Future` tag (`spawn`/`yield`, pending futures) and PHASE 11.2.5b cancellation plus the cooperative `sleep`; promise chaining, async lambdas and the `joinAll`/`allFutures`/`race` combinators are implemented, while asynchronous I/O is not.
-- Map keys are always strings. Literals accept identifier, string, scalar (`int`, `float`, `double`, `true`, `false`, `nil`) and computed `[expr]` keys; non-string keys are canonicalized to their string form.
+- Map keys keep their type. Literals accept identifier, string, scalar (`int`, `float`, `double`, `true`, `false`, `nil`) and computed `[expr]` keys; a string key is stored as written, and every other key is canonicalized to a type-tagged string so `1` and `"1"` are distinct.
 - A body of `if`, `while`, `for` or `for-in` may be a block or a single statement without braces; a brace-less body is wrapped in a block, so its bytecode and scoping match the brace form. `switch` arms always require braces.
 - `for ... in` accepts the loop variable and the iterable with or without parentheses (`for x in xs` and `for (x in xs)`).
 - Slicing syntax `s[start:end:step]` works for strings and arrays, with an optional step (`s[::-1]` reverses); the methods `substr`/`slice` remain available.

@@ -1,0 +1,72 @@
+/**
+ * `std.collections.Queue` is a class module: one file, one public class.
+ *
+ * A first-in, first-out collection. The consumed prefix is compacted when it
+ * grows past half the backing array, so a long-lived queue does not keep
+ * removed elements alive.
+ *
+ *   let q = Queue();
+ *   q.enqueue(1).enqueue(2);
+ *   q.dequeue()   // 1
+ *   q.peek()      // 2
+ */
+class Queue {
+  /** The backing array; `head` marks the first live element. */
+  items: array;
+  head: int;
+
+  /** Creates an empty queue. */
+  fn init(): void {
+    self.items = [];
+    self.head = 0;
+  }
+
+  /** Appends `value` and returns the queue, so calls chain. */
+  fn enqueue(value: any): Queue {
+    self.items[len(self.items)] = value;
+    return self;
+  }
+
+  /** Removes and returns the front element. Raises when the queue is empty. */
+  fn dequeue(): any {
+    if (self.head >= len(self.items)) {
+      panic("Queue.dequeue: the queue is empty");
+    }
+    let value = self.items[self.head];
+    self.head = self.head + 1;
+    if (self.head > 32 && self.head * 2 >= len(self.items)) {
+      self.items = self.items[self.head:len(self.items)];
+      self.head = 0;
+    }
+    return value;
+  }
+
+  /** Returns the front element without removing it. Raises when empty. */
+  fn peek(): any {
+    if (self.head >= len(self.items)) {
+      panic("Queue.peek: the queue is empty");
+    }
+    return self.items[self.head];
+  }
+
+  /** True when the queue holds no live element. */
+  fn isEmpty(): bool {
+    return self.head >= len(self.items);
+  }
+
+  /** The number of live elements. */
+  fn size(): int {
+    return len(self.items) - self.head;
+  }
+
+  /** Removes every element. */
+  fn clear(): void {
+    self.items = [];
+    self.head = 0;
+  }
+
+  /** A shallow copy of the live elements, front first. */
+  fn toArray(): array {
+    return self.items[self.head:len(self.items)];
+  }
+}

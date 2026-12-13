@@ -1,0 +1,84 @@
+/**
+ * `std.collections.Deque` is a class module: one file, one public class.
+ *
+ * A double-ended queue. `pushFront`/`popFront` work at the front and
+ * `pushBack`/`popBack` at the back, so the same object is a stack or a queue.
+ *
+ *   let d = Deque();
+ *   d.pushBack(2).pushFront(1);
+ *   d.popFront()   // 1
+ *   d.popBack()    // 2
+ */
+class Deque {
+  /** The elements, front first. */
+  items: array;
+
+  /** Creates an empty deque. */
+  fn init(): void {
+    self.items = [];
+  }
+
+  /** Appends `value` at the back and returns the deque. */
+  fn pushBack(value: any): Deque {
+    self.items[len(self.items)] = value;
+    return self;
+  }
+
+  /** Inserts `value` at the front and returns the deque. */
+  fn pushFront(value: any): Deque {
+    self.items.unshift(value);
+    return self;
+  }
+
+  /** Removes and returns the back element. Raises when the deque is empty. */
+  fn popBack(): any {
+    if (len(self.items) == 0) {
+      panic("Deque.popBack: the deque is empty");
+    }
+    return self.items.pop();
+  }
+
+  /** Removes and returns the front element. Raises when the deque is empty. */
+  fn popFront(): any {
+    if (len(self.items) == 0) {
+      panic("Deque.popFront: the deque is empty");
+    }
+    return self.items.shift();
+  }
+
+  /** Returns the back element without removing it. Raises when empty. */
+  fn peekBack(): any {
+    if (len(self.items) == 0) {
+      panic("Deque.peekBack: the deque is empty");
+    }
+    return self.items[len(self.items) - 1];
+  }
+
+  /** Returns the front element without removing it. Raises when empty. */
+  fn peekFront(): any {
+    if (len(self.items) == 0) {
+      panic("Deque.peekFront: the deque is empty");
+    }
+    return self.items[0];
+  }
+
+  /** True when the deque holds no element. */
+  fn isEmpty(): bool {
+    return len(self.items) == 0;
+  }
+
+  /** The number of elements. */
+  fn size(): int {
+    return len(self.items);
+  }
+
+  /** Removes every element. */
+  fn clear(): void {
+    self.items = [];
+  }
+
+  /** A shallow copy of the elements, front first. */
+  fn toArray(): array {
+    return self.items[0:len(self.items)];
+  }
+}
