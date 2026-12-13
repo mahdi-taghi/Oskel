@@ -65,6 +65,10 @@ may change between minor versions.
   own output back, prints `N passed, M failed` and one clickable line per
   failure that opens the test at the line that raised -- naming the test's
   source rather than the runner the tool generates under `target/`.
+- NetBeans: **Preview UI** selects and inspects as well as paints. A click on
+  the canvas (or a row of the tree) answers the deepest widget under the point,
+  outlines it and fills an inspector with its kind, frame, child count and the
+  commands it paints -- the geometry is still the program's own display list.
 - NetBeans: **Preview UI** runs an Oskel file with `--dump` and paints its
   display list (`std.ui.commands`) in a tab, with the widget tree
   (`std.ui.describe`) beside it. The dump is the program's own output, so the

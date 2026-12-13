@@ -389,6 +389,24 @@ public final class OskelSelfTest {
         check("Button".equals(tree.getChildren().get(2).getKind()),
                 "the tree names each child's kind");
 
+        // Selection: a click inside a widget answers the deepest node that
+        // covers the point, and the inspector names what that node paints.
+        OskelUiPreview.Node button = tree.getChildren().get(2);
+        check(OskelUiPreview.hitTest(tree, button.getX() + 1, button.getY() + 1) == button,
+                "a click inside a widget selects the deepest node");
+        check(OskelUiPreview.hitTest(tree, -1, -1) == null,
+                "a click outside the tree selects nothing");
+        boolean label = false;
+        for (OskelUiPreview.Command command : preview.paintOf(button)) {
+            label |= command.getText() != null && command.getText().contains("Press");
+        }
+        check(label, "the inspector sees the text a widget paints");
+        String sheet = preview.inspectorFor(button);
+        check(sheet.contains("Button"), "the inspector names the kind");
+        check(sheet.contains("Press"), "the inspector shows the label");
+        check(preview.inspectorFor(tree).contains("children"),
+                "the inspector reports a container's child count");
+
         try {
             OskelUiPreview.parse("{\"commands\": 3}");
             check(false, "a dump without a commands array is rejected");
