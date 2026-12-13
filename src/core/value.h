@@ -669,8 +669,16 @@ struct Array : RefCounted, GcNode {
   explicit Array(std::vector<Value> init) : GcNode(arrayGcOps), items(std::move(init)) {}
 };
 
+// Insertion-ordered map. A literal or index key is canonicalized to its string
+// form (`1` and `"1"` are the same `"1"` entry); a map method key keeps its type
+// and is canonicalized to a type-tagged string, so `set(1, ...)` and
+// `set("1", ...)` are different. `keys` keeps the original key values for
+// iteration, `keys()`/`entries()` and printing.
+std::string canonicalMapKeyLiteral(const Value& key);
+std::string canonicalMapKeyTyped(const Value& key);
+
 /**
- * An insertion-ordered string-keyed map.
+ * An insertion-ordered map.
  *
  * A plain map is a record; a class instance is a map carrying a class name and
  * a separate method table, so methods never appear in `entries` and
@@ -685,7 +693,10 @@ struct Map : RefCounted, GcNode {
    */
   static constexpr std::size_t kIndexThreshold = 8;
 
+  // `entries[i].first` is the canonical key; `keys[i]` is the value the
+  // program wrote. The two vectors always have the same length.
   std::vector<std::pair<std::string, Value>> entries;
+  std::vector<Value> keys;
   std::unordered_map<std::string, size_t> index;
   /** The class name of a class instance; empty for a plain map. */
   std::string className;
@@ -704,36 +715,51 @@ struct Map : RefCounted, GcNode {
   /**
    * True when `key` is one of the entries.
    *
-   * @param key the field name
+   * @param key the key value; a literal/index key compares by its string form
    */
-  bool has(const std::string& key) const;
+  bool has(const Value& key) const;
+  /** True when the type-tagged method key `key` is one of the entries. */
+  bool hasTyped(const Value& key) const;
   /**
    * The value stored under `key`.
    *
-   * @param key the field name
+   * @param key the key value; a literal/index key compares by its string form
    * @return a pointer into the map, or nullptr when the key is absent
    */
-  const Value* get(const std::string& key) const;
+  const Value* get(const Value& key) const;
+  /** The value stored under the type-tagged method key `key`. */
+  const Value* getTyped(const Value& key) const;
   /** The value stored under `key`, or nullptr when the key is absent. */
-  Value* get(const std::string& key);
+  Value* get(const Value& key);
+  // Lookup by an already-canonical key, for internal copies and equality.
+  const Value* getCanonical(const std::string& key) const;
   /** Position of `key` in `entries`, or `npos`. */
   static constexpr std::size_t npos = static_cast<std::size_t>(-1);
-  std::size_t find(const std::string& key) const;
+  std::size_t find(const Value& key) const;
+  /** Position of the type-tagged method key `key`, or `npos`. */
+  std::size_t findTyped(const Value& key) const;
+  std::size_t findCanonical(const std::string& key) const;
   /**
    * Stores `value` under `key`, appending the entry when the key is new.
    *
-   * @param key the field name
+   * @param key the key value; a literal/index key is stored as its string form
    * @param value the value to store; takes ownership of the reference
    */
-  void set(const std::string& key, Value value);
+  void set(const Value& key, Value value);
+  /** Stores `value` under the type-tagged method key `key`. */
+  void setTyped(const Value& key, Value value);
+  // Copy one entry from another map without re-canonicalizing its key.
+  void setCanonical(const std::string& key, Value value, const Value& original);
   /**
    * Removes the entry for `key`.
    *
-   * @param key the field name
+   * @param key the key value; a literal/index key compares by its string form
    * @return true when an entry was removed
    */
-  bool erase(const std::string& key);
-  /** Removes every entry, keeping the allocation for reuse. */
+  bool erase(const Value& key);
+  /** Removes the entry for the type-tagged method key `key`. */
+  bool eraseTyped(const Value& key);
+  bool eraseCanonical(const std::string& key);
   void clear();
   /** Rebuilds the name -> position index from `entries`. */
   void rebuildIndex();
