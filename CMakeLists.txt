@@ -1521,6 +1521,15 @@ if(BUILD_TESTING)
       "-DOSKEL_THEIRS=${CMAKE_CURRENT_SOURCE_DIR}/tests/zstd_interop_theirs.oskl"
       "-DOSKEL_CHECK=${CMAKE_CURRENT_SOURCE_DIR}/tests/check_zstd_interop.py"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_zstd_interop.cmake")
+  # Python's `zipfile` is the reference for the archive layer: our archives
+  # must read there, and its archives must read here.
+  add_test(NAME oskel.zip_interop_python
+    COMMAND ${CMAKE_COMMAND}
+      "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+      "-DOSKEL_OURS=${CMAKE_CURRENT_SOURCE_DIR}/tests/zip_interop_ours.oskl"
+      "-DOSKEL_THEIRS=${CMAKE_CURRENT_SOURCE_DIR}/tests/zip_interop_theirs.oskl"
+      "-DOSKEL_CHECK=${CMAKE_CURRENT_SOURCE_DIR}/tests/check_zip_interop.py"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_zip_interop.cmake")
   # The encoder's streams are decoded by Python's gzip/zlib, an independent
   # implementation: a round trip through our own decoder cannot see a bitstream
   # that is valid only to us.
@@ -1950,6 +1959,17 @@ if(BUILD_TESTING)
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_thread.oskl"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hosted_extern.cmake")
     set_tests_properties(oskel.build_hosted_thread PROPERTIES TIMEOUT 60)
+
+    # `memSize()` in a hosted image: libc `sysconf` on POSIX and
+    # `GlobalMemoryStatusEx` on Windows, against the VM's own platform layer.
+    # The freestanding half is `oskel.build_binary_native_build_memsize`.
+    add_test(NAME oskel.build_hosted_memsize
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_hosted_memsize"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_memsize.oskl"
+        "-DOSKEL_BUILD_MODE=hosted"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
 
     # A fatal error inside a function, in a hosted image. The trace walk reads
     # the frame chain from rbp, and the root chunk's prologue saves its
@@ -3312,6 +3332,13 @@ if(BUILD_TESTING)
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_zstd.oskl"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
 
+    add_test(NAME oskel.build_binary_zip
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_TEST_NAME=oskel.build_binary_zip"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_zip.oskl"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
+
     # `std.date` is the class wrapper over `std.datetime`, so it must build and
     # agree with the VM too.
     add_test(NAME oskel.build_binary_date
@@ -4312,7 +4339,7 @@ if(BUILD_TESTING)
       native_build_net native_build_regex native_build_semver native_build_shared_methods native_build_string_iteration native_build_terminal native_build_url native_build_uuid
       103_lambda_inference native_build_concat_chain 105_language_features 106_labeled_loops
       109_annotations_import 110_union_narrowing 147_module_public 149_match 150_match_expr
-      151_imported_struct statement_terminator
+      151_imported_struct statement_terminator native_build_memsize
     )
     foreach(oskel_parity_fixture IN LISTS oskel_aot_parity_fixtures)
       add_test(NAME oskel.build_binary_${oskel_parity_fixture}
@@ -5566,6 +5593,16 @@ endif()
         "-DOSKEL_TEST_NAME=oskel.build_wasm_zstd"
         "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_zstd.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
+    add_test(NAME oskel.build_wasm_zip
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_zip"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_zip.oskl"
         "-DNODE_EXE=${OSKEL_NODE_EXE}"
         "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
         "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
