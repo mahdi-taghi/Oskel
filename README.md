@@ -108,7 +108,7 @@ inferred (`let x = 5`) or annotated (`let x: int = 5`).
 - `@Deprecated` functions: every call or reference warns at its position, the flag follows the export across modules, and `@Deprecated(forRemoval = true)` says the function will be removed.
 - Modules with Java-style `import`, and C interop via `extern "C"` / `native fn`.
 - Built-in standard library: strings, arrays, maps, math, files, network address text, hosted POSIX TCP sockets (`std.internal.net`) and asynchronous socket reads (`std.internal.net_async`), the hosted C error surface (`std.clib`) and utilities.
-- Stateful collections: `std.collections.Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache` and `RingBuffer` are class modules over arrays and typed-key maps; the grouped `std.collections.*` facade re-exports them beside the free functions. See [Collections](docs/collections.md).
+- Stateful collections: `std.collections.Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`, `SortedSet`, `SortedMap`, `MultiMap`, `Trie`, `UnionFind` and `BitSet` are class modules over arrays and typed-key maps; the grouped `std.collections.*` facade re-exports them beside the free functions. See [Collections](docs/collections.md).
 - **Descriptive statistics (`std.stats`)**: `mean`, `median`, `mode`/`modes`,
   population and sample `variance`/`stddev`, quantiles, percentiles and
   quartiles, `span`, `frequency`/`histogram`, and `covariance`/`correlation`.

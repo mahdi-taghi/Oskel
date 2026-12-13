@@ -12,6 +12,7 @@
   ```oskel
   import std.collections.Stack;       // Stack(...)
   import std.collections.Set;         // Set(...)
+  import std.collections.LinkedList;  // LinkedList(...)
   import std.collections.*;           // every class and free function
   ```
 
@@ -26,10 +27,12 @@ a WebAssembly module behave identically. `tests/native_build_collection_classes.
 compares the compiled engines and `tests/153_std_collection_classes.oskl` covers
 the VM behavior and the panic paths.
 
-The mutating methods return the instance, so calls chain. `toArray()` always
-returns a copy, so mutating it never changes the collection. A read from an
-empty collection raises a runtime error; the `*Or` forms and `isEmpty()` cover
-the expected-empty case.
+Most mutating methods return the instance, so calls chain; the predicate and
+query forms answer a value instead (`remove` is a `bool`, `UnionFind.union`
+says whether it merged). `toArray()` always returns a copy, so mutating it
+never changes the collection. The sequence-like classes raise on a read from an
+empty collection, with `*Or` forms and `isEmpty()` for the expected-empty case;
+`SortedMap.get` and `MultiMap.get` answer `nil`/`[]` for a missing key.
 
 ## `Stack`
 
@@ -159,6 +162,126 @@ oldest element.
 | `contains(value)`, `clear()`, `toArray()`, `each(f)` | The usual shape; `toArray` is oldest first. |
 
 A capacity below 1 raises at construction.
+
+## `LinkedList`
+
+A doubly linked list with O(1) insertion and removal at either end.
+
+| Method | Result |
+| --- | --- |
+| `pushFront(value)`, `pushBack(value)` | Insert at that end and return the list. |
+| `popFront()` / `popFrontOr(fallback)`, `popBack()` / `popBackOr(fallback)` | Remove and return that end. |
+| `peekFront()` / `peekFrontOr(fallback)`, `peekBack()` / `peekBackOr(fallback)` | Read that end without removing it. |
+| `insertAt(index, value)`, `removeAt(index)` | Insert before an index (0..size), or remove at one; an out-of-range index raises. |
+| `remove(value)`, `indexOf(value)`, `contains(value)` | Remove the first structurally equal value, find it, or test membership. |
+| `size()`, `isEmpty()`, `clear()`, `toArray()`, `each(f)` | The usual shape; `toArray` is front to back. |
+
+## `SortedSet`
+
+A set kept in the order of a caller-supplied comparator.
+
+```oskel
+let s = SortedSet((a: any, b: any) => a < b);
+s.add(3).add(1).add(2);
+s.toArray();    // [1, 2, 3]
+```
+
+| Method | Result |
+| --- | --- |
+| `add(value)` / `addAll(values)` | Adds one or many and returns the set. |
+| `contains(value)` | `true` when a comparator-equal value is present. |
+| `remove(value)` | Removes it and answers whether it was present. |
+| `first()` / `firstOr(fallback)`, `last()` / `lastOr(fallback)` | The extreme members. |
+| `between(low, high)` | The members in `[low, high)` comparator order. |
+| `union(other)`, `intersection(other)`, `difference(other)` | A new set with the requested combination. |
+| `isSubsetOf(other)`, `equals(other)` | Membership and set equality. |
+| `size()`, `isEmpty()`, `clear()`, `toArray()`, `each(f)` | The usual shape; `toArray` is sorted. |
+
+The comparator defines equality too: two values are the same member when
+`less(a, b)` and `less(b, a)` are both false. It must accept every value the set
+can hold.
+
+## `SortedMap`
+
+A map kept in the order of a caller-supplied key comparator.
+
+```oskel
+let m = SortedMap((a: any, b: any) => a < b);
+m.put("b", 2).put("a", 1);
+m.keys();       // ["a", "b"]
+```
+
+| Method | Result |
+| --- | --- |
+| `put(key, value)` | Inserts or replaces and returns the map. |
+| `get(key)` / `getOr(key, fallback)` | Reads a value, or `nil`/`fallback`. |
+| `has(key)`, `remove(key)` | Membership and removal. |
+| `firstKey()`, `lastKey()`, `firstEntry()`, `lastEntry()` | The ends, or `nil` when empty. |
+| `keys()`, `values()`, `entries()` | Copies in key order; an entry is `[key, value]`. |
+| `size()`, `isEmpty()`, `clear()`, `each(f)` | The usual shape; `each` calls `f(key, value)`. |
+
+The comparator defines key equality: two keys are the same entry when
+`less(a, b)` and `less(b, a)` are both false.
+
+## `MultiMap`
+
+A map from a key to the list of values stored under it.
+
+| Method | Result |
+| --- | --- |
+| `put(key, value)` / `add(key, value)` | Appends one value and returns the map. |
+| `get(key)` / `getOr(key, fallback)` | A copy of the values, or `[]`/`fallback`. |
+| `containsKey(key)`, `containsEntry(key, value)` | Key and entry membership. |
+| `remove(key)`, `removeValue(key, value)` | Remove every value under a key, or one value. |
+| `keys()`, `values()`, `entries()` | Keys, every value flattened, or every `[key, value]` pair. |
+| `size()`, `keyCount()`, `isEmpty()`, `clear()`, `each(f)` | Values / distinct keys and the usual shape. |
+
+Keys use the private type-tagged index, so `1` and `"1"` are distinct.
+
+## `Trie`
+
+A prefix tree over strings.
+
+| Method | Result |
+| --- | --- |
+| `insert(word)` | Inserts a word and returns the trie. |
+| `contains(word)` | `true` when that exact word was inserted. |
+| `startsWith(prefix)` | `true` when any inserted word has the prefix. |
+| `remove(word)` | Removes a word and prunes the empty branch. |
+| `words()` / `keys()` | Every word in depth-first insertion order. |
+| `size()`, `isEmpty()`, `clear()`, `each(f)` | The usual shape. |
+
+## `UnionFind`
+
+A disjoint-set structure with union by size and path compression.
+
+| Method | Result |
+| --- | --- |
+| `add(value)` | Adds a singleton and returns the structure. |
+| `find(value)` | The component representative, adding an unknown value first. |
+| `union(a, b)` | Merges the components and answers whether they were apart. |
+| `connected(a, b)` | `true` when both are known and share a component. |
+| `componentSize(value)`, `componentCount()`, `size()` | Component and structure sizes. |
+| `groups()` | Every component as an array, in first-seen order. |
+| `clear()` | Empties the structure. |
+
+Keys use the private type-tagged index, so `1` and `"1"` are distinct.
+
+## `BitSet`
+
+A set of non-negative integers stored as 32-bit words.
+
+| Method | Result |
+| --- | --- |
+| `add(index)` / `addAll(indices)` | Sets bits and returns the set. |
+| `remove(index)` | Clears a bit; answers whether it was set. |
+| `toggle(index)` | Flips a bit and returns the set. |
+| `has(index)`, `count()` / `size()`, `isEmpty()` | Membership and cardinality. |
+| `union(other)`, `intersection(other)`, `difference(other)` | A new set with the requested combination. |
+| `isSubsetOf(other)`, `equals(other)` | Bit-set inclusion and equality. |
+| `clear()`, `toArray()`, `each(f)` | The usual shape; `toArray` is ascending. |
+
+A negative index raises a runtime error.
 
 ## Choosing between a class and a free function
 
