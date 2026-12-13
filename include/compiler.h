@@ -1277,6 +1277,12 @@ class Compiler {
    * helper and returns the register holding the result.
    */
   int compileToString(int source, int line, int col);
+  /**
+   * Compiles `x as T`, the checked downcast: the program's own
+   * `type(v) == "T"` comparison, built from existing opcodes, and a
+   * `cannot cast 'X' to 'T'` failure that quotes both types. A value the
+   * compiler already knows is the target needs no test.
+   */
   int compileAs(const AsExpr& cast, int line, int col);
   /**
    * Emits a call to a hidden runtime helper (name not writable by user code).
