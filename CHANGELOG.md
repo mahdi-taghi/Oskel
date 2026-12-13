@@ -21,6 +21,21 @@ may change between minor versions.
   `slice step must not be zero`). `arm64_runtime_test` runs the fixture on an
   arm64 macOS host; the image was also emulated under Unicorn and matches the
   VM byte for byte.
+- **`std.collections`: seven more stateful classes.** `LinkedList` (doubly
+  linked with recycled slots), `SortedSet`/`SortedMap` (comparator-ordered),
+  `MultiMap` (key to many values), `Trie` (string prefix tree), `UnionFind`
+  (union by size with path compression) and `BitSet` (32-bit words) join the
+  existing collection classes. All are plain Oskel over arrays, maps and
+  closures, so the VM, a native binary and WebAssembly print the same lines;
+  `Set`-like keys stay type-tagged (`1` and `"1"` differ). Fixtures:
+  `tests/153_std_collection_classes.oskl`,
+  `tests/native_build_collection_classes.oskl` and
+  `examples/collections_stdlib.oskl`.
+- **`std.encoding`, the text encodings.** RFC 4648 base32 (padding accepted
+  or omitted on read), Ascii85 with the `z` shortcut and the `<~`/`~>`
+  delimiters, and RFC 3492 punycode over one label, which is what turns a
+  non-ASCII host name into its `xn--` form. Every decoder refuses a character
+  outside its alphabet by name.
 - **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
   render their argument exactly like `print` renders a value (a string is
   shared, an int/bool/nil/float/double/function is formatted into a fresh

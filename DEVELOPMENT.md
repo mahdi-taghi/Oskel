@@ -605,14 +605,15 @@ previous one.
   VM, the AOT backend and the WASM backend bind the array methods, so either
   form works there.
   The stateful collections are class modules under `std/collections/`:
-  `Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache` and
-  `RingBuffer`. Each PascalCase file is one public class, so
+  `Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache`,
+  `RingBuffer`, `LinkedList`, `SortedSet`, `SortedMap`, `MultiMap`, `Trie`,
+  `UnionFind` and `BitSet`. Each PascalCase file is one public class, so
   `import std.collections.Stack;` binds the class itself; the `std.collections`
-  facade re-exports all eight. They are plain Oskel over arrays, maps and
+  facade re-exports all fifteen. They are plain Oskel over arrays, maps and
   closures, so the three engines agree by construction. The scalar-keyed
-  classes (`Set`, `Bag`, `LruCache`) index with a private type-tagged key, so
-  `1` and `"1"` are distinct; a container or class instance is rejected because
-  a mutable key would invalidate its own index.
+  classes (`Set`, `Bag`, `LruCache`, `MultiMap`, `UnionFind`) index with a
+  private type-tagged key, so `1` and `"1"` are distinct; a container or class
+  instance is rejected because a mutable key would invalidate its own index.
   See `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
   `tests/153_std_collection_classes.oskl` and the AOT/WASM fixture
   `tests/native_build_collection_classes.oskl`.

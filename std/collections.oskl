@@ -21,6 +21,13 @@
  *   import std.collections.PriorityQueue;
  *   import std.collections.LruCache;
  *   import std.collections.RingBuffer;
+ *   import std.collections.LinkedList;
+ *   import std.collections.SortedSet;
+ *   import std.collections.SortedMap;
+ *   import std.collections.MultiMap;
+ *   import std.collections.Trie;
+ *   import std.collections.UnionFind;
+ *   import std.collections.BitSet;
  *
  * The facade re-exports them, so `import std.collections;` also exposes
  * `std.collections.Stack(...)` and `import std.collections.*;` exposes
@@ -55,6 +62,13 @@ import std.collections.Bag as _Bag;
 import std.collections.PriorityQueue as _PriorityQueue;
 import std.collections.LruCache as _LruCache;
 import std.collections.RingBuffer as _RingBuffer;
+import std.collections.LinkedList as _LinkedList;
+import std.collections.SortedSet as _SortedSet;
+import std.collections.SortedMap as _SortedMap;
+import std.collections.MultiMap as _MultiMap;
+import std.collections.Trie as _Trie;
+import std.collections.UnionFind as _UnionFind;
+import std.collections.BitSet as _BitSet;
 
 let Stack = _Stack;
 let Queue = _Queue;
@@ -64,6 +78,13 @@ let Bag = _Bag;
 let PriorityQueue = _PriorityQueue;
 let LruCache = _LruCache;
 let RingBuffer = _RingBuffer;
+let LinkedList = _LinkedList;
+let SortedSet = _SortedSet;
+let SortedMap = _SortedMap;
+let MultiMap = _MultiMap;
+let Trie = _Trie;
+let UnionFind = _UnionFind;
+let BitSet = _BitSet;
 
 // --- mapping and filtering --------------------------------------------------
 
