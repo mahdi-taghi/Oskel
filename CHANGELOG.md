@@ -15,8 +15,15 @@ may change between minor versions.
   `std/collections/`, so `import std.collections.Stack;` binds the class itself
   and the `std.collections` facade re-exports every one. The classes are plain
   Oskel over arrays, maps and closures, so the VM, the AOT backend and
-  WebAssembly print the same lines (`tests/152_std_collection_classes.oskl`,
+  WebAssembly print the same lines (`tests/153_std_collection_classes.oskl`,
   `tests/native_build_collection_classes.oskl`).
+- **`std.zip`, the ZIP archive layer.** `entries`, `names`, `has` and
+  `extract` read an archive's central directory (stored and deflated entries,
+  CRC-32 and size verified); `create` writes one from `name`/`data` maps.
+  Encrypted entries, ZIP64 archives and other methods are refused by name.
+  `std.compress.deflate` exposes the raw DEFLATE stream the entries use, and
+  `tests/check_zip_interop.py` checks both directions against Python's
+  `zipfile`.
 - NetBeans: a project answers *Rebuild* (`clean` then `build`) and the project
   menu has **Check Project**, which runs `oskelp check` over the whole project
   -- the one project command the platform has no standard action for.

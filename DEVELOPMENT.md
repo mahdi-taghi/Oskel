@@ -611,7 +611,7 @@ previous one.
   facade re-exports all eight. They are plain Oskel over arrays, maps and
   closures, so the three engines agree by construction.
   See `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
-  `tests/152_std_collection_classes.oskl` and the AOT/WASM fixture
+  `tests/153_std_collection_classes.oskl` and the AOT/WASM fixture
   `tests/native_build_collection_classes.oskl`.
 - **Standard library: `std.strings`** — **done**: a pure-Oskel module of text
   helpers that the string methods do not express: `words`, `isBlank`, `countOf`,
