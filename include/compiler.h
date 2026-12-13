@@ -1277,6 +1277,7 @@ class Compiler {
    * helper and returns the register holding the result.
    */
   int compileToString(int source, int line, int col);
+  int compileAs(const AsExpr& cast, int line, int col);
   /**
    * Emits a call to a hidden runtime helper (name not writable by user code).
    */

@@ -893,6 +893,11 @@ class Parser {
    */
   TypeRef parseTypeAnnotation(bool allowVoid = false);
   /**
+   * The type of a cast (`x as T`): one runtime type name, validated against the
+   * same vocabulary a `match` type pattern accepts.
+   */
+  TypeRef parseCastType();
+  /**
    * One alternative of a union type (or a whole type when there is no `|`).
    */
   TypeRef parseTypeAlternative(bool allowVoid);
