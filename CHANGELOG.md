@@ -844,6 +844,22 @@ may change between minor versions.
 
 ### Changed
 
+- **The loop register promotion covers an `int` global.** A loop whose body
+  keeps its accumulator in a top-level `var` -- the shape every script has --
+  now holds the value in a register for the whole body and publishes the global
+  table once, at the exit label, instead of a load and a store per turn. The
+  gate is a proof over the whole chunk: every `SETGLOBAL` of the name must store
+  a slot the type analysis proves is an `int` (a greatest fixed point, so
+  `acc = acc + i` grounds itself in its own initialiser and one non-int write
+  anywhere disqualifies the name everywhere), and the loop's own read must be
+  one the compiler proved assigned, because an unset global is `nil`, not `0`.
+  A loop with a `CALL` in it stays on the table, and so does a global a closure
+  writes with a non-int. The 10 000 000-iteration `acc = acc * 2 + 1` benchmark
+  measures 41.6 ms with the global against 42.2 ms with the local (it was
+  69.8 ms against 12.3 ms), and a 20 000 000-iteration accumulator goes from
+  155.0 ms to 18.1 ms. The VM and WebAssembly are untouched, and
+  `tests/native_build_loop_globals.oskl` compares the three byte for byte.
+
 - **The proven-int fast path also covers `&`, `|` and `^`.** The three are
   int-only and never fail, so for a pair the analysis proved the inline body
   *is* the helper: the payloads combine and the tag stays `Int`. 8 bytes per

@@ -930,6 +930,27 @@ what is not true rather than reporting it as a caveat:
   consumer checks the folded register (`foldedOperand(folded, instr.a)`), which
   is what caught a `memberSet` branch that skipped the `LOADK` without
   consuming it. Fixture: `tests/native_build_typed_constants.oskl`.
+- The loop register promotion covers an `int` **global**, not only a local
+  (BACKLOG §14 item 42): the body keeps the value in a register and
+  `emitPromotedPublish` writes the global table once, at the exit label, so the
+  loop condition, a `break` and the loop ending all leave it consistent --
+  `promotedOpcode`'s ban on `CALL` is what makes nothing else able to observe it
+  mid-loop. The gate is `globalsWrittenNonInt`, the greatest fixed point of
+  "every `SETGLOBAL` of the name in the chunk stores a slot `slotTypes` proves
+  `Int`" (assumed proven on the way in, so `acc = acc + i` grounds itself in its
+  own initialiser), plus "the loop's read is not a `checkedGlobalReads` read",
+  because an unset global is `nil`, not `0` -- which is also why a function loop
+  reading a top-level `var` stays unpromoted. `IntGlobals` is the parameter that
+  lets `slotTypes` type a `GETGLOBAL` result, and `promotedLoops` is its only
+  caller: an emitter must never start trusting a global. Three traps, each a
+  mis-compile first: `instrReadsReg` must not read `GETGLOBAL`'s or
+  `SETGLOBAL`'s `b` (a constant index, not a register); `LOADK` still writes its
+  register when it owns one, because a slot reused by another value in the range
+  otherwise keeps the previous iteration's payload (`g = 7` published 4); and a
+  store of a *pure* constant (a register with no entry in `loop.values`) keeps
+  the unpromoted path instead of reading a slot nothing wrote.
+  `tests/native_build_loop_globals.oskl` pins both halves against the VM.
+
 - `ADD`/`SUB`/`MUL` leave their result in **rdi:rsi**, the pair every binary
   helper takes its left operand in, and `lowerInstruction` carries the slot it
   wrote to the next instruction when the instructions in between are
