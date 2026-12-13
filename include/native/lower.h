@@ -9,49 +9,61 @@
 #include "native/pe.h"
 #include "native/target.h"
 
+// Lowers a Bytecode proto to x86-64 machine code.
+//
+// PHASE 7c.1 lowers the runtime-free opcodes over the boxed `AotValue` (see
+// `native/value.h`): LOADK (nil/bool/int/float/double/string), MOVE, ADD, SUB,
+// MUL, DIV, MOD, POW, BAND, BOR, BXOR, SHL, SHR, UNOP (negate/not/bit-not),
+// EQ, NEQ, LT, LTE, GT, GTE, JMP, JMP_IF_FALSE, JMP_IF_TRUE, HALT; from 7c.2a,
+// GETGLOBAL/SETGLOBAL over a flat global table in the arena; from 7c.2b,
+// DECLLOCAL/GETLOCAL/SETLOCAL over a second stack region; from 7c.2c.2, CALL,
+// RETURN, CLOSURE, GETUPVAL/SETUPVAL and cell capture; from 7c.2d, the
+// `print`/`write`/`eprint` builtins, seeded as globals; and from 7c.3,
+// NEWTABLE, GETTABLE, SETTABLE, IN and ITER, so arrays, maps, indexing,
+// members, `in` and `for-in` compile to native code.
+//
+// A bytecode register is a 16-byte slot in a register file on the stack, not a
+// physical CPU register: a boxed value does not fit in one, and the file is
+// what makes `print`, collections and calls possible without a second value
+// representation. The result of `lowerToX64` is a self-contained image: the
+// program, the `_start` entry point and the embedded runtime, all in one code
+// buffer with every `call` resolved through the emitter's labels (no linker,
+// no relocations).
+//
+// A GETGLOBAL of a name the chunk never assigns and that is not a builtin is a
+// `LoweringError`. From 7c.2d the `print`, `write` and `eprint` builtins are
+// seeded as globals, so a program can print without a runtime to install them.
+// A name an `extern "C"` block declared gets its own message: the read is a C
+// symbol the host would provide, and the AOT backend has no host to resolve it
+// against (the FFI lowering is PHASE 7f), so reporting it as an unassigned
+// variable would hide the real problem.
+//
+// From 7c.2c.1 every proto is lowered to its own machine function with the
+// lowering's own convention `AotValue entry(AotValue* args, long argc,
+// AotClosure* self)`. `CALL` builds the argument window in the caller's
+// register file and dispatches through `oskel_call`; `RETURN` publishes R[a];
+// `CLOSURE` allocates an `AotClosure` for a capture-free child proto.
+
 /**
- * Lowers a Bytecode proto to x86-64 machine code.
+ * The offsets a jump can land on.
  *
- * PHASE 7c.1 lowers the runtime-free opcodes over the boxed `AotValue` (see
- * `native/value.h`): LOADK (nil/bool/int/float/double/string), MOVE, ADD, SUB,
- * MUL, DIV, MOD, POW, BAND, BOR, BXOR, SHL, SHR, UNOP (negate/not/bit-not),
- * EQ, NEQ, LT, LTE, GT, GTE, JMP, JMP_IF_FALSE, JMP_IF_TRUE, HALT; from 7c.2a,
- * GETGLOBAL/SETGLOBAL over a flat global table in the arena; from 7c.2b,
- * DECLLOCAL/GETLOCAL/SETLOCAL over a second stack region; from 7c.2c.2, CALL,
- * RETURN, CLOSURE, GETUPVAL/SETUPVAL and cell capture; from 7c.2d, the
- * `print`/`write`/`eprint` builtins, seeded as globals; and from 7c.3,
- * NEWTABLE, GETTABLE, SETTABLE, IN and ITER, so arrays, maps, indexing,
- * members, `in` and `for-in` compile to native code.
+ * An analysis that reads the surrounding instructions uses this to know
+ * whether control can enter there some other way.
  *
- * A bytecode register is a 16-byte slot in a register file on the stack, not a
- * physical CPU register: a boxed value does not fit in one, and the file is
- * what makes `print`, collections and calls possible without a second value
- * representation. The result of `lowerToX64` is a self-contained image: the
- * program, the `_start` entry point and the embedded runtime, all in one code
- * buffer with every `call` resolved through the emitter's labels (no linker,
- * no relocations).
- *
- * A GETGLOBAL of a name the chunk never assigns and that is not a builtin is a
- * `LoweringError`. From 7c.2d the `print`, `write` and `eprint` builtins are
- * seeded as globals, so a program can print without a runtime to install them.
- * A name an `extern "C"` block declared gets its own message: the read is a C
- * symbol the host would provide, and the AOT backend has no host to resolve it
- * against (the FFI lowering is PHASE 7f), so reporting it as an unassigned
- * variable would hide the real problem.
- *
- * From 7c.2c.1 every proto is lowered to its own machine function with the
- * lowering's own convention `AotValue entry(AotValue* args, long argc,
- * AotClosure* self)`. `CALL` builds the argument window in the caller's
- * register file and dispatches through `oskel_call`; `RETURN` publishes R[a];
- * `CLOSURE` allocates an `AotClosure` for a capture-free child proto.
- * The offsets a jump can land on, so an analysis that reads the surrounding
- * instructions knows whether control can enter there some other way.
+ * @param proto the chunk to scan.
+ * @return the instruction indices that are a jump target.
  */
 std::unordered_set<std::size_t> jumpTargetIndices(const Bytecode& proto);
 
 /**
- * Whether `ins` writes register `reg`. Defined with the other shared bytecode
- * analyses in `method_table.cpp`, which `oskel` links without the AOT backend.
+ * Whether `ins` writes register `reg`.
+ *
+ * Defined with the other shared bytecode analyses in `method_table.cpp`, which
+ * `oskel` links without the AOT backend.
+ *
+ * @param ins the instruction to inspect.
+ * @param reg the register index to look for.
+ * @return true when the instruction defines `reg`.
  */
 bool writesRegister(const Instruction& ins, int reg);
 
@@ -73,10 +85,21 @@ bool writesRegister(const Instruction& ins, int reg);
  *
  * `jumpTargets` is `jumpTargetIndices(proto)`, passed in because both backends
  * compute it anyway.
+ *
+ * @param proto the chunk to analyse.
+ * @param jumpTargets the set `jumpTargetIndices(proto)` returned.
+ * @return for each instruction, the fused pair's constant index (`-c - 1`), or
+ *         0 when it is not part of a fused member call.
  */
 std::vector<int> fusedMemberCalls(const Bytecode& proto,
                                   const std::unordered_set<std::size_t>& jumpTargets);
 
+/**
+ * A construct the x86-64 lowering cannot emit.
+ *
+ * The message names the opcode or feature; `oskel build` prints it and exits
+ * 65 without writing a binary, so a mis-compiled image is never produced.
+ */
 struct LoweringError : std::exception {
   explicit LoweringError(std::string message) : message(std::move(message)) {}
   std::string message;
@@ -90,6 +113,9 @@ struct LoweringError : std::exception {
  * `extern "C"` declaration. Both backends share the text and name the builtin
  * the program actually read, so the failure points at the missing feature
  * rather than at a typo.
+ *
+ * @param name the builtin the program read (`dlopen`, `dlsym` or `cfn`).
+ * @return the message both backends print.
  */
 inline std::string dynamicFfiRefusal(const std::string& name) {
   return "lowering: " + name +
@@ -113,10 +139,15 @@ inline std::string dynamicFfiRefusal(const std::string& name) {
  * linker.
  */
 struct LoweredChunk {
+  /** The machine code, with every internal call resolved. */
   std::vector<std::uint8_t> code;
+  /** Offset of the chunk's own entry, which builds the register file and runs it. */
   std::uint64_t programEntry = 0;
+  /** Offset of `_start`, which runs the chunk and exits 0. */
   std::uint64_t processEntry = 0;
+  /** Undefined symbols the hosted image imports; empty when freestanding. */
   std::vector<ExternalRef> externals;
+  /** Symbols the image exports (`main`); empty when freestanding. */
   std::vector<ExportedSymbol> exports;
   /**
    * The prologue of every lowered function, for the Windows `.pdata`/`.xdata`.
@@ -138,7 +169,9 @@ struct LoweredChunk {
  * (the tests) gets.
  */
 struct DebugSource {
+  /** The spelling the command line used; empty means no position prefix. */
   std::string path;
+  /** The whole source, embedded only for the snippet. */
   std::string text;
   /**
    * Emit a PC -> line/column side table and stop publishing the position before
@@ -163,6 +196,16 @@ struct DebugSource {
  * of the instruction it is about to execute, and the one runtime-error sink
  * prints `path:LINE: `. It is off by default so a caller that asks for no
  * diagnostics gets the byte-identical image the freestanding contract promises.
+ *
+ * @param target the destination to emit for.
+ * @param proto the chunk to lower.
+ * @param codegen the assembler the lowering emits through.
+ * @param mode the entry prelude and how the image is closed.
+ * @param debug the source position information, or an empty path for none.
+ * @param waitSockets whether the Windows hosted wait helper reserves the
+ *        `WSAPOLLFD` array for socket descriptors.
+ * @return the code, the entry offsets and the hosted symbol lists.
+ * @raises LoweringError when an opcode or construct has no lowering.
  */
 LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeGen& codegen,
                         LinkMode mode = LinkMode::Freestanding,
