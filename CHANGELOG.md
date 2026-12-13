@@ -17,6 +17,10 @@ may change between minor versions.
   `std.compress.deflate` exposes the raw DEFLATE stream the entries use, and
   `tests/check_zip_interop.py` checks both directions against Python's
   `zipfile`.
+- NetBeans: a Test run ends with a summary. The module reads `oskelp test`'s
+  own output back, prints `N passed, M failed` and one clickable line per
+  failure that opens the test at the line that raised -- naming the test's
+  source rather than the runner the tool generates under `target/`.
 - NetBeans: **Preview UI** runs an Oskel file with `--dump` and paints its
   display list (`std.ui.commands`) in a tab, with the widget tree
   (`std.ui.describe`) beside it. The dump is the program's own output, so the
