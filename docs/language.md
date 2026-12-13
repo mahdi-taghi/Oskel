@@ -152,6 +152,7 @@ The language surface this reference documents is implemented on the development 
    - [12.42 ZIP archives](#1242-zip-archives)
    - [12.43 Tar archives](#1243-tar-archives)
    - [12.44 Text encodings](#1244-text-encodings)
+   - [12.45 XML](#1245-xml)
 13. [Errors and diagnostics](#13-errors-and-diagnostics)
    - [13.1 Recovering from an error: `pcall`](#131-recovering-from-an-error-pcall)
    - [13.2 Errors as values](#132-errors-as-values)
@@ -6678,6 +6679,43 @@ import std.encoding.*;
 
 print(punycodeEncode("ñandú")); // "and-6ma2c"
 print(base32Encode([102]));      // "MY======"
+```
+
+### 12.45 XML
+
+`std.xml` reads a document into a tree of maps -- `{ name, attrs, children,
+text }` -- so no new type is involved. `parse` accepts the XML declaration,
+comments, processing instructions, a `DOCTYPE` and `CDATA` sections, decodes
+the five named entities and the numeric forms, and reports a failure with its
+position (`std.xml: 1:7: mismatched closing tag 'a' for 'b'`); `tryParse`
+answers the same failure as an `error` value. `child`, `children`, `findAll`,
+`attr`, `text` and `allText` read the tree, `escape`/`unescape` handle the
+entities on their own, and `toText` writes an element back (an empty element
+becomes `<name/>`).
+
+Character data is kept **per element**, so the interleaving of text and child
+elements inside a mixed-content element is not preserved; a document written
+back by `toText` keeps every element and its own text, not the exact byte
+order of the original.
+
+| Function | Description |
+| --- | --- |
+| `parse(text)` | The document's root element; raises on a malformed document. |
+| `tryParse(text)` | `{ ok, value, error }`, with the failure as an `error` value. |
+| `name(node)` | The element's name. |
+| `attr(node, key)` | An attribute's value, or `nil`. |
+| `children(node)` / `child(node, name)` | The child elements, or the first one called `name`. |
+| `findAll(node, name)` | Every element called `name`, in document order. |
+| `text(node)` / `allText(node)` | The element's own character data, or the whole subtree's. |
+| `escape(text)` / `unescape(text)` | The five named entities and the numeric forms. |
+| `toText(node)` | The element as XML text. |
+
+```oskl
+import std.xml.*;
+
+let root = parse("<catalog><book id=\"b1\">Cien a&#241;os</book></catalog>");
+print(attr(child(root, "book"), "id"));   // "b1"
+print(allText(child(root, "book")));      // "Cien años"
 ```
 
 ## 13. Errors and diagnostics

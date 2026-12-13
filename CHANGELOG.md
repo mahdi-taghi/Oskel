@@ -11,6 +11,18 @@ may change between minor versions.
 
 ### Added
 
+- **`std.xml`, the XML reader and writer.** A document is a tree of maps
+  (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
+  comments, processing instructions, a `DOCTYPE` and `CDATA`, decodes the
+  named and numeric entities and reports a malformed document with its line
+  and column, while `tryParse` answers it as an `error` value. `child`,
+  `children`, `findAll`, `attr`, `text` and `allText` walk the tree,
+  `escape`/`unescape` handle the entities and `toText` writes it back.
+  `tests/check_xml_interop.py` compares the tree and the serialisation with
+  Python's `xml.etree`.
+
+### Added
+
 - **`std.encoding`, the text encodings.** RFC 4648 base32 (padding accepted
   or omitted on read), Ascii85 with the `z` shortcut and the `<~`/`~>`
   delimiters, and RFC 3492 punycode over one label, which is what turns a
