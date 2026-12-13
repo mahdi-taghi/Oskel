@@ -10,6 +10,15 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections`: collection classes.** `Stack`, `Queue`, `Deque`, `Set`,
+  `Bag`, `PriorityQueue`, `LruCache` and `RingBuffer` are class modules under
+  `std/collections/`, so `import std.collections.Stack;` binds the class itself
+  and the `std.collections` facade re-exports every one. The classes are plain
+  Oskel over arrays, maps and closures, so the VM, the AOT backend and
+  WebAssembly print the same lines. `Set`, `Bag` and `LruCache` index with a
+  type-tagged key, so `1` and `"1"` are distinct; a container or class instance
+  is rejected as a key (`tests/153_std_collection_classes.oskl`,
+  `tests/native_build_collection_classes.oskl`).
 - **arm64: map literals, keyed access, `for` key/value and growth.** `NEWTABLE`
   allocates an `AotMap` (a 56-byte header plus in-line 24-byte entries), a
   string key is compared byte for byte, `SETTABLE` updates a matching entry or

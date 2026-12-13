@@ -3659,7 +3659,7 @@ let dyn = {[n * 10]: "twenty", ["a" + str(n)]: "a2"};
 assertEq(dyn["20"], "twenty");
 ```
 
-All map keys are strings internally: scalar and computed keys are normalized with the value's canonical string form (for example `1` becomes `"1"` and `1.5` becomes `"1.5"`), so lookups always use strings. If a key is repeated, the last value wins, but the position of its first appearance is kept.
+All map keys are strings internally: scalar and computed keys are normalized with the value's canonical string form (for example `1` becomes `"1"` and `1.5` becomes `"1.5"`), so lookups always use strings. If a key is repeated, the last value wins, but the position of its first appearance is kept. The stateful collection classes (`std.collections.Set`, `Bag` and `LruCache`) are the exception: they index with a private type-tagged key, so `1` and `"1"` are distinct there (§12.12).
 
 ### 10.2 Access and assignment
 
@@ -4556,7 +4556,8 @@ discarding the parts before it). `normalize` and `relative` match
 `import std.collections;` adds functional helpers over arrays: mapping,
 filtering, folding, searching, reshaping, grouping and sorting. Every function
 takes a **new** array or map and never mutates its input, so a caller can keep
-the original and chain freely.
+the original and chain freely. The module also re-exports the stateful
+**collection classes** described below.
 
 The array methods (`xs.map(f)`, `xs.filter(f)`, `xs.reduce(f, init)`,
 `xs.sum()`, `xs.join(sep)`, `xs.push(x)`, ...) exist too and are the shorter
@@ -4624,6 +4625,87 @@ the shorter input like `zip`. `intersperse` returns a copy unchanged for an
 empty or single-element array. `unzip` rejects an element that is not an array
 of at least two elements; `indexBy` keeps the last element for a duplicate
 key.
+
+#### Collection classes
+
+The stateful collections live in their own **class modules** (§18.6), so each
+import binds the class itself and the facade re-exports it:
+
+```oskel
+import std.collections.Stack;         // Stack(...)
+import std.collections.Queue;         // Queue(...)
+import std.collections.Deque;
+import std.collections.Set;
+import std.collections.Bag;
+import std.collections.PriorityQueue;
+import std.collections.LruCache;
+import std.collections.RingBuffer;
+```
+
+`import std.collections;` exposes `std.collections.Stack(...)`,
+`import std.collections.*;` exposes `Stack(...)`, and a selective import
+(`import { Stack, Queue } from std.collections;`) works too. The direct
+class-module import is also what makes the class name a valid **type
+annotation** (`let s: Stack = Stack();`); the facade re-export is the
+constructor value, so a module that imports only `std.collections` can construct
+the class but must import its class module to name the type.
+
+| Class | Shape | Main methods |
+| --- | --- | --- |
+| `Stack()` | LIFO | `push`, `pop`, `popOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `Queue()` | FIFO | `enqueue`/`push`, `dequeue`, `dequeueOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `Deque()` | double-ended | `pushFront`, `pushBack`, `popFront`, `popBack`, `popFrontOr`, `popBackOr`, `peekFront`, `peekBack`, `peekFrontOr`, `peekBackOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `Set()` | unique, insertion-ordered | `add`, `addAll`, `remove`, `contains`, `size`, `isEmpty`, `clear`, `toArray`, `each`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals` |
+| `Bag()` | multiset | `add`, `addN`, `count`, `contains`, `remove`, `removeAll`, `size`, `uniqueSize`, `isEmpty`, `clear`, `toArray`, `unique`, `toMap`, `each` |
+| `PriorityQueue(less)` | binary heap | `push`, `pushAll`, `pop`, `popOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `LruCache(capacity)` | bounded LRU | `put`, `get`, `getOr`, `peek`, `has`, `remove`, `size`, `capacity`, `isEmpty`, `clear`, `keys`, `values`, `entries`, `leastRecent`, `mostRecent` |
+| `RingBuffer(capacity)` | fixed circular buffer | `write`, `read`, `readOr`, `peek`, `peekOr`, `size`, `capacity`, `isEmpty`, `isFull`, `contains`, `clear`, `toArray`, `each` |
+
+The mutating methods return the instance, so calls chain. `toArray()` always
+returns a copy, so mutating it never changes the collection. `pop`/`dequeue`/
+`read` on an empty collection, and a `PriorityQueue` without a comparator or a
+cache/buffer with a capacity below 1, raise a runtime error; the `*Or` forms and
+`isEmpty()` cover the expected-empty case.
+
+```oskel
+import std.collections.Stack;
+import std.collections.Queue;
+import std.collections.Set;
+import std.collections.PriorityQueue;
+
+let stack = Stack();
+stack.push(1).push(2).push(3);
+print(stack.pop(), stack.toArray());          // 3 [1, 2]
+
+let queue = Queue();
+queue.enqueue("a").enqueue("b");
+print(queue.dequeue(), queue.toArray());      // a ["b"]
+
+let tags = Set();
+tags.add("x").add("y").add("x");
+print(tags.size(), tags.toArray());           // 2 ["x", "y"]
+
+let pq = PriorityQueue((a: any, b: any) => a < b);
+pq.push(3).push(1).push(2);
+print(pq.toArray());                          // [1, 2, 3]
+```
+
+The native `map` preserves insertion order (§3), so `Set`, `Bag` and
+`LruCache` iterate in first-seen/LRU order rather than an arbitrary order.
+`Set`, `Bag` and `LruCache` index with a private type-tagged key, because a map
+key is always a string (§10): `1` and `"1"` are different entries, as are
+`true` and `"true"` and `nil` and `"nil"`. The tag never reaches the program;
+`toArray()`, `keys()` and `entries()` return the original values. Only scalar
+keys (`nil`, `bool`, `int`, `float`, `double`, `string`) are accepted; a
+container or class instance raises a runtime error, because a mutable key would
+change its own index after insertion. `Bag.toMap()` exposes the tagged keys.
+`PriorityQueue.toArray()` drains a copy and returns the elements in comparator
+order without changing the queue; `RingBuffer.write` overwrites the oldest
+element when the buffer is full. A removal from `Set`/`Bag` and a recency touch
+in `LruCache` rebuild their order list, so those operations are O(n); the rest
+are O(1) amortized, with the heap at O(log n). Every class is plain Oskel over
+arrays, maps and closures, so it behaves identically on the VM, in a native
+binary and on WebAssembly.
 
 ### 12.13 Text
 
@@ -7280,6 +7362,9 @@ class module 'std.io.StringReader' must export exactly one public name 'StringRe
 A class module's module table is not part of its public surface: the class is the
 only export. The module body still runs once, like any other module. A private
 helper (`_helper`) stays reachable from the class methods but is never exported.
+The collection classes in §12.12 (`std.collections.Stack`, `Queue`, `Deque`,
+`Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`) are class modules too.
+
 ### 18.7 `export fn`: an entry point for a C caller
 
 `export fn` marks a function that is also an entry point of a **library build**,
