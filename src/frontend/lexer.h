@@ -187,8 +187,8 @@ struct Token {
   std::vector<Trivia> leading;
   /**
    * The documentation comment that immediately precedes this token, normalized
-   * (markers and `*` gutter stripped): a `/** ... *&#47;` block or consecutive
-   * `///` lines.
+   * (markers and `*` gutter stripped): a block documentation comment or
+   * consecutive `///` lines.
    *
    * Empty when there is none. `lex()` fills it too, because the parser attaches
    * it to the declaration that follows; the text is never emitted into the

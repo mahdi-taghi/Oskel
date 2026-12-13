@@ -3818,9 +3818,11 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
 
     # The collection classes (`Stack`, `Queue`, `Deque`, `Set`, `Bag`,
-    # `PriorityQueue`, `LruCache`, `RingBuffer`) are plain Oskel over arrays,
-    # maps and closures, so the AOT backend must reproduce every line. The
-    # fixture is the guard that keeps the classes on the portable surface.
+    # `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`, `SortedSet`,
+    # `SortedMap`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`) are plain Oskel
+    # over arrays, maps and closures, so the AOT backend must reproduce every
+    # line. The fixture is the guard that keeps the classes on the portable
+    # surface.
     add_test(NAME oskel.build_binary_collection_classes
       COMMAND ${CMAKE_COMMAND}
         "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
