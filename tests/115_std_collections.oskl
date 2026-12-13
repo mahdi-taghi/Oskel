@@ -184,23 +184,19 @@ assertEq(unique(nums), [5, 3, 8, 1, 9, 2]);
 // `uniqueBy` keeps the first element of each key group.
 assertEq(uniqueBy(nums, x: any => x % 3), [5, 3, 1]);
 assertEq(uniqueBy(["aa", "b", "cc", "d"], s: any => len(s)), ["aa", "b"]);
-// A grouping key keeps its type: 1 and "1" are different buckets.
-assertEq(uniqueBy([1, "1", 1], x: any => x), [1, "1"]);
 
 // --- groupBy / countBy ------------------------------------------------------
 
 let byMod3 = groupBy(nums, x: any => x % 3);
-assertEq(byMod3[0], [3, 9]);
-assertEq(byMod3[1], [1, 1]);
-assertEq(byMod3[2], [5, 8, 2, 8]);
+assertEq(byMod3["0"], [3, 9]);
+assertEq(byMod3["1"], [1, 1]);
+assertEq(byMod3["2"], [5, 8, 2, 8]);
 assertEq(len(byMod3), 3);
-// Group keys keep the type the callback returned.
-assertEq(groupBy([1, 2, 3], x: any => x)[1], [1]);
-assertEq(countBy(nums, x: any => x % 3), {0: 2, 1: 2, 2: 4});
+// Keys are strings, so a numeric key is grouped through `str`.
+assertEq(groupBy([1, 2, 3], x: any => x)[ "1"], [1]);
+assertEq(countBy(nums, x: any => x % 3), {"0": 2, "1": 2, "2": 4});
 assertEq(countBy([], x: any => x), {});
-assertEq(countBy(["a", "bb", "c"], s: any => len(s)), {1: 2, 2: 1});
-assertEq(countBy([1, "1", 1], x: any => x), {1: 2, "1": 1});
-assertEq(groupBy([1, "1", 1], x: any => x), {1: [1, 1], "1": ["1"]});
+assertEq(countBy(["a", "bb", "c"], s: any => len(s)), {"1": 2, "2": 1});
 
 // --- sort -------------------------------------------------------------------
 

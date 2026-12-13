@@ -252,6 +252,7 @@ struct CollectionEnv {
   // map key. String keys are returned as written (escaped when they start with
   // the tag byte); every other key gets a type tag before its `str` form.
   CodeGen::Label mapKey;
+  CodeGen::Label mapKeyLiteral;       // literal/index key: always the `str` form
   CodeGen::Label mapKeyStrPrefix;     // "\x01s"
   CodeGen::Label mapKeyNilPrefix;     // "\x01n"
   CodeGen::Label mapKeyBoolPrefix;    // "\x01b"
@@ -10579,6 +10580,58 @@ void emitMapKeyHelper(CodeGen& cg, CodeGen::Label label, const CollectionEnv& en
   epilogue(cg);
 }
 
+// `AotString* oskel_map_key_literal(AotValue key)`: the literal/index form.
+// A string key is returned as written unless it starts with the tag byte, in
+// which case it is escaped with `\x01s`; every other key is rendered through
+// `str` with no type prefix, so `{1: ...}` and `{"1": ...}` are the same entry.
+void emitMapKeyLiteralHelper(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env) {
+  CodeGen::Label asStr = cg.newLabel();
+  CodeGen::Label noEscape = cg.newLabel();
+  CodeGen::Label done = cg.newLabel();
+
+  cg.bind(label);
+  prologue(cg);
+  cg.push(Rbx);
+  cg.push(R12);
+  cg.subRegImm32(Rsp, 48);
+  cg.movReg(Rbx, Rdi);  // key tag
+  cg.movReg(R12, Rsi);  // key payload
+  cg.cmpImm32(Rbx, static_cast<std::int32_t>(kTagStr));
+  cg.jcc(Jcc::Eq, asStr);
+
+  cg.movToMem(Rbp, -48, Rbx);
+  cg.movToMem(Rbp, -40, R12);
+  cg.leaMem(Rdi, Rbp, -48);
+  cg.movImm(Rsi, 1);
+  cg.xorReg(Rdx, Rdx);
+  cg.callLabel(env.strBuiltin);
+  cg.movReg(Rax, Rdx);  // rendered string
+  cg.jmp(done);
+
+  cg.bind(asStr);
+  cg.movFromMem(R8, R12, 0);  // string length
+  cg.testReg(R8);
+  cg.jcc(Jcc::Eq, noEscape);
+  cg.movzxFromMem(R9, R12, kStringDataOffset);
+  cg.cmpImm32(R9, 1);
+  cg.jcc(Jcc::Ne, noEscape);
+  cg.movImm(Rdi, static_cast<std::int64_t>(kTagStr));
+  cg.leaRipLabel(Rsi, env.mapKeyStrPrefix);
+  cg.movImm(Rdx, static_cast<std::int64_t>(kTagStr));
+  cg.movReg(Rcx, R12);
+  cg.callLabel(env.concat);
+  cg.movReg(Rax, Rdx);
+  cg.jmp(done);
+
+  cg.bind(noEscape);
+  cg.movReg(Rax, R12);
+  cg.bind(done);
+  cg.addImm32(Rsp, 48);
+  cg.pop(R12);
+  cg.pop(Rbx);
+  epilogue(cg);
+}
+
 // `AotValue oskel_table_get(AotValue obj, AotValue index)`: `obj[index]` for an
 // array (int index, negative from the end), a string (int code-point index) or
 // a map (any key, missing key yields nil), mirroring `ops::indexGet`.
@@ -10683,7 +10736,7 @@ void emitTableGet(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env) {
   cg.jcc(Jcc::Ne, failClassIndex);
   cg.movFromMem(Rdi, Rbp, -24);
   cg.movFromMem(Rsi, Rbp, -32);
-  cg.callLabel(env.mapKey);
+  cg.callLabel(env.mapKeyLiteral);
   cg.movReg(Rsi, Rax);
   cg.movReg(Rdi, R12);
   cg.callLabel(env.mapFind);
@@ -10830,7 +10883,7 @@ void emitTableSet(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env) {
   cg.jcc(Jcc::Ne, failClassIndex);
   cg.movFromMem(Rdi, Rbp, -24);
   cg.movFromMem(Rsi, Rbp, -32);
-  cg.callLabel(env.mapKey);
+  cg.callLabel(env.mapKeyLiteral);
   cg.movToMem(Rbp, -56, Rax);
   cg.movReg(Rsi, Rax);
   cg.movReg(Rdi, R12);
@@ -10855,9 +10908,9 @@ void emitTableSet(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env) {
   cg.addReg(R8, Rax);
   cg.movFromMem(R9, Rbp, -56);
   cg.movToMem(R8, kMapEntryKeyOffset, R9);
-  cg.movFromMem(R9, Rbp, -24);
+  cg.movImm(R9, static_cast<std::int64_t>(kTagStr));
   cg.movToMem(R8, kMapEntryKeyTagOffset, R9);
-  cg.movFromMem(R9, Rbp, -32);
+  cg.movFromMem(R9, Rbp, -56);
   cg.movToMem(R8, kMapEntryKeyPayloadOffset, R9);
   cg.addImm32(R8, static_cast<std::int32_t>(kMapEntryValueOffset));
   cg.movFromMem(R9, R12, kTableLengthOffset);
@@ -11130,7 +11183,7 @@ void emitContains(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env) {
   cg.bind(map);
   cg.movReg(Rdi, Rbx);
   cg.movReg(Rsi, R12);
-  cg.callLabel(env.mapKey);
+  cg.callLabel(env.mapKeyLiteral);
   cg.movReg(Rsi, Rax);
   cg.movFromMem(Rdi, Rbp, -32);
   cg.callLabel(env.mapFind);
@@ -24164,6 +24217,7 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
   env.strHash = cg.newLabel();
   env.mapFind = cg.newLabel();
   env.mapKey = cg.newLabel();
+  env.mapKeyLiteral = cg.newLabel();
   DataBlob mapKeyStrPrefix = addAotString("\x01s");
   DataBlob mapKeyNilPrefix = addAotString("\x01n");
   DataBlob mapKeyBoolPrefix = addAotString("\x01b");
@@ -25007,6 +25061,7 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
   emitTableNew(cg, handles.tableNew, env);
   emitPackRest(cg, handles.packRest, env);
   emitMapKeyHelper(cg, env.mapKey, env);
+  emitMapKeyLiteralHelper(cg, env.mapKeyLiteral, env);
   emitTableGet(cg, handles.tableGet, env);
   emitMemberGet(cg, handles.memberGet, handles.boundCall, env);
   emitTableSet(cg, handles.tableSet, env);
@@ -25350,12 +25405,9 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
     emitInputBuiltin(cg, handles.inputBuiltin, entry.read, handles.printValueRaw,
                      handles.alloc, fail, msgInputArgc, msgOom);
   }
-  // `memSize()` is bare metal only: the handle comes from the multiboot map, and
-  // `lower.cpp` seeds the builtin only for `Os::Freestanding`, so no other target
-  // references the label.
-  if (bareMetal) {
-    emitMemSizeBuiltin(cg, handles.memSizeBuiltin, entry.memSize, msgMemSizeArgc);
-  }
+  // `memSize()`: every prelude binds `entry.memSize`, so the builtin is emitted
+  // for every target and `lower.cpp` seeds it unconditionally.
+  emitMemSizeBuiltin(cg, handles.memSizeBuiltin, entry.memSize, msgMemSizeArgc);
   // The explicit arena scope. Every target has a bump arena -- bare metal's is
   // the fixed `.bss` region -- so the pair is seeded unconditionally and needs
   // no prelude handle.

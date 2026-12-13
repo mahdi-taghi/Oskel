@@ -199,16 +199,29 @@ for k in shrinking {
 }
 assertEq(seenKeys, ["a", "c"]);
 
-// Map keys keep their type: `1` and `"1"` are different keys, and computed
+// Map keys: scalar literals are canonicalized to strings, and computed
 // keys use the [expr] syntax.
 fn keyOf(n: int): string { return "k" + str(n); }
 var keyed = {1: "one", true: "yes", nil: "nothing", [2 + 2]: "four", [keyOf(2)]: "two"};
-assertEq(keyed[1], "one");
-assertEq(keyed[true], "yes");
-assertEq(keyed[nil], "nothing");
-assertEq(keyed[4], "four");
+assertEq(keyed["1"], "one");
+assertEq(keyed["true"], "yes");
+assertEq(keyed["nil"], "nothing");
+assertEq(keyed["4"], "four");
 assertEq(keyed["k2"], "two");
-assertEq(keyed["1"], nil);
+
+// A map *method* key keeps its type: `set(1, ...)` and `set("1", ...)` are
+// different entries, unlike a literal or index key, which is stringified.
+var methodKeys = {};
+methodKeys.set(1, "int");
+methodKeys.set("1", "str");
+assertEq(methodKeys.length, 2);
+assertEq(methodKeys.get(1), "int");
+assertEq(methodKeys.get("1"), "str");
+assert(methodKeys.has(1));
+assert(methodKeys.has("1"));
+assert(methodKeys.delete(1));
+assertEq(methodKeys.length, 1);
+assertEq(methodKeys.get("1"), "str");
 
 // Range iteration is lazy: huge ranges never materialize an array.
 var counted = 0;

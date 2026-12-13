@@ -1055,7 +1055,7 @@ bool bindMap(Runtime&, const MapPtr& strongMap, const std::string& name, Value& 
     out = makeNative("map.has", [map](Runtime& in, Args args) -> Value {
       MapPtr self = map;
       need(in, "has", args, 1);
-      return Value(self->has(args[0]));
+      return Value(self->hasTyped(args[0]));
     });
     trackNativeCapture(out, map);
     return true;
@@ -1064,7 +1064,7 @@ bool bindMap(Runtime&, const MapPtr& strongMap, const std::string& name, Value& 
     out = makeNative("map.get", [map](Runtime& in, Args args) -> Value {
       MapPtr self = map;
       needBetween(in, "get", args, 1, 2);
-      const Value* found = self->get(args[0]);
+      const Value* found = self->getTyped(args[0]);
       if (found) return *found;
       return args.size() > 1 ? args[1] : Value();
     });
@@ -1075,7 +1075,7 @@ bool bindMap(Runtime&, const MapPtr& strongMap, const std::string& name, Value& 
     out = makeNative("map.set", [map](Runtime& in, Args args) -> Value {
       MapPtr self = map;
       need(in, "set", args, 2);
-      self->set(args[0], args[1]);
+      self->setTyped(args[0], args[1]);
       in.noteMapMutation();
       return Value(self);
     });
@@ -1086,7 +1086,7 @@ bool bindMap(Runtime&, const MapPtr& strongMap, const std::string& name, Value& 
     out = makeNative("map.delete", [map](Runtime& in, Args args) -> Value {
       MapPtr self = map;
       need(in, "delete", args, 1);
-      bool removed = self->erase(args[0]);
+      bool removed = self->eraseTyped(args[0]);
       in.noteMapMutation();
       return Value(removed);
     });

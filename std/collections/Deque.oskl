@@ -1,84 +1,195 @@
 /**
- * `std.collections.Deque` is a class module: one file, one public class.
+ * `std.collections.Deque` is a class module: one file, one public class. The
+ * PascalCase file name is what makes `import std.collections.Deque;` bind the
+ * class itself instead of the module table (docs/language.md §18.6).
  *
- * A double-ended queue. `pushFront`/`popFront` work at the front and
- * `pushBack`/`popBack` at the back, so the same object is a stack or a queue.
+ * A double-ended queue backed by a circular buffer.
+ *
+ *   import std.collections.Deque;
  *
  *   let d = Deque();
  *   d.pushBack(2).pushFront(1);
  *   d.popFront()   // 1
  *   d.popBack()    // 2
+ *
+ * Both ends are O(1) amortised: the buffer doubles when full and the logical
+ * order is `[_head, _head + _count)` modulo its length. `toArray()` returns a
+ * copy in front-to-back order.
  */
+
+/** A double-ended queue backed by a circular buffer. */
 class Deque {
-  /** The elements, front first. */
-  items: array;
+  /** The ring; a slot is live only while it is inside the logical window. */
+  _data: array = [];
+  /** The index of the front element. */
+  _head: int = 0;
+  /** How many slots of `_data` are live. */
+  _count: int = 0;
 
-  /** Creates an empty deque. */
-  fn init(): void {
-    self.items = [];
-  }
-
-  /** Appends `value` at the back and returns the deque. */
-  fn pushBack(value: any): Deque {
-    self.items[len(self.items)] = value;
-    return self;
-  }
-
-  /** Inserts `value` at the front and returns the deque. */
-  fn pushFront(value: any): Deque {
-    self.items.unshift(value);
-    return self;
-  }
-
-  /** Removes and returns the back element. Raises when the deque is empty. */
-  fn popBack(): any {
-    if (len(self.items) == 0) {
-      panic("Deque.popBack: the deque is empty");
+  // Makes room for one more element, doubling the ring when it is full.
+  fn _ensure(): void {
+    if (len(self._data) == 0) {
+      self._data = [nil, nil, nil, nil];
+      return;
     }
-    return self.items.pop();
+    if (self._count < len(self._data)) {
+      return;
+    }
+    let cap = len(self._data);
+    let next = [];
+    var i = 0;
+    while (i < 2 * cap) {
+      next[i] = nil;
+      i = i + 1;
+    }
+    i = 0;
+    while (i < self._count) {
+      next[i] = self._data[(self._head + i) % cap];
+      i = i + 1;
+    }
+    self._data = next;
+    self._head = 0;
   }
 
-  /** Removes and returns the front element. Raises when the deque is empty. */
+  /** Adds `value` at the back and returns the deque, for chaining. */
+  fn pushBack(value: any): Deque {
+    self._ensure();
+    self._data[(self._head + self._count) % len(self._data)] = value;
+    self._count = self._count + 1;
+    return self;
+  }
+
+  /** Adds `value` at the front and returns the deque, for chaining. */
+  fn pushFront(value: any): Deque {
+    self._ensure();
+    self._head = (self._head - 1 + len(self._data)) % len(self._data);
+    self._data[self._head] = value;
+    self._count = self._count + 1;
+    return self;
+  }
+
+  // Removes and returns the front element. An empty deque is a runtime error;
+  // the `*Or` forms and `isEmpty()` cover the expected-empty case.
+  /** Removes and returns the front element; panics when empty. */
   fn popFront(): any {
-    if (len(self.items) == 0) {
+    if (self._count == 0) {
       panic("Deque.popFront: the deque is empty");
     }
-    return self.items.shift();
+    let value = self._data[self._head];
+    self._data[self._head] = nil;
+    self._head = (self._head + 1) % len(self._data);
+    self._count = self._count - 1;
+    return value;
   }
 
-  /** Returns the back element without removing it. Raises when empty. */
-  fn peekBack(): any {
-    if (len(self.items) == 0) {
-      panic("Deque.peekBack: the deque is empty");
+  /** Removes and returns the back element; panics when empty. */
+  fn popBack(): any {
+    if (self._count == 0) {
+      panic("Deque.popBack: the deque is empty");
     }
-    return self.items[len(self.items) - 1];
+    let index = (self._head + self._count - 1) % len(self._data);
+    let value = self._data[index];
+    self._data[index] = nil;
+    self._count = self._count - 1;
+    return value;
   }
 
-  /** Returns the front element without removing it. Raises when empty. */
+  /** Removes and returns the front element, or `fallback` when empty. */
+  fn popFrontOr(fallback: any): any {
+    if (self._count == 0) {
+      return fallback;
+    }
+    return self.popFront();
+  }
+
+  /** Removes and returns the back element, or `fallback` when empty. */
+  fn popBackOr(fallback: any): any {
+    if (self._count == 0) {
+      return fallback;
+    }
+    return self.popBack();
+  }
+
+  /** Returns the front element without removing it; panics when empty. */
   fn peekFront(): any {
-    if (len(self.items) == 0) {
+    if (self._count == 0) {
       panic("Deque.peekFront: the deque is empty");
     }
-    return self.items[0];
+    return self._data[self._head];
   }
 
-  /** True when the deque holds no element. */
-  fn isEmpty(): bool {
-    return len(self.items) == 0;
+  /** Returns the back element without removing it; panics when empty. */
+  fn peekBack(): any {
+    if (self._count == 0) {
+      panic("Deque.peekBack: the deque is empty");
+    }
+    return self._data[(self._head + self._count - 1) % len(self._data)];
   }
 
-  /** The number of elements. */
+  /** Returns the front element, or `fallback` when empty. */
+  fn peekFrontOr(fallback: any): any {
+    if (self._count == 0) {
+      return fallback;
+    }
+    return self._data[self._head];
+  }
+
+  /** Returns the back element, or `fallback` when empty. */
+  fn peekBackOr(fallback: any): any {
+    if (self._count == 0) {
+      return fallback;
+    }
+    return self._data[(self._head + self._count - 1) % len(self._data)];
+  }
+
+  /** Returns how many elements the deque holds. */
   fn size(): int {
-    return len(self.items);
+    return self._count;
   }
 
-  /** Removes every element. */
-  fn clear(): void {
-    self.items = [];
+  /** True when the deque holds no elements. */
+  fn isEmpty(): bool {
+    return self._count == 0;
   }
 
-  /** A shallow copy of the elements, front first. */
+  /** True when `value` is in the deque (structural equality). */
+  fn contains(value: any): bool {
+    var i = 0;
+    while (i < self._count) {
+      if (self._data[(self._head + i) % len(self._data)] == value) {
+        return true;
+      }
+      i = i + 1;
+    }
+    return false;
+  }
+
+  /** Empties the deque and returns it. */
+  fn clear(): Deque {
+    self._data = [];
+    self._head = 0;
+    self._count = 0;
+    return self;
+  }
+
+  /** Returns a copy of the elements, front to back. */
   fn toArray(): array {
-    return self.items[0:len(self.items)];
+    let out = [];
+    var i = 0;
+    while (i < self._count) {
+      out[len(out)] = self._data[(self._head + i) % len(self._data)];
+      i = i + 1;
+    }
+    return out;
+  }
+
+  /** Calls `f(element)` for every element, front to back. */
+  fn each(f: function): Deque {
+    var i = 0;
+    while (i < self._count) {
+      f(self._data[(self._head + i) % len(self._data)]);
+      i = i + 1;
+    }
+    return self;
   }
 }

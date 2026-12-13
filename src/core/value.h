@@ -563,11 +563,13 @@ struct Array : RefCounted, GcNode {
   explicit Array(std::vector<Value> init) : GcNode(arrayGcOps), items(std::move(init)) {}
 };
 
-// Insertion-ordered map. A key is any value: a string key is stored as
-// written, every other key is canonicalized to a type-tagged string so `1` and
-// `"1"` are different keys. `keys` keeps the original key values for iteration,
-// `keys()`/`entries()` and printing.
-std::string canonicalMapKey(const Value& key);
+// Insertion-ordered map. A literal or index key is canonicalized to its string
+// form (`1` and `"1"` are the same `"1"` entry); a map method key keeps its type
+// and is canonicalized to a type-tagged string, so `set(1, ...)` and
+// `set("1", ...)` are different. `keys` keeps the original key values for
+// iteration, `keys()`/`entries()` and printing.
+std::string canonicalMapKeyLiteral(const Value& key);
+std::string canonicalMapKeyTyped(const Value& key);
 
 struct Map : RefCounted, GcNode {
   // A map with more entries than this keeps a name -> position index; a
@@ -595,18 +597,24 @@ struct Map : RefCounted, GcNode {
   Map() : GcNode(mapGcOps) {}
 
   bool has(const Value& key) const;
+  bool hasTyped(const Value& key) const;
   const Value* get(const Value& key) const;
+  const Value* getTyped(const Value& key) const;
   Value* get(const Value& key);
   // Lookup by an already-canonical key, for internal copies and equality.
   const Value* getCanonical(const std::string& key) const;
   // Position of `key` in `entries`, or `npos`.
   static constexpr std::size_t npos = static_cast<std::size_t>(-1);
   std::size_t find(const Value& key) const;
+  std::size_t findTyped(const Value& key) const;
   std::size_t findCanonical(const std::string& key) const;
   void set(const Value& key, Value value);
+  void setTyped(const Value& key, Value value);
   // Copy one entry from another map without re-canonicalizing its key.
   void setCanonical(const std::string& key, Value value, const Value& original);
   bool erase(const Value& key);
+  bool eraseTyped(const Value& key);
+  bool eraseCanonical(const std::string& key);
   void clear();
   void rebuildIndex();
   size_t size() const { return entries.size(); }

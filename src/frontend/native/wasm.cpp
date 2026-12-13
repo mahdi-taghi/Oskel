@@ -1019,9 +1019,10 @@ struct Runtime {
                 caseLookup = 0, caseMap = 0, strFind = 0, strSliceBytes = 0,
                 strReverse = 0;
   std::uint32_t newArray = 0, newMap = 0, arrayPush = 0, arrayGet = 0, arraySet = 0, mapFind = 0,
-                mapKey = 0, mapSet = 0, mapSetEntry = 0, mapSetTyped = 0, mapGet = 0, mapDelete = 0,
-                mapClear = 0, equals = 0, toStrDepth = 0, reprDepth = 0, slice = 0, parseIntStr = 0,
-                parseDoubleStr = 0, wordMatch = 0;
+                mapKey = 0, mapKeyLiteral = 0, mapSet = 0, mapSetEntry = 0, mapSetTyped = 0,
+                mapSetLiteral = 0, mapGet = 0, mapDelete = 0, mapClear = 0, equals = 0,
+                toStrDepth = 0, reprDepth = 0, slice = 0, parseIntStr = 0, parseDoubleStr = 0,
+                wordMatch = 0;
   std::uint32_t newPtr = 0, ptrTextLen = 0, ptrText = 0, ptrTypeName = 0;
 
   std::uint32_t opAdd = 0, opSub = 0, opMul = 0, opDiv = 0, opMod = 0,
@@ -1618,9 +1619,11 @@ struct Runtime {
   std::uint32_t emitArraySet();
   std::uint32_t emitMapFind();
   std::uint32_t emitMapKey();
+  std::uint32_t emitMapKeyLiteral();
   std::uint32_t emitMapSet();
   std::uint32_t emitMapSetEntry();
   std::uint32_t emitMapSetTyped();
+  std::uint32_t emitMapSetLiteral();
   std::uint32_t emitMapGet();
   std::uint32_t emitMapDelete();
   std::uint32_t emitMapClear();
@@ -4555,7 +4558,7 @@ std::uint32_t Runtime::emitIn() {
   f.i32WrapI64();
   f.lget(0);
   f.lget(1);
-  f.call(mapKey);
+  f.call(mapKeyLiteral);
   f.call(mapFind);
   f.i32c(0);
   f.i32GeS();
@@ -11494,6 +11497,49 @@ std::uint32_t Runtime::emitMapKey() {
 // `mapSetEntry(map, canonicalKey, keyTag, keyPayload, valueTag, valuePayload)`:
 // write one entry, keeping both the canonical key and the value the program
 // wrote. The update path keeps the original key, exactly like the VM.
+std::uint32_t Runtime::emitMapKeyLiteral() {
+  std::uint32_t index = m.reserveFunction(m.typeFor({kI64, kI64}, {kI32}));
+  Func f(m, index, {kI64, kI64});
+  std::uint32_t text = f.addLocal(kI32), len = f.addLocal(kI64);
+
+  f.lget(0);
+  f.i64c(static_cast<std::int64_t>(kStr));
+  f.i64Eq();
+  f.if_();
+  f.lget(1);
+  f.i32WrapI64();
+  f.lset(text);
+  f.lget(text);
+  f.i64Load(0);
+  f.lset(len);
+  f.lget(len);
+  f.i64Eqz();
+  f.if_();
+  f.lget(text);
+  f.ret();
+  f.end();
+  f.lget(text);
+  f.i32c(8);
+  f.i32Add();
+  f.i32Load8u(0);
+  f.i32c(1);
+  f.i32Ne();
+  f.if_();
+  f.lget(text);
+  f.ret();
+  f.end();
+  f.i32c(static_cast<std::int32_t>(sMapKeyStrPrefix));
+  f.lget(text);
+  f.call(concat);
+  f.ret();
+  f.end();
+
+  f.lget(0);
+  f.lget(1);
+  f.call(toStr);
+  return index;
+}
+
 std::uint32_t Runtime::emitMapSetEntry() {
   std::uint32_t index = m.reserveFunction(m.typeFor({kI32, kI32, kI64, kI64, kI64, kI64}, {}));
   Func f(m, index, {kI32, kI32, kI64, kI64, kI64, kI64});
@@ -11597,6 +11643,26 @@ std::uint32_t Runtime::emitMapSetEntry() {
 }
 
 // The string-key form used by `memberSet` and the internal copies.
+// The literal/index form: the key is stringified, like a map literal.
+std::uint32_t Runtime::emitMapSetLiteral() {
+  std::uint32_t index = m.reserveFunction(m.typeFor({kI32, kI64, kI64, kI64, kI64}, {}));
+  Func f(m, index, {kI32, kI64, kI64, kI64, kI64});
+  std::uint32_t key = f.addLocal(kI32);
+  f.lget(0);
+  f.lget(1);
+  f.lget(2);
+  f.call(mapKeyLiteral);
+  f.lset(key);
+  f.lget(key);
+  f.i64c(static_cast<std::int64_t>(kStr));
+  f.lget(key);
+  f.i64ExtendI32U();
+  f.lget(3);
+  f.lget(4);
+  f.call(mapSetEntry);
+  return index;
+}
+
 std::uint32_t Runtime::emitMapSet() {
   std::uint32_t index = m.reserveFunction(m.typeFor({kI32, kI32, kI64, kI64}, {}));
   Func f(m, index, {kI32, kI32, kI64, kI64});
@@ -12675,7 +12741,7 @@ std::uint32_t Runtime::emitIndexGet() {
   f.i32WrapI64();
   f.lget(2);
   f.lget(3);
-  f.call(mapKey);
+  f.call(mapKeyLiteral);
   f.call(mapGet);
   f.ret();
   f.end();
@@ -12825,7 +12891,7 @@ std::uint32_t Runtime::emitIndexSet() {
   f.lget(3);
   f.lget(4);
   f.lget(5);
-  f.call(mapSetTyped);
+  f.call(mapSetLiteral);
   f.ret();
   f.end();
   emitFailStatic(f, sCannotAssignIndex);
@@ -13982,8 +14048,10 @@ void Runtime::emitCore() {
   arraySet = emitArraySet();
   mapFind = emitMapFind();
   mapKey = emitMapKey();
+  mapKeyLiteral = emitMapKeyLiteral();
   mapSetEntry = emitMapSetEntry();
   mapSetTyped = emitMapSetTyped();
+  mapSetLiteral = emitMapSetLiteral();
   mapSet = emitMapSet();
   mapGet = emitMapGet();
   mapDelete = emitMapDelete();

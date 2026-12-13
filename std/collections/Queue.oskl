@@ -1,72 +1,129 @@
 /**
- * `std.collections.Queue` is a class module: one file, one public class.
+ * `std.collections.Queue` is a class module: one file, one public class. The
+ * PascalCase file name is what makes `import std.collections.Queue;` bind the
+ * class itself instead of the module table (docs/language.md §18.6).
  *
- * A first-in, first-out collection. The consumed prefix is compacted when it
- * grows past half the backing array, so a long-lived queue does not keep
- * removed elements alive.
+ * A first-in, first-out collection.
+ *
+ *   import std.collections.Queue;
  *
  *   let q = Queue();
- *   q.enqueue(1).enqueue(2);
- *   q.dequeue()   // 1
- *   q.peek()      // 2
+ *   q.enqueue("a").enqueue("b");
+ *   q.dequeue()    // "a"
+ *   q.peek()       // "b"
+ *
+ * Dequeueing advances a head index instead of shifting the array, so a queue
+ * that is filled and drained repeatedly stays linear. The array is compacted
+ * once the dead prefix outgrows the live tail. `push` is an alias for
+ * `enqueue`; `toArray()` returns a copy in arrival order.
  */
-class Queue {
-  /** The backing array; `head` marks the first live element. */
-  items: array;
-  head: int;
 
-  /** Creates an empty queue. */
-  fn init(): void {
-    self.items = [];
-    self.head = 0;
+/** A first-in, first-out collection. */
+class Queue {
+  /** The backing array; the live elements start at `_head`. */
+  _items: array = [];
+  /** The index of the oldest live element. */
+  _head: int = 0;
+
+  // Drops the consumed prefix once it outgrows the live tail, so a long-lived
+  // queue does not keep growing.
+  fn _compact(): void {
+    if (self._head > 32 && self._head * 2 >= len(self._items)) {
+      self._items = self._items[self._head:len(self._items)];
+      self._head = 0;
+    }
   }
 
-  /** Appends `value` and returns the queue, so calls chain. */
+  /** Appends `value` and returns the queue, for chaining. */
   fn enqueue(value: any): Queue {
-    self.items[len(self.items)] = value;
+    self._items[len(self._items)] = value;
     return self;
   }
 
-  /** Removes and returns the front element. Raises when the queue is empty. */
+  /** Alias for `enqueue`. */
+  fn push(value: any): Queue {
+    return self.enqueue(value);
+  }
+
+  // Removes and returns the oldest element. An empty queue is a runtime error;
+  // `dequeueOr` and `isEmpty()` cover the expected-empty case.
+  /** Removes and returns the oldest element; panics when empty. */
   fn dequeue(): any {
-    if (self.head >= len(self.items)) {
+    if (self._head >= len(self._items)) {
       panic("Queue.dequeue: the queue is empty");
     }
-    let value = self.items[self.head];
-    self.head = self.head + 1;
-    if (self.head > 32 && self.head * 2 >= len(self.items)) {
-      self.items = self.items[self.head:len(self.items)];
-      self.head = 0;
-    }
+    let value = self._items[self._head];
+    self._items[self._head] = nil;
+    self._head = self._head + 1;
+    self._compact();
     return value;
   }
 
-  /** Returns the front element without removing it. Raises when empty. */
+  /** Removes and returns the oldest element, or `fallback` when empty. */
+  fn dequeueOr(fallback: any): any {
+    if (self.isEmpty()) {
+      return fallback;
+    }
+    return self.dequeue();
+  }
+
+  /** Returns the oldest element without removing it; panics when empty. */
   fn peek(): any {
-    if (self.head >= len(self.items)) {
+    if (self._head >= len(self._items)) {
       panic("Queue.peek: the queue is empty");
     }
-    return self.items[self.head];
+    return self._items[self._head];
   }
 
-  /** True when the queue holds no live element. */
-  fn isEmpty(): bool {
-    return self.head >= len(self.items);
+  /** Returns the oldest element, or `fallback` when empty. */
+  fn peekOr(fallback: any): any {
+    if (self.isEmpty()) {
+      return fallback;
+    }
+    return self._items[self._head];
   }
 
-  /** The number of live elements. */
+  /** Returns how many elements the queue holds. */
   fn size(): int {
-    return len(self.items) - self.head;
+    return len(self._items) - self._head;
   }
 
-  /** Removes every element. */
-  fn clear(): void {
-    self.items = [];
-    self.head = 0;
+  /** True when the queue holds no elements. */
+  fn isEmpty(): bool {
+    return self._head >= len(self._items);
   }
 
-  /** A shallow copy of the live elements, front first. */
+  /** True when `value` is in the queue (structural equality). */
+  fn contains(value: any): bool {
+    var i = self._head;
+    while (i < len(self._items)) {
+      if (self._items[i] == value) {
+        return true;
+      }
+      i = i + 1;
+    }
+    return false;
+  }
+
+  /** Empties the queue and returns it. */
+  fn clear(): Queue {
+    self._items = [];
+    self._head = 0;
+    return self;
+  }
+
+  /** Returns a copy of the elements, oldest first. */
   fn toArray(): array {
-    return self.items[self.head:len(self.items)];
+    return self._items[self._head:len(self._items)];
+  }
+
+  /** Calls `f(element)` for every element, oldest first. */
+  fn each(f: function): Queue {
+    var i = self._head;
+    while (i < len(self._items)) {
+      f(self._items[i]);
+      i = i + 1;
+    }
+    return self;
   }
 }

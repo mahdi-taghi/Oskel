@@ -273,7 +273,21 @@ std::string Value::repr() const {
   return out;
 }
 
-std::string canonicalMapKey(const Value& key) {
+std::string canonicalMapKeyLiteral(const Value& key) {
+  if (key.isStr()) {
+    const std::string& text = key.asStr();
+    if (text.empty() || text[0] != '\x01') return text;
+    std::string out;
+    out.reserve(text.size() + 2);
+    out.push_back('\x01');
+    out.push_back('s');
+    out += text;
+    return out;
+  }
+  return key.toString();
+}
+
+std::string canonicalMapKeyTyped(const Value& key) {
   constexpr char kTag = '\x01';
   if (key.isStr()) {
     const std::string& text = key.asStr();
@@ -321,11 +335,21 @@ std::size_t Map::findCanonical(const std::string& key) const {
   return it == index.end() ? npos : it->second;
 }
 
-std::size_t Map::find(const Value& key) const { return findCanonical(canonicalMapKey(key)); }
+std::size_t Map::find(const Value& key) const { return findCanonical(canonicalMapKeyLiteral(key)); }
+
+std::size_t Map::findTyped(const Value& key) const {
+  return findCanonical(canonicalMapKeyTyped(key));
+}
 
 bool Map::has(const Value& key) const { return find(key) != npos; }
 
-const Value* Map::get(const Value& key) const { return getCanonical(canonicalMapKey(key)); }
+bool Map::hasTyped(const Value& key) const { return findTyped(key) != npos; }
+
+const Value* Map::get(const Value& key) const { return getCanonical(canonicalMapKeyLiteral(key)); }
+
+const Value* Map::getTyped(const Value& key) const {
+  return getCanonical(canonicalMapKeyTyped(key));
+}
 
 Value* Map::get(const Value& key) {
   const std::size_t at = find(key);
@@ -340,10 +364,17 @@ const Value* Map::getCanonical(const std::string& key) const {
 }
 
 void Map::set(const Value& key, Value value) {
-  // Copy the key: `setCanonical` may grow `keys`, and a caller is allowed to
-  // pass `map.keys[i]` as the key.
+  // A literal or index key is exposed as its string form, so `m[1]` and
+  // `m["1"]` iterate as the same `"1"` entry; only a map method key keeps the
+  // value the program passed.
+  std::string canonical = canonicalMapKeyLiteral(key);
+  Value original = key.isStr() ? key : Value(canonical);
+  setCanonical(canonical, std::move(value), original);
+}
+
+void Map::setTyped(const Value& key, Value value) {
   Value original = key;
-  setCanonical(canonicalMapKey(original), std::move(value), original);
+  setCanonical(canonicalMapKeyTyped(original), std::move(value), original);
 }
 
 void Map::setCanonical(const std::string& key, Value value, const Value& original) {
@@ -361,8 +392,12 @@ void Map::setCanonical(const std::string& key, Value value, const Value& origina
   }
 }
 
-bool Map::erase(const Value& key) {
-  const std::size_t at = find(key);
+bool Map::erase(const Value& key) { return eraseCanonical(canonicalMapKeyLiteral(key)); }
+
+bool Map::eraseTyped(const Value& key) { return eraseCanonical(canonicalMapKeyTyped(key)); }
+
+bool Map::eraseCanonical(const std::string& key) {
+  const std::size_t at = findCanonical(key);
   if (at == npos) return false;
   entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(at));
   keys.erase(keys.begin() + static_cast<std::ptrdiff_t>(at));
