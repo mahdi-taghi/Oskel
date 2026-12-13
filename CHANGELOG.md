@@ -82,6 +82,10 @@ may change between minor versions.
   inspector for the selected widget. A click on the canvas or a tree row
   answers the deepest widget under the point; the geometry is the program's
   own output, so the preview cannot disagree with the file.
+- VS Code: **Oskel: Design UI** opens a designer in a webview -- a palette, the
+  canvas the design lays out, the widget tree and Export to Oskel. Every edit
+  writes the generated program, runs it with `--dump` and paints the dump, so
+  the canvas and the exported `<name>-ui.oskl` are the same tree.
 - NetBeans: **Preview UI** selects and inspects as well as paints. A click on
   the canvas (or a row of the tree) answers the deepest widget under the point,
   outlines it and fills an inspector with its kind, frame, child count and the
