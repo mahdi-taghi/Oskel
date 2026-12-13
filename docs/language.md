@@ -150,6 +150,8 @@ The language surface this reference documents is implemented on the development 
    - [12.40 Compression](#1240-compression)
    - [12.41 Zstandard](#1241-zstandard)
    - [12.42 ZIP archives](#1242-zip-archives)
+   - [12.43 Tar archives](#1243-tar-archives)
+   - [12.44 Text encodings](#1244-text-encodings)
 13. [Errors and diagnostics](#13-errors-and-diagnostics)
    - [13.1 Recovering from an error: `pcall`](#131-recovering-from-an-error-pcall)
    - [13.2 Errors as values](#132-errors-as-values)
@@ -4670,6 +4672,13 @@ import std.collections.Bag;
 import std.collections.PriorityQueue;
 import std.collections.LruCache;
 import std.collections.RingBuffer;
+import std.collections.LinkedList;
+import std.collections.SortedSet;
+import std.collections.SortedMap;
+import std.collections.MultiMap;
+import std.collections.Trie;
+import std.collections.UnionFind;
+import std.collections.BitSet;
 ```
 
 `import std.collections;` exposes `std.collections.Stack(...)`,
@@ -4690,9 +4699,19 @@ the class but must import its class module to name the type.
 | `PriorityQueue(less)` | binary heap | `push`, `pushAll`, `pop`, `popOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
 | `LruCache(capacity)` | bounded LRU | `put`, `get`, `getOr`, `peek`, `has`, `remove`, `size`, `capacity`, `isEmpty`, `clear`, `keys`, `values`, `entries`, `leastRecent`, `mostRecent` |
 | `RingBuffer(capacity)` | fixed circular buffer | `write`, `read`, `readOr`, `peek`, `peekOr`, `size`, `capacity`, `isEmpty`, `isFull`, `contains`, `clear`, `toArray`, `each` |
+| `LinkedList()` | doubly linked list | `pushFront`, `pushBack`, `popFront`, `popBack`, `popFrontOr`, `popBackOr`, `peekFront`, `peekBack`, `peekFrontOr`, `peekBackOr`, `insertAt`, `removeAt`, `remove`, `indexOf`, `contains`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
+| `SortedSet(less)` | comparator-ordered set | `add`, `addAll`, `remove`, `contains`, `first`, `firstOr`, `last`, `lastOr`, `between`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
+| `SortedMap(less)` | comparator-ordered map | `put`, `get`, `getOr`, `has`, `remove`, `firstKey`, `lastKey`, `firstEntry`, `lastEntry`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each` |
+| `MultiMap()` | key to many values | `put`/`add`, `get`, `getOr`, `containsKey`, `containsEntry`, `remove`, `removeValue`, `keys`, `values`, `entries`, `size`, `keyCount`, `isEmpty`, `clear`, `each` |
+| `Trie()` | string prefix tree | `insert`, `contains`, `startsWith`, `remove`, `words`/`keys`, `size`, `isEmpty`, `clear`, `each` |
+| `UnionFind()` | disjoint sets | `add`, `find`, `union`, `connected`, `componentSize`, `componentCount`, `size`, `groups`, `clear` |
+| `BitSet()` | integer bit set | `add`, `addAll`, `remove`, `toggle`, `has`, `count`/`size`, `isEmpty`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `clear`, `toArray`, `each` |
 
-The mutating methods return the instance, so calls chain. `toArray()` always
-returns a copy, so mutating it never changes the collection. `pop`/`dequeue`/
+Most mutating methods return the instance, so calls chain; the predicate and
+query forms answer a value instead (`remove` on a set, list or map is a `bool`,
+`UnionFind.union` says whether it merged, `find` is a representative).
+`toArray()` always returns a copy, so mutating it never changes the collection.
+`pop`/`dequeue`/
 `read` on an empty collection, and a `PriorityQueue` without a comparator or a
 cache/buffer with a capacity below 1, raise a runtime error; the `*Or` forms and
 `isEmpty()` cover the expected-empty case.
@@ -6625,10 +6644,57 @@ CRC-32 and size are verified on the way out.
 
 ```oskl
 import std.zip.*;
+### 12.43 Tar archives
+
+`std.tar` reads and writes tar archives: ustar, plus the PAX extended header
+and the GNU long-name records a `tar` writes for a long or non-ASCII path.
+`entries` walks the 512-byte headers and answers one map per entry (`name`,
+`data`, `type`, `mode`, `mtime`, `linkname`, `size`); `names`, `has` and
+`extract` look one up; `create` writes an archive from maps carrying `name`
+and `data`, with an optional `type` (`"file"`, `"dir"`, `"symlink"`), `mode`,
+`mtime` and `linkname`. Every header checksum is verified, a path that fits
+ustar is split over its prefix field, and a longer one gets a PAX `path`
+record.
+
+| Function | Description |
+| --- | --- |
+| `entries(bytes)` | One map per entry, with the file contents. |
+| `names(bytes)` | The entry names, in archive order. |
+| `has(bytes, name)` | Whether the archive holds `name`. |
+| `extract(bytes, name)` | The contents of the regular-file entry `name`. |
+| `create(entries)` | A tar archive holding the given entry maps. |
+
+```oskl
+import std.tar.*;
 import std.bytes.*;
 
 let archive = create([{ name: "a.txt", data: fromString("hello") }]);
 print(toString(extract(archive, "a.txt"))); // "hello"
+```
+
+### 12.44 Text encodings
+
+`std.encoding` carries the encodings `std.bytes` does not: RFC 4648 base32,
+Ascii85 (the btoa alphabet, with the `z` shortcut for four zero bytes) and
+RFC 3492 punycode over one label. `base32Decode` accepts the text with or
+without its `=` padding and in either case, `base85Decode` accepts the
+`<~`/`~>` delimiters and ignores whitespace, and every decoder refuses a
+character outside its alphabet by name.
+
+| Function | Description |
+| --- | --- |
+| `base32Encode(bytes)` | RFC 4648 base32 text, with `=` padding. |
+| `base32Decode(text)` | The bytes a base32 text stands for. |
+| `base85Encode(bytes)` | Ascii85 text (`z` for four zero bytes). |
+| `base85Decode(text)` | The bytes an Ascii85 text stands for. |
+| `punycodeEncode(label)` | The RFC 3492 form of one label. |
+| `punycodeDecode(text)` | The label a punycode text stands for. |
+
+```oskl
+import std.encoding.*;
+
+print(punycodeEncode("ñandú")); // "and-6ma2c"
+print(base32Encode([102]));      // "MY======"
 ```
 
 ## 13. Errors and diagnostics
@@ -7395,7 +7461,9 @@ A class module's module table is not part of its public surface: the class is th
 only export. The module body still runs once, like any other module. A private
 helper (`_helper`) stays reachable from the class methods but is never exported.
 The collection classes in §12.12 (`std.collections.Stack`, `Queue`, `Deque`,
-`Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`) are class modules too.
+`Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`,
+`SortedSet`, `SortedMap`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`) are class
+modules too.
 
 ### 18.7 `export fn`: an entry point for a C caller
 

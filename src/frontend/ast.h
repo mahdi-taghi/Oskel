@@ -95,12 +95,12 @@ struct Param {
 };
 
 /**
- * A documentation comment (`/** ... *&#47;` or consecutive `///` lines) attached
- * to the declaration that follows it. `text` is normalized: the comment
- * markers and the per-line `*` gutter are stripped and the lines are joined
- * with `\n`. The body is Markdown, with JavaDoc-style tags (`@param`,
- * `@return`, ...) parsed by `oskeldoc`. Compile-time metadata only: the
- * bytecode never carries it.
+ * A documentation comment (a block documentation comment or consecutive `///`
+ * lines) attached to the declaration that follows it. `text` is normalized:
+ * the comment markers and the per-line `*` gutter are stripped and the lines
+ * are joined with `\n`. The body is Markdown, with JavaDoc-style tags
+ * (`@param`, `@return`, ...) parsed by `oskeldoc`. Compile-time metadata only:
+ * the bytecode never carries it.
  */
 struct DocComment {
   std::string text;
