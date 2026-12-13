@@ -55,6 +55,14 @@ and `oskel-lsp` for the language features.
   `0, 87  320 x 35`, `text "Press" 14px`). It is a read-only view: the file
   stays the only source of truth, and the geometry is the program's own
   display list, not a layout the IDE guesses.
+- **Design UI** (*Design UI* in the editor popup) opens the designer: a
+  palette of widget kinds, the canvas the design lays out and the widget tree,
+  with **Add**, **Delete**, **Up**/**Down**, a label field and **Export to
+  Oskel**. Every edit writes the program `OskelUiDesign.toOskel` generates,
+  runs it with `--dump` and paints what the program printed -- so the canvas is
+  the real `std.ui` layout, and the file the export writes builds the same
+  tree. The export lands beside the source as `<name>-ui.oskl` (then
+  `<name>-ui-2.oskl`, ...) and never overwrites a file the user edited.
 - **New File -> Oskel -> Oskel File** starts a file from a template that
   compiles: the wizard copies a small program the compiler's own `-c` accepts,
   so a new file is checkable from the first keystroke instead of starting empty.
