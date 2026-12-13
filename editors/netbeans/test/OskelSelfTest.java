@@ -54,8 +54,8 @@ public final class OskelSelfTest {
         run(compiler);
         projectTemplate(compiler);
         projectCheck(compiler);
-        uiPreview(compiler);
         testReport();
+        uiPreview(compiler);
         diagnosticsOf(compiler, "plain",
                 "fn main(): void {\n  let x: int = 1;\n  x = \"no\";\n}\n");
         diagnosticsOf(compiler, "multibyte",
@@ -301,6 +301,49 @@ public final class OskelSelfTest {
     }
 
     /**
+     * The test report is read out of the tool's own output. The generated
+     * runner lives under `target/`, so the file a failure names has to be the
+     * test's own source; the "runtime error:" prefix is the tool's, not the
+     * message.
+     */
+    private static void testReport() {
+        String failing = String.join("\n",
+                "test tests/bad.oskl::fails ... /tmp/tp/target/tests/bad_oskl.fails.oskl:4:10: runtime error: boom 1",
+                "  |",
+                "4 |     panic(\"boom ${x}\");",
+                "  |          ^",
+                "stack trace:",
+                "  at fails (/tmp/tp/target/tests/bad_oskl.fails.oskl:6:6)",
+                "FAILED (exit 70)",
+                "test tests/ok.oskl::adds ... ok",
+                "",
+                "test result: FAILED. 1 passed; 1 failed");
+        OskelTestReport.Summary summary = OskelTestReport.parse(failing);
+        check(summary.isFinished(), "the report finds the run's summary line");
+        check(summary.getPassed() == 1, "the report counts the passing test");
+        check(summary.getFailed() == 1, "the report counts the failing test");
+        check(summary.getFailures().size() == 1, "the report keeps the failure");
+        OskelTestReport.Failure failure = summary.getFailures().get(0);
+        check("tests/bad.oskl".equals(failure.getFile()),
+                "the failure names the test's own file, not the generated runner");
+        check("fails".equals(failure.getTest()), "the failure names the test");
+        check(failure.getLine() == 4 && failure.getColumn() == 10,
+                "the failure names the line and the column");
+        check("boom 1".equals(failure.getMessage()),
+                "the message drops the tool's 'runtime error:' prefix");
+
+        OskelTestReport.Summary green =
+                OskelTestReport.parse("test tests/ok.oskl::adds ... ok\n\ntest result: ok. 1 passed; 0 failed");
+        check(green.isFinished() && green.getPassed() == 1 && green.getFailed() == 0,
+                "a green run is read back");
+        check(green.getFailures().isEmpty(), "a green run has no failures");
+
+        OskelTestReport.Summary stopped = OskelTestReport.parse("test a.oskl::x ... ok");
+        check(!stopped.isFinished() && stopped.getPassed() == 1,
+                "a run that stopped early still reports what ran");
+    }
+
+    /**
      * The preview path end to end, without a window: run the fixture with
      * `--dump`, read the JSON back, paint it and look at the pixels. A dump
      * the IDE cannot read, or a painter that draws nothing, fails here.
@@ -352,49 +395,6 @@ public final class OskelSelfTest {
         } catch (IllegalArgumentException expected) {
             check(true, "a dump without a commands array is rejected");
         }
-    }
-
-    /**
-     * The test report is read out of the tool's own output. The generated
-     * runner lives under `target/`, so the file a failure names has to be the
-     * test's own source; the "runtime error:" prefix is the tool's, not the
-     * message.
-     */
-    private static void testReport() {
-        String failing = String.join("\n",
-                "test tests/bad.oskl::fails ... /tmp/tp/target/tests/bad_oskl.fails.oskl:4:10: runtime error: boom 1",
-                "  |",
-                "4 |     panic(\"boom ${x}\");",
-                "  |          ^",
-                "stack trace:",
-                "  at fails (/tmp/tp/target/tests/bad_oskl.fails.oskl:6:6)",
-                "FAILED (exit 70)",
-                "test tests/ok.oskl::adds ... ok",
-                "",
-                "test result: FAILED. 1 passed; 1 failed");
-        OskelTestReport.Summary summary = OskelTestReport.parse(failing);
-        check(summary.isFinished(), "the report finds the run's summary line");
-        check(summary.getPassed() == 1, "the report counts the passing test");
-        check(summary.getFailed() == 1, "the report counts the failing test");
-        check(summary.getFailures().size() == 1, "the report keeps the failure");
-        OskelTestReport.Failure failure = summary.getFailures().get(0);
-        check("tests/bad.oskl".equals(failure.getFile()),
-                "the failure names the test's own file, not the generated runner");
-        check("fails".equals(failure.getTest()), "the failure names the test");
-        check(failure.getLine() == 4 && failure.getColumn() == 10,
-                "the failure names the line and the column");
-        check("boom 1".equals(failure.getMessage()),
-                "the message drops the tool's 'runtime error:' prefix");
-
-        OskelTestReport.Summary green =
-                OskelTestReport.parse("test tests/ok.oskl::adds ... ok\n\ntest result: ok. 1 passed; 0 failed");
-        check(green.isFinished() && green.getPassed() == 1 && green.getFailed() == 0,
-                "a green run is read back");
-        check(green.getFailures().isEmpty(), "a green run has no failures");
-
-        OskelTestReport.Summary stopped = OskelTestReport.parse("test a.oskl::x ... ok");
-        check(!stopped.isFinished() && stopped.getPassed() == 1,
-                "a run that stopped early still reports what ran");
     }
 
     /**
