@@ -22,15 +22,21 @@
  * behaves identically on the development VM, under `oskel build` and on
  * WebAssembly.
  *
- * The whitespace family is the ASCII one `trim()` uses: space, tab, newline,
- * carriage return, vertical tab and form feed. Unicode spaces (a non-breaking
- * space, for example) are ordinary characters, as they are for `trim()`.
+ * The whitespace family is the Unicode White_Space property, the one `trim()`
+ * and the no-separator `split()` use: ASCII space, tab, newline, carriage
+ * return, vertical tab and form feed, plus the no-break space, the ogham space
+ * mark, the en quad through hair space run, the line and paragraph
+ * separators, the narrow no-break space, the medium mathematical space and the
+ * ideographic space.
  */
 
-// True when `c` is one of the ASCII whitespace characters.
+// True when `c` is one Unicode whitespace character (White_Space).
 fn _isSpace(c: string): bool {
-  return c == " " || c == "\t" || c == "\n" || c == "\r"
-    || c == "\u000B" || c == "\u000C";
+  let cp = ord(c);
+  return (cp >= 0x0009 && cp <= 0x000D) || cp == 0x0020 || cp == 0x0085
+    || cp == 0x00A0 || cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200A)
+    || (cp >= 0x2028 && cp <= 0x2029) || cp == 0x202F || cp == 0x205F
+    || cp == 0x3000;
 }
 
 // True when `c` is one of the characters of `chars`.
@@ -86,7 +92,7 @@ fn words(s: string): array {
   return out;
 }
 
-// True when the string is empty or contains only ASCII whitespace.
+// True when the string is empty or contains only whitespace.
 //
 //   isBlank("")      -> true
 //   isBlank(" \t\n") -> true

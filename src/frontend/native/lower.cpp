@@ -1,3 +1,4 @@
+#include "native/builtin_catalogue.h"
 #include "native/lower.h"
 
 #include "builtin_purity.h"
@@ -744,6 +745,34 @@ void callBinaryWithSelector(CodeGen& cg, CodeGen::Label helper, int lhs, int rhs
   storeValue(cg, dst, X64Reg::Rax, X64Reg::Rdx);
 }
 
+// `&`, `|` and `^` are int-only and never fail, so for a proven pair the
+// inline tier is the whole helper: the payloads combine and the tag stays
+// `Int`. A pair the analysis could not prove goes to the helper, which reports
+// the VM's two-operand message.
+void emitIntBitwise(CodeGen& cg, CodeGen::Label helper, int lhs, int rhs, int dst, AotBitwiseOp op,
+                    bool lhsInRegs, ValuePair lhsPair = kLeftPair, ValuePair rhsPair = kRightPair,
+                    bool provenInt = false) {
+  if (!provenInt) {
+    callBinaryWithSelector(cg, helper, lhs, rhs, dst, static_cast<std::int64_t>(op), lhsInRegs,
+                           lhsPair, rhsPair);
+    return;
+  }
+  if (!lhsInRegs) loadValue(cg, lhs, lhsPair.tag, lhsPair.payload);
+  loadValue(cg, rhs, rhsPair.tag, rhsPair.payload);
+  switch (op) {
+    case AotBitwiseOp::And:
+      cg.andReg(lhsPair.payload, rhsPair.payload);
+      break;
+    case AotBitwiseOp::Or:
+      cg.orReg(lhsPair.payload, rhsPair.payload);
+      break;
+    case AotBitwiseOp::Xor:
+      cg.xorReg(lhsPair.payload, rhsPair.payload);
+      break;
+  }
+  storeValue(cg, dst, lhsPair.tag, lhsPair.payload);
+}
+
 // The integer arithmetic a helper implements with a wrapping `add`/`sub`/`imul`
 // (see `emitArith`), inlined for the common `int op int` case. Both tag checks
 // run before anything is written, so a pair that is not int/int reaches the
@@ -764,11 +793,53 @@ enum class IntArith { Add, Sub, Mul };
 void emitIntArith(CodeGen& cg, CodeGen::Label helper, int lhs, int rhs, int dst, IntArith op,
                   std::int64_t selector, bool lhsInRegs, ValuePair lhsPair = kLeftPair,
                   ValuePair rhsPair = kRightPair, FoldedOperand lhsImm = {},
-                  FoldedOperand rhsImm = {}) {
+                  FoldedOperand rhsImm = {}, bool provenInt = false) {
+  // The inline body: both operands are ints in the caller's pair, so the
+  // arithmetic wraps exactly as the helper's int path does. `provenInt` says
+  // the type analysis proved both operand slots hold an int, so the tag checks
+  // and the helper behind them cannot be reached.
+  auto loadOperands = [&]() {
+    if (!lhsInRegs && !lhsImm.folded) loadValue(cg, lhs, lhsPair.tag, lhsPair.payload);
+    if (!rhsImm.folded) loadValue(cg, rhs, rhsPair.tag, rhsPair.payload);
+    if (lhsImm.folded) {
+      // The tag is `Int` by construction and the result pair carries it out.
+      cg.movImm(lhsPair.tag, static_cast<std::int64_t>(AotTag::Int));
+      cg.movImm(lhsPair.payload, lhsImm.value);
+    }
+  };
+  auto emitOp = [&]() {
+    const bool rhsFits = rhsImm.value >= -2147483648LL && rhsImm.value <= 2147483647LL;
+    if (rhsImm.folded && !rhsFits) cg.movImm(rhsPair.payload, rhsImm.value);
+    switch (op) {
+      case IntArith::Add:
+        if (rhsImm.folded && rhsFits)
+          cg.addImm32(lhsPair.payload, static_cast<std::int32_t>(rhsImm.value));
+        else
+          cg.addReg(lhsPair.payload, rhsPair.payload);
+        break;
+      case IntArith::Sub:
+        if (rhsImm.folded && rhsFits)
+          cg.subRegImm32(lhsPair.payload, static_cast<std::int32_t>(rhsImm.value));
+        else
+          cg.subReg(lhsPair.payload, rhsPair.payload);
+        break;
+      case IntArith::Mul:
+        if (rhsImm.folded && rhsFits)
+          cg.imulImm32(lhsPair.payload, lhsPair.payload, static_cast<std::int32_t>(rhsImm.value));
+        else
+          cg.imulReg(lhsPair.payload, rhsPair.payload);
+        break;
+    }
+  };
+  if (provenInt) {
+    loadOperands();
+    emitOp();
+    storeValue(cg, dst, lhsPair.tag, lhsPair.payload);
+    return;
+  }
   CodeGen::Label slow = cg.newLabel();
   CodeGen::Label done = cg.newLabel();
-  if (!lhsInRegs && !lhsImm.folded) loadValue(cg, lhs, lhsPair.tag, lhsPair.payload);
-  if (!rhsImm.folded) loadValue(cg, rhs, rhsPair.tag, rhsPair.payload);
+  loadOperands();
   if (!lhsImm.folded) {
     cg.cmpImm32(lhsPair.tag, static_cast<std::int32_t>(AotTag::Int));
     cg.jcc(Jcc::Ne, slow);
@@ -777,33 +848,7 @@ void emitIntArith(CodeGen& cg, CodeGen::Label helper, int lhs, int rhs, int dst,
     cg.cmpImm32(rhsPair.tag, static_cast<std::int32_t>(AotTag::Int));
     cg.jcc(Jcc::Ne, slow);
   }
-  if (lhsImm.folded) {
-    // The tag is `Int` by construction and the result pair carries it out.
-    cg.movImm(lhsPair.tag, static_cast<std::int64_t>(AotTag::Int));
-    cg.movImm(lhsPair.payload, lhsImm.value);
-  }
-  const bool rhsFits = rhsImm.value >= -2147483648LL && rhsImm.value <= 2147483647LL;
-  if (rhsImm.folded && !rhsFits) cg.movImm(rhsPair.payload, rhsImm.value);
-  switch (op) {
-    case IntArith::Add:
-      if (rhsImm.folded && rhsFits)
-        cg.addImm32(lhsPair.payload, static_cast<std::int32_t>(rhsImm.value));
-      else
-        cg.addReg(lhsPair.payload, rhsPair.payload);
-      break;
-    case IntArith::Sub:
-      if (rhsImm.folded && rhsFits)
-        cg.subRegImm32(lhsPair.payload, static_cast<std::int32_t>(rhsImm.value));
-      else
-        cg.subReg(lhsPair.payload, rhsPair.payload);
-      break;
-    case IntArith::Mul:
-      if (rhsImm.folded && rhsFits)
-        cg.imulImm32(lhsPair.payload, lhsPair.payload, static_cast<std::int32_t>(rhsImm.value));
-      else
-        cg.imulReg(lhsPair.payload, rhsPair.payload);
-      break;
-  }
+  emitOp();
   cg.jmp(done);
   cg.bind(slow);
   // The helper reads the canonical pair; the result comes back in rax:rdx and
@@ -835,11 +880,38 @@ void emitIntArith(CodeGen& cg, CodeGen::Label helper, int lhs, int rhs, int dst,
 void emitIntCompare(CodeGen& cg, CodeGen::Label helper, int lhs, int rhs, int dst,
                     std::int64_t selector, Jcc cond, bool lhsInRegs, ValuePair lhsPair = kLeftPair,
                     ValuePair rhsPair = kRightPair, FoldedOperand lhsImm = {},
-                    FoldedOperand rhsImm = {}) {
+                    FoldedOperand rhsImm = {}, bool provenInt = false) {
+  // The inline body: two ints compare signed and the result is `{Bool, 0|1}`
+  // in rax:rdx. `provenInt` says the type analysis proved both operand slots
+  // hold an int, so the tag checks and the helper behind them cannot be
+  // reached.
+  auto loadOperands = [&]() {
+    if (!lhsInRegs && !lhsImm.folded) loadValue(cg, lhs, lhsPair.tag, lhsPair.payload);
+    if (!rhsImm.folded) loadValue(cg, rhs, rhsPair.tag, rhsPair.payload);
+    if (lhsImm.folded) cg.movImm(lhsPair.payload, lhsImm.value);
+  };
+  auto emitOp = [&]() {
+    const bool rhsFits = rhsImm.value >= -2147483648LL && rhsImm.value <= 2147483647LL;
+    if (rhsImm.folded && !rhsFits) cg.movImm(rhsPair.payload, rhsImm.value);
+    cg.xorReg(X64Reg::Rax, X64Reg::Rax);  // xor first: it writes the flags
+    if (rhsImm.folded && rhsFits)
+      cg.cmpImm32(lhsPair.payload, static_cast<std::int32_t>(rhsImm.value));
+    else
+      cg.cmpReg(lhsPair.payload, rhsPair.payload);
+    cg.setcc(cond, X64Reg::Rax);
+    cg.movzx(X64Reg::Rax, X64Reg::Rax);
+    cg.movReg(X64Reg::Rdx, X64Reg::Rax);
+    cg.movImm(X64Reg::Rax, static_cast<std::int64_t>(AotTag::Bool));
+  };
+  if (provenInt) {
+    loadOperands();
+    emitOp();
+    storeValue(cg, dst, X64Reg::Rax, X64Reg::Rdx);
+    return;
+  }
   CodeGen::Label slow = cg.newLabel();
   CodeGen::Label done = cg.newLabel();
-  if (!lhsInRegs && !lhsImm.folded) loadValue(cg, lhs, lhsPair.tag, lhsPair.payload);
-  if (!rhsImm.folded) loadValue(cg, rhs, rhsPair.tag, rhsPair.payload);
+  loadOperands();
   if (!lhsImm.folded) {
     cg.cmpImm32(lhsPair.tag, static_cast<std::int32_t>(AotTag::Int));
     cg.jcc(Jcc::Ne, slow);
@@ -848,18 +920,7 @@ void emitIntCompare(CodeGen& cg, CodeGen::Label helper, int lhs, int rhs, int ds
     cg.cmpImm32(rhsPair.tag, static_cast<std::int32_t>(AotTag::Int));
     cg.jcc(Jcc::Ne, slow);
   }
-  if (lhsImm.folded) cg.movImm(lhsPair.payload, lhsImm.value);
-  const bool rhsFits = rhsImm.value >= -2147483648LL && rhsImm.value <= 2147483647LL;
-  if (rhsImm.folded && !rhsFits) cg.movImm(rhsPair.payload, rhsImm.value);
-  cg.xorReg(X64Reg::Rax, X64Reg::Rax);  // xor first: it writes the flags
-  if (rhsImm.folded && rhsFits)
-    cg.cmpImm32(lhsPair.payload, static_cast<std::int32_t>(rhsImm.value));
-  else
-    cg.cmpReg(lhsPair.payload, rhsPair.payload);
-  cg.setcc(cond, X64Reg::Rax);
-  cg.movzx(X64Reg::Rax, X64Reg::Rax);
-  cg.movReg(X64Reg::Rdx, X64Reg::Rax);
-  cg.movImm(X64Reg::Rax, static_cast<std::int64_t>(AotTag::Bool));
+  emitOp();
   cg.jmp(done);
   cg.bind(slow);
   if (lhsImm.folded) {
@@ -2247,7 +2308,13 @@ struct PromotedLoop {
   std::size_t end = 0;                     // the back-edge `JMP`
   std::unordered_map<int, X64Reg> locals;  // local slot -> register
   std::unordered_map<int, X64Reg> values;  // virtual register -> register
-  std::vector<X64Reg> used;                // every register it holds, in order
+  // A global the body reads or writes, kept in one register for the whole loop
+  // (global slot -> register). The table is published once at the exit label, so
+  // nothing inside the loop observes it: `promotedOpcode` admits no `CALL`, and a
+  // call is the only way a callee could read the global mid-loop.
+  std::unordered_map<int, X64Reg> globals;
+  std::unordered_map<std::size_t, int> globalAt;  // instruction -> global slot
+  std::vector<X64Reg> used;                       // every register it holds, in order
 };
 
 const PromotedLoop* promotedLoopEntering(const std::vector<PromotedLoop>& loops, std::size_t i) {
@@ -2282,9 +2349,18 @@ void emitPromotedLoad(CodeGen& cg, const PromotedLoop& loop, const FrameInfo& fr
   for (const auto& entry : loop.values) {
     cg.movFromMem(entry.second, kFileBase, slotOffset(entry.first) + kSlotPayload);
   }
+  for (const auto& entry : loop.globals) {
+    cg.movFromMem(entry.second, kAotGlobalBase,
+                  static_cast<std::int64_t>(entry.first) * 16 + kSlotPayload);
+  }
 }
 
 void emitPromotedPublish(CodeGen& cg, const PromotedLoop& loop, const FrameInfo& frame) {
+  for (const auto& entry : loop.globals) {
+    const std::int64_t off = static_cast<std::int64_t>(entry.first) * 16;
+    cg.movImmToMem(kAotGlobalBase, off, static_cast<std::int64_t>(AotTag::Int));
+    cg.movToMem(kAotGlobalBase, off + kSlotPayload, entry.second);
+  }
   for (const auto& entry : loop.locals) {
     const std::int64_t off = localSlotOffset(frame.fileRegisters, entry.first);
     cg.movImmToMem(kFileBase, off, static_cast<std::int64_t>(AotTag::Int));
@@ -2313,6 +2389,8 @@ bool promotedOpcode(OpCode op) {
     case OpCode::GETLOCAL:
     case OpCode::SETLOCAL:
     case OpCode::DECLLOCAL:
+    case OpCode::GETGLOBAL:
+    case OpCode::SETGLOBAL:
     case OpCode::JMP:
     case OpCode::JMP_IF_FALSE:
     case OpCode::JMP_IF_TRUE:
@@ -2337,9 +2415,14 @@ bool instrReadsReg(const Instruction& in, int reg) {
       return in.b == reg;
     case OpCode::GETLOCAL:
       return false;  // `b` is a local index, not a register
+    case OpCode::GETGLOBAL:
+      return false;  // `b` is a constant index, not a register
     case OpCode::SETLOCAL:
     case OpCode::DECLLOCAL:
+    case OpCode::SETGLOBAL:  // `b` is a constant index too
       return in.a == reg;
+    case OpCode::NEWTABLE:
+      return false;  // `b` is the pre-sized count and `c` the kind
     case OpCode::JMP_IF_FALSE:
     case OpCode::JMP_IF_TRUE:
       return in.a == reg;
@@ -2935,9 +3018,18 @@ void emitPromotedLoop(CodeGen& cg, const Bytecode& proto, const PromotedLoop& lo
     cg.bind(labels[i]);
     const Instruction& in = proto.code[i];
     switch (in.op) {
-      case OpCode::LOADK:
-        consts[in.a] = proto.constants.at(static_cast<std::size_t>(in.b)).asInt();
+      case OpCode::LOADK: {
+        const std::int64_t value = proto.constants.at(static_cast<std::size_t>(in.b)).asInt();
+        consts[in.a] = value;
+        // The constant is folded into the instruction that reads it, but the
+        // slot can be reused by another value in the range, so a register it
+        // owns must still hold it: a read that does not consult `consts` (a
+        // store of a global, a branch) would otherwise copy the previous
+        // iteration's value.
+        const auto reg = loop.values.find(in.a);
+        if (reg != loop.values.end()) cg.movImm(reg->second, value);
         break;
+      }
       case OpCode::MOVE: {
         const auto it = consts.find(in.b);
         if (it != consts.end()) {
@@ -2978,6 +3070,15 @@ void emitPromotedLoop(CodeGen& cg, const Bytecode& proto, const PromotedLoop& lo
       case OpCode::DECLLOCAL:
         cg.movReg(loop.locals.at(in.b), loop.values.at(in.a));
         break;
+      // The global's register is the value for the whole loop; the table is
+      // written once at the exit label, so a read here must not go to memory.
+      case OpCode::GETGLOBAL:
+        consts.erase(in.a);
+        cg.movReg(loop.values.at(in.a), loop.globals.at(loop.globalAt.at(i)));
+        break;
+      case OpCode::SETGLOBAL:
+        cg.movReg(loop.globals.at(loop.globalAt.at(i)), loop.values.at(in.a));
+        break;
       default:
         break;
     }
@@ -3000,9 +3101,21 @@ SlotTy joinTy(SlotTy a, SlotTy b) {
   return SlotTy::Other;
 }
 
+// The globals a chunk proves hold an `int`, and the reads the compiler could not
+// prove assigned. A `GETGLOBAL` result is typed `Int` only when the name is
+// proven and *that* read is not a checked one: the proof says the value the read
+// finds was stored as an `int`, and the read being unchecked says such a store
+// ran. A caller with no proof leaves both pointers null, so every global read
+// stays `Unknown` and nothing else in the backend starts trusting one.
+struct IntGlobals {
+  const std::unordered_set<std::string>* proven = nullptr;
+  const std::unordered_set<std::size_t>* checkedReads = nullptr;
+};
+
 // Type of every register and local on entry to each instruction. Index
 // `numRegisters + l` is local `l`.
-std::vector<std::vector<SlotTy>> slotTypes(const Bytecode& proto) {
+std::vector<std::vector<SlotTy>> slotTypes(const Bytecode& proto,
+                                           const IntGlobals& intGlobals = IntGlobals{}) {
   const std::size_t size = proto.code.size();
   // The backend reserves at least one register slot per frame, so the analysis
   // indexes the file the same way the emitter does.
@@ -3011,12 +3124,12 @@ std::vector<std::vector<SlotTy>> slotTypes(const Bytecode& proto) {
   std::vector<std::vector<SlotTy>> state(
       size, std::vector<SlotTy>(static_cast<std::size_t>(total), SlotTy::Unknown));
   if (size == 0) return state;
-  for (int i = 0; i < proto.numParams && i < static_cast<int>(proto.paramTypes.size()); ++i) {
-    if (i >= regs) break;
-    const TypeDesc& declared = proto.paramTypes[static_cast<std::size_t>(i)];
-    const bool plain = !declared.nullable && declared.alternatives.empty();
-    state[0][static_cast<std::size_t>(i)] =
-        plain && declared.name == "int" ? SlotTy::Int : SlotTy::Other;
+  // A parameter's annotation is not a proof. A call through a value
+  // (`let g = f; g("s")`) is checked by neither engine against the declared
+  // type -- the body fails on its first use of the value -- so the slot starts
+  // `Other` and only an operation this analysis models can make it `Int`.
+  for (int i = 0; i < proto.numParams && i < regs; ++i) {
+    state[0][static_cast<std::size_t>(i)] = SlotTy::Other;
   }
 
   auto at = [&](std::vector<SlotTy>& s, int slot) -> SlotTy& {
@@ -3074,6 +3187,17 @@ std::vector<std::vector<SlotTy>> slotTypes(const Bytecode& proto) {
           at(out, regs + in.b) = read(state[i], in.a);
         }
         break;
+      case OpCode::GETGLOBAL: {
+        bool proven = false;
+        if (intGlobals.proven != nullptr && in.b >= 0 &&
+            in.b < static_cast<int>(proto.constants.size()) &&
+            (intGlobals.checkedReads == nullptr || intGlobals.checkedReads->count(i) == 0)) {
+          const Value& name = proto.constants[static_cast<std::size_t>(in.b)];
+          proven = name.isStr() && intGlobals.proven->count(name.asStr()) != 0;
+        }
+        if (in.a >= 0 && in.a < regs) at(out, in.a) = proven ? SlotTy::Int : SlotTy::Other;
+        break;
+      }
       default: {
         // Every opcode the promotion does not model defines `R[a]` with a
         // value it cannot name -- a call, a table read, a closure, a float
@@ -3147,11 +3271,27 @@ bool isPureConstant(const Bytecode& proto, int v, std::size_t head, std::size_t 
   return definedInside;
 }
 
-std::vector<PromotedLoop> promotedLoops(const Bytecode& proto, const FrameInfo& frame,
-                                        const std::unordered_set<std::size_t>& jumpTargets) {
+// A global may live in a register for a loop only when the chunk proves it holds
+// an `int` at the head: every `SETGLOBAL` of the name anywhere in the chunk must
+// store a slot `slotTypes` proves is an `int` (`globalsWrittenNonInt` names the
+// rest), and the loop's own read must not be a checked one -- the compiler marks
+// a read it cannot prove assigned, and an unset global is `nil`, not `0`. No
+// `CALL` can run inside the loop, so nothing else can observe or change the
+// value between the head and the exit label that publishes it.
+std::vector<PromotedLoop> promotedLoops(
+    const Bytecode& proto, const FrameInfo& frame,
+    const std::unordered_set<std::size_t>& jumpTargets,
+    const std::unordered_map<std::string, int>& globalSlots,
+    const std::unordered_set<std::size_t>& checkedReads,
+    const std::unordered_set<std::string>& globalsWrittenNonInt) {
   std::vector<PromotedLoop> loops;
   const std::vector<Instruction>& code = proto.code;
-  const std::vector<std::vector<SlotTy>> types = slotTypes(proto);
+  std::unordered_set<std::string> provenGlobals;
+  for (const auto& entry : globalSlots) {
+    if (globalsWrittenNonInt.count(entry.first) == 0) provenGlobals.insert(entry.first);
+  }
+  const std::vector<std::vector<SlotTy>> types =
+      slotTypes(proto, IntGlobals{&provenGlobals, &checkedReads});
   const int regs = proto.numRegisters > 0 ? proto.numRegisters : 1;
   const std::size_t localBase = static_cast<std::size_t>(regs);
   for (std::size_t i = 0; i < code.size(); ++i) {
@@ -3161,6 +3301,7 @@ std::vector<PromotedLoop> promotedLoops(const Bytecode& proto, const FrameInfo& 
     if (i + 1 >= code.size()) continue;  // no instruction to publish before
     const std::size_t end = i;
     bool ok = true;
+    std::unordered_map<std::size_t, int> globalAt;
 
     // Only the arithmetic subset, every jump stays inside the range and every
     // local it touches is a plain slot (a captured one lives in a shared cell).
@@ -3169,6 +3310,23 @@ std::vector<PromotedLoop> promotedLoops(const Bytecode& proto, const FrameInfo& 
       if (!promotedOpcode(in.op)) {
         ok = false;
         break;
+      }
+      if (in.op == OpCode::GETGLOBAL || in.op == OpCode::SETGLOBAL) {
+        const std::string& name = proto.constants.at(static_cast<std::size_t>(in.b)).asStr();
+        if (globalsWrittenNonInt.count(name) != 0) {
+          ok = false;  // some write in the chunk is not an int
+          break;
+        }
+        if (in.op == OpCode::GETGLOBAL && checkedReads.count(k) != 0) {
+          ok = false;  // the compiler could not prove this read assigned
+          break;
+        }
+        const auto slot = globalSlots.find(name);
+        if (slot == globalSlots.end()) {
+          ok = false;
+          break;
+        }
+        globalAt[k] = slot->second;
       }
       if (in.op == OpCode::JMP || in.op == OpCode::JMP_IF_FALSE || in.op == OpCode::JMP_IF_TRUE) {
         const std::size_t target = static_cast<std::size_t>(in.jump);
@@ -3258,6 +3416,20 @@ std::vector<PromotedLoop> promotedLoops(const Bytecode& proto, const FrameInfo& 
     }
     if (!ok) continue;
     for (std::size_t k = head; k <= end && ok; ++k) {
+      const auto at = globalAt.find(k);
+      if (at == globalAt.end()) continue;
+      if (loop.globals.count(at->second) == 0) {
+        X64Reg reg;
+        if (!alloc(reg)) {
+          ok = false;
+          break;
+        }
+        loop.globals[at->second] = reg;
+      }
+      loop.globalAt[k] = at->second;
+    }
+    if (!ok) continue;
+    for (std::size_t k = head; k <= end && ok; ++k) {
       const Instruction& in = code[k];
       if (isFusedBranchAt(k)) continue;
       for (int v = 0; v < regs; ++v) {
@@ -3274,6 +3446,22 @@ std::vector<PromotedLoop> promotedLoops(const Bytecode& proto, const FrameInfo& 
           break;
         }
         loop.values[v] = reg;
+      }
+    }
+    if (!ok) continue;
+    // A register the body defines only through `LOADK` has no register of its
+    // own: the emitter folds the constant into the instruction that reads it,
+    // and only the arithmetic, the comparisons and `MOVE` fold. A store -- of a
+    // local or of a global -- reads a slot nothing wrote, so the loop keeps the
+    // unpromoted path.
+    for (std::size_t k = head; k <= end && ok; ++k) {
+      const Instruction& in = code[k];
+      if (isFusedBranchAt(k)) continue;
+      for (int v = 0; v < regs; ++v) {
+        if (!instrReadsReg(in, v) || loop.values.count(v) != 0) continue;
+        const bool folds = in.op == OpCode::ADD || in.op == OpCode::SUB || in.op == OpCode::MUL ||
+                           in.op == OpCode::MOVE || isCompareOp(in.op);
+        if (!folds) ok = false;
       }
     }
     if (!ok) continue;
@@ -3981,6 +4169,16 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
                       const std::vector<std::vector<SlotTy>>& types, int& carrySlot,
                       const ProtoSlots& slots, const FoldedOperand& folded = FoldedOperand{}) {
   const int fileRegisters = frame.fileRegisters;
+  // Both operand slots hold an int, so the arithmetic and comparison emitters
+  // can skip the tag checks that guard their inline bodies.
+  const auto provenInt = [&](int lhsReg, int rhsReg) {
+    if (index >= types.size() || lhsReg < 0 || rhsReg < 0) return false;
+    const std::vector<SlotTy>& row = types[index];
+    return static_cast<std::size_t>(lhsReg) < row.size() &&
+           static_cast<std::size_t>(rhsReg) < row.size() &&
+           row[static_cast<std::size_t>(lhsReg)] == SlotTy::Int &&
+           row[static_cast<std::size_t>(rhsReg)] == SlotTy::Int;
+  };
   const int carried = isJumpTarget ? -1 : carrySlot;
   carrySlot = -1;
   // The assignment in force for this instruction: every load/store below reads
@@ -4045,17 +4243,20 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
     case OpCode::ADD:
       emitIntArith(cg, rt.arithValues, instr.b, instr.c, instr.a, IntArith::Add,
                    static_cast<std::int64_t>(AotArithOp::Add), lhsInRegs, kLeftPair, kRightPair,
-                   foldedOperand(folded, instr.b), foldedOperand(folded, instr.c));
+                   foldedOperand(folded, instr.b), foldedOperand(folded, instr.c),
+                   provenInt(instr.b, instr.c));
       break;
     case OpCode::SUB:
       emitIntArith(cg, rt.arithValues, instr.b, instr.c, instr.a, IntArith::Sub,
                    static_cast<std::int64_t>(AotArithOp::Sub), lhsInRegs, kLeftPair, kRightPair,
-                   foldedOperand(folded, instr.b), foldedOperand(folded, instr.c));
+                   foldedOperand(folded, instr.b), foldedOperand(folded, instr.c),
+                   provenInt(instr.b, instr.c));
       break;
     case OpCode::MUL:
       emitIntArith(cg, rt.arithValues, instr.b, instr.c, instr.a, IntArith::Mul,
                    static_cast<std::int64_t>(AotArithOp::Mul), lhsInRegs, kLeftPair, kRightPair,
-                   foldedOperand(folded, instr.b), foldedOperand(folded, instr.c));
+                   foldedOperand(folded, instr.b), foldedOperand(folded, instr.c),
+                   provenInt(instr.b, instr.c));
       break;
     case OpCode::DIV:
       callBinaryWithSelector(cg, rt.arithValues, instr.b, instr.c, instr.a,
@@ -4088,8 +4289,8 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
           instr.op == OpCode::BAND
               ? AotBitwiseOp::And
               : (instr.op == OpCode::BOR ? AotBitwiseOp::Or : AotBitwiseOp::Xor);
-      callBinaryWithSelector(cg, rt.bitwiseValues, instr.b, instr.c, instr.a,
-                             static_cast<std::int64_t>(op), lhsInRegs);
+      emitIntBitwise(cg, rt.bitwiseValues, instr.b, instr.c, instr.a, op, lhsInRegs, kLeftPair,
+                     kRightPair, provenInt(instr.b, instr.c));
       break;
     }
 
@@ -4148,7 +4349,7 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
                                                  : Jcc::Ge;
       emitIntCompare(cg, rt.compareValues, instr.b, instr.c, instr.a, static_cast<std::int64_t>(op),
                      cond, lhsInRegs, kLeftPair, kRightPair, foldedOperand(folded, instr.b),
-                     foldedOperand(folded, instr.c));
+                     foldedOperand(folded, instr.c), provenInt(instr.b, instr.c));
       break;
     }
 
@@ -5048,15 +5249,16 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
   //     `entry.open`/`readFd`/`writeFd`/`close`, which every prelude with a file
   //     system binds. A bare-metal image has none, so there the three are
   //     rejected by name below rather than emitted against an unbound label.
-  //   * `args()` reads the `(argc, argv)` the prelude hands `main`. The hosted
-  //     runtime passes one (the Windows `main` wrapper moves the CRT's rcx/rdx
-  //     to the chunk's rdi/rsi, and the own linker's `_start` obtains it with
-  //     `__getmainargs`); freestanding Linux passes one. The freestanding
-  //     Windows image and bare metal have no command line, so `args` stays
-  //     unseeded there.
+  //   * `args()` reads the `(argc, argv)` the prelude hands `main`. Every
+  //     prelude but bare metal's passes one: the Linux `_start` reads the
+  //     initial stack, the Windows entry point parses the command line with
+  //     `__getmainargs`, and a hosted image takes the C runtime's `main`
+  //     arguments. Bare metal has no command line, so `args` stays unseeded
+  //     there.
   const bool hasFiles = target.os != Os::Freestanding || mode == LinkMode::Hosted;
   const bool hasArgv =
-      mode == LinkMode::Hosted || (target.os == Os::Linux && target.arch == Arch::X86_64);
+      mode == LinkMode::Hosted ||
+      (target.arch == Arch::X86_64 && (target.os == Os::Linux || target.os == Os::Windows));
   if (hasFiles) {
     builtins.emplace("readFile", rt.readFileBuiltin);
     builtins.emplace("writeFile", rt.writeFileBuiltin);
@@ -5179,29 +5381,21 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     builtins.emplace("channelClose", rt.channelCloseBuiltin);
   }
 
-  // `memSize()` is bare metal only: its value comes from the multiboot map, and
-  // no hosted prelude binds the handle.
-  if (target.os == Os::Freestanding) {
-    builtins["memSize"] = rt.memSizeBuiltin;
-  } else if (unassignedRead("memSize")) {
-    throw LoweringError(
-        "lowering: memSize() is only available on the bare-metal target "
-        "(x86_64-freestanding-sysv); it reads the multiboot memory map");
-  }
+  // `memSize()` is the machine's physical memory, which every prelude can ask
+  // its own source for (sysinfo, GlobalMemoryStatusEx, sysconf, the multiboot
+  // map), so the builtin is seeded for every native target.
+  builtins["memSize"] = rt.memSizeBuiltin;
   // `args()` needs the `(argc, argv)` the process entry hands `main`, which a
-  // freestanding Windows image and a bare-metal boot do not provide.
+  // bare-metal boot does not provide.
   if (!hasArgv && unassignedRead("args")) {
     throw LoweringError(
         "lowering: args() needs a process argument vector, which this target "
-        "does not provide (the freestanding Windows image has no command line "
-        "and bare metal has none)");
+        "does not provide (a bare-metal boot has no command line)");
   }
   // The file and directory builtins need the prelude's file-system handles,
   // which a bare-metal image has no file system for.
   if (!hasFiles) {
-    for (const char* name :
-         {"readFile", "writeFile", "fileExists", "fsOpen", "fsRead", "fsWrite", "fsSeek", "fsClose",
-          "fsRemove", "fsRename", "fsMkdir", "fsRmdir", "fsList", "fsStat", "fsCwd", "fsChdir"}) {
+    for (const char* name : native::builtins::namesOf<native::builtins::Family::Files>()) {
       if (!unassignedRead(name)) continue;
       throw LoweringError(std::string("lowering: ") + name +
                           "() needs a file system, which the bare-metal target "
@@ -5222,7 +5416,7 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     builtins.emplace("dlsym", rt.dlsymBuiltin);
     builtins.emplace("cfn", rt.cfnBuiltin);
   } else {
-    for (const char* name : {"dlopen", "dlsym", "cfn"}) {
+    for (const char* name : native::builtins::namesOf<native::builtins::Family::Loader>()) {
       if (!unassignedRead(name)) continue;
       throw LoweringError(dynamicFfiRefusal(name));
     }
@@ -5375,6 +5569,38 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
   }
 
   GlobalSlots globals = collectGlobals(protos, builtins, resolvedExterns, rejectedExterns);
+  // A promoted loop keeps a global in a register, so the value at the head must
+  // be an `int`, and `slotTypes` types registers and locals only: the proof is a
+  // scan of every write in the chunk. One table serves every function, because a
+  // write anywhere disqualifies the name everywhere.
+  std::unordered_set<std::string> globalsWrittenNonInt;
+  {
+    // Greatest fixed point: a global is proven while every write to it stores a
+    // slot the analysis types `Int`, and an accumulator like `acc = acc + i`
+    // only proves itself if `acc` is assumed proven on the way in. Start from
+    // "every name is proven" and drop the ones a pass contradicts; the set only
+    // shrinks, so the loop ends, and what it keeps is grounded in the writes
+    // that do not read a global (an initialiser, a parameter, a literal).
+    std::unordered_set<std::string> proven;
+    for (const auto& entry : globals.slotOfName) proven.insert(entry.first);
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (const Bytecode* each : protos) {
+        const std::vector<std::vector<SlotTy>> types =
+            slotTypes(*each, IntGlobals{&proven, nullptr});
+        for (std::size_t k = 0; k < each->code.size(); ++k) {
+          const Instruction& in = each->code[k];
+          if (in.op != OpCode::SETGLOBAL) continue;
+          const bool typed = in.a >= 0 && static_cast<std::size_t>(in.a) < types[k].size();
+          if (typed && types[k][static_cast<std::size_t>(in.a)] == SlotTy::Int) continue;
+          const std::string& name = each->constants.at(static_cast<std::size_t>(in.b)).asStr();
+          globalsWrittenNonInt.insert(name);
+          changed = proven.erase(name) != 0 || changed;
+        }
+      }
+    }
+  }
   // One hidden global per shared class table: the builder stores the table
   // there on its first call and returns the cached value afterwards. The slot
   // starts `Unset`, so no program can observe it.
@@ -5706,7 +5932,8 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     const std::vector<int> rootFusedMembers = fusedMemberCalls(proto, jumpTargets);
     const std::vector<const Bytecode*> rootDirect =
         directCalls(proto, knownFunctions, functionWrites);
-    const std::vector<PromotedLoop> rootPromoted = promotedLoops(proto, frame, jumpTargets);
+    const std::vector<PromotedLoop> rootPromoted =
+        promotedLoops(proto, frame, jumpTargets, globals.slotOfName, checked, globalsWrittenNonInt);
     const oskel::native::RegisterPlan rootPlan = oskel::native::computeRegisterPlan(proto);
     const ProtoSlots rootSlots =
         buildProtoSlots(proto, rootPlan, rootPromoted, jumpTargets, rootDirect, true);
@@ -5723,7 +5950,10 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
       // publish sits *after* the exit label so every jump into it publishes.
       if (entering != nullptr) {
         emitPromotedLoad(cg, *entering, frame);
-        if (!promotedStraightLine(proto, *entering) ||
+        // The renaming emitter tracks one value per register; a global is a
+        // second kind of storage it does not model, so a loop that touches one
+        // takes the per-register emitter.
+        if (!entering->globals.empty() || !promotedStraightLine(proto, *entering) ||
             !emitPromotedRenamed(cg, proto, *entering, labels)) {
           emitPromotedLoop(cg, proto, *entering, labels, jumpTargets);
         }
@@ -5857,7 +6087,11 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
         }
       }
     }
-    const std::vector<PromotedLoop> promoted = promotedLoops(fn, frame, jumpTargets);
+    const std::unordered_set<std::size_t> fnChecked =
+        checkedGlobalReads(fn, globals, unsetCandidates);
+    if (!fnChecked.empty()) needsGlobalGetChecked = true;
+    const std::vector<PromotedLoop> promoted =
+        promotedLoops(fn, frame, jumpTargets, globals.slotOfName, fnChecked, globalsWrittenNonInt);
     const std::vector<const Bytecode*> fnDirect = directCalls(fn, knownFunctions, functionWrites);
     const oskel::native::RegisterPlan fnPlan = oskel::native::computeRegisterPlan(fn);
     const ProtoSlots fnSlots =
@@ -6000,9 +6234,6 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     labels.reserve(fn.code.size() + 1);
     for (std::size_t i = 0; i < fn.code.size(); ++i) labels.push_back(cg.newLabel());
     labels.push_back(cg.newLabel());
-    const std::unordered_set<std::size_t> checked =
-        checkedGlobalReads(fn, globals, unsetCandidates);
-    if (!checked.empty()) needsGlobalGetChecked = true;
     int lastPublishedLine = 0;
     int lastPublishedCol = 0;
     const std::vector<std::vector<SlotTy>> fnTypes = slotTypes(fn);
@@ -6018,7 +6249,7 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
       const PromotedLoop* leaving = promotedLoopLeaving(promoted, i);
       if (entering != nullptr) {
         emitPromotedLoad(cg, *entering, frame);
-        if (!promotedStraightLine(fn, *entering) ||
+        if (!entering->globals.empty() || !promotedStraightLine(fn, *entering) ||
             !emitPromotedRenamed(cg, fn, *entering, labels)) {
           emitPromotedLoop(cg, fn, *entering, labels, jumpTargets);
         }
@@ -6037,7 +6268,7 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
         ScopedSlots chainScope(&fnSlots, i);
         emitConcatStep(cg, fn, step, rt, [&](std::size_t k) {
           lowerInstruction(k, fn.code[k], fn, cg, labels, rt, globals, frame, protoEntry, displayOf,
-                           stringConstants, checked, lastPublishedLine, lastPublishedCol,
+                           stringConstants, fnChecked, lastPublishedLine, lastPublishedCol,
                            jumpTargets.count(k) != 0, fnFusedMembers, fnDirect, protoScalarEntry,
                            fnTypes, carrySlot, fnSlots);
         });
@@ -6056,7 +6287,7 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
                            static_cast<std::int64_t>(AotArithOp::Add), false);
             } else {
               lowerInstruction(k, in, fn, cg, labels, rt, globals, frame, protoEntry, displayOf,
-                               stringConstants, checked, lastPublishedLine, lastPublishedCol,
+                               stringConstants, fnChecked, lastPublishedLine, lastPublishedCol,
                                jumpTargets.count(k) != 0, fnFusedMembers, fnDirect,
                                protoScalarEntry, fnTypes, carrySlot, fnSlots);
             }
@@ -6074,7 +6305,7 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
         continue;  // the carry survives, see the root chunk
       }
       lowerInstruction(i, fn.code[i], fn, cg, labels, rt, globals, frame, protoEntry, displayOf,
-                       stringConstants, checked, lastPublishedLine, lastPublishedCol,
+                       stringConstants, fnChecked, lastPublishedLine, lastPublishedCol,
                        jumpTargets.count(i) != 0, fnFusedMembers, fnDirect, protoScalarEntry,
                        fnTypes, carrySlot, fnSlots, fnFolded.operand[i]);
     }

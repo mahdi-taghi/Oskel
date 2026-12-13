@@ -206,7 +206,8 @@ bool exprContainsAsync(const Expr& expr) {
             if (entry.value && exprContainsAsync(*entry.value)) return true;
           }
           return false;
-        } else if constexpr (std::is_same_v<T, UnaryExpr> || std::is_same_v<T, NonNullExpr>) {
+        } else if constexpr (std::is_same_v<T, UnaryExpr> || std::is_same_v<T, NonNullExpr> ||
+                             std::is_same_v<T, AsExpr>) {
           return node.operand && exprContainsAsync(*node.operand);
         } else if constexpr (std::is_same_v<T, BinaryExpr>) {
           return (node.lhs && exprContainsAsync(*node.lhs)) ||
@@ -350,7 +351,7 @@ bool exprContainsSuspension(const Expr& expr) {
         using T = std::decay_t<decltype(node)>;
         if constexpr (std::is_same_v<T, AwaitExpr> || std::is_same_v<T, YieldExpr>) {
           return true;
-        } else if constexpr (std::is_same_v<T, SpawnExpr>) {
+        } else if constexpr (std::is_same_v<T, SpawnExpr> || std::is_same_v<T, AsExpr>) {
           return node.operand && exprContainsSuspension(*node.operand);
         } else if constexpr (std::is_same_v<T, InterpExpr>) {
           for (const InterpPart& part : node.parts) {
@@ -2271,6 +2272,7 @@ TypeRef Compiler::inferExprType(const Expr& expr) const {
   }
   // `spawn f()` (PHASE 11.2.2): the factory call yields a Future.
   if (std::get_if<SpawnExpr>(&expr.node) != nullptr) return TypeRef{"Future", false};
+  if (const auto* cast = std::get_if<AsExpr>(&expr.node)) return cast->type;
   // `yield()` (PHASE 11.2.2): the helper returns nil.
   if (std::get_if<YieldExpr>(&expr.node) != nullptr) return TypeRef{"nil", false};
   // `await f()` (PHASE 11.1): the payload of an async function, recovered from
@@ -5812,12 +5814,20 @@ void Compiler::compileWhile(const WhileStmt& s) {
   int exitJump = emitJump(OpCode::JMP_IF_FALSE, condition);
   freeReg();
 
+  // The condition holds on entry to the body, so `while (x != nil) { ... }`
+  // narrows `x` exactly as `if (x != nil) { ... }` does. The saved state is
+  // restored after the loop: a `break` leaves with the condition still true, so
+  // the negation cannot be assumed there.
+  const NarrowingState savedNarrowing = narrowing_;
+  collectNarrowing(*s.condition, true, narrowing_);
+
   // `while` has no scope of its own; the body's scope (pushed by
   // `compileScopedBlock`) is one deeper. A `break`/`continue` unwinds down to
   // it, so a `defer` in the body runs even when the loop is left early.
   LoopScope loopScope(loops_, scopes_.size() + 1, s.label);
   compileScopedBlock(*s.body);
   Loop loop = loopScope.finish();
+  narrowing_ = savedNarrowing;
 
   endArenaScope(mark);  // the iteration's temporaries, unless a `continue` jumped over it
   int backJump = emitJump(OpCode::JMP);
@@ -5844,6 +5854,8 @@ void Compiler::compileDoWhile(const DoWhileStmt& s) {
   Loop loop = loopScope.finish();
 
   // The condition is tested after every iteration; `continue` re-tests it.
+  // Nothing is narrowed here: the first pass runs before the test, so the body
+  // cannot assume the condition holds.
   // The release sits before that target, so a `continue` skips it -- the
   // conservative direction.
   endArenaScope(mark);
@@ -5872,10 +5884,13 @@ void Compiler::compileFor(const ForStmt& s) {
       arenaLoopIsEligible(*s.body, {s.condition.get(), s.step.get()}) ? beginArenaScope() : -1;
   int loopStart = currentOffset();
   int exitJump = -1;
+  const NarrowingState savedNarrowing = narrowing_;
   if (s.condition) {
     int condition = compileExpr(*s.condition);
     exitJump = emitJump(OpCode::JMP_IF_FALSE, condition);
     freeReg();
+    // The condition holds on entry to the body, like `while`'s.
+    collectNarrowing(*s.condition, true, narrowing_);
   }
 
   // Unwind down to the body's scope (one deeper than the `for` scope) so a
@@ -5883,6 +5898,7 @@ void Compiler::compileFor(const ForStmt& s) {
   LoopScope loopScope(loops_, scopes_.size() + 1, s.label);
   compileScopedBlock(*s.body);
   Loop loop = loopScope.finish();
+  narrowing_ = savedNarrowing;
 
   // `continue` jumps to the step, not to the condition, so the release is
   // emitted at the step's own offset: both paths run it.
@@ -7369,6 +7385,44 @@ int Compiler::compileHelperCall(const std::string& helper, const std::vector<int
   return callee;
 }
 
+// `x as T` (item 43d). Types are erased, so the check is the program's own
+// `type(v) == "T"` comparison: the same test a `match` type pattern makes, built
+// from existing opcodes, which is why the VM, a compiled image and a module
+// agree by construction. The message quotes both types, so a failure says what
+// the value really was.
+int Compiler::compileAs(const AsExpr& cast, int line, int col) {
+  const int value = compileExpr(*cast.operand);
+  const TypeRef source = inferExprType(*cast.operand);
+  // A value the compiler already knows is the target needs no test: the check
+  // could only succeed, and `any` is the one type that is never equal here.
+  if (source.isPresent() && !source.nullable && source.alternatives.empty() &&
+      source.name == cast.type.name) {
+    return value;
+  }
+  const int actual = compileHelperCall("type", {value}, line, col);
+  const int expected = allocReg();
+  emit(OpCode::LOADK, expected, addString(cast.type.name));
+  const int equal = allocReg();
+  emit(OpCode::EQ, equal, actual, expected);
+  const int passed = emitJump(OpCode::JMP_IF_TRUE, equal);
+  const int prefix = allocReg();
+  emit(OpCode::LOADK, prefix, addString("cannot cast '"));
+  const int withActual = allocReg();
+  emit(OpCode::ADD, withActual, prefix, actual);
+  const int suffix = allocReg();
+  emit(OpCode::LOADK, suffix, addString("' to '" + cast.type.name + "'"));
+  const int message = allocReg();
+  emit(OpCode::ADD, message, withActual, suffix);
+  compileHelperCall("panic", {message}, line, col);
+  // `panic` never returns; the jump keeps the register window straight for the
+  // code after the expression.
+  const int done = emitJump(OpCode::JMP);
+  patchJump(passed, currentOffset());
+  patchJump(done, currentOffset());
+  freeReg(nextReg_ - value - 1);
+  return value;
+}
+
 int Compiler::compileToString(int source, int line, int col) {
   return compileHelperCall("$str", {source}, line, col);
 }
@@ -8047,6 +8101,7 @@ int Compiler::compileExpr(const Expr& expr) {
             freeReg(nextReg_ - operand - 1);
             return operand;
           },
+          [&](const AsExpr& cast) -> int { return compileAs(cast, expr.line, expr.col); },
           [&](const AwaitExpr& awaited) -> int {
             return compileAwait(awaited, expr.line, expr.col);
           },

@@ -30,9 +30,11 @@ struct Entry {
   std::uint8_t selector;
 };
 
-// Grouped by owner and ordered by selector. A name may belong to more than one
-// owner (`contains`, `indexOf`, `clear`, `clone`, `reversed`), so look a method
-// up by (owner, name), never by name alone.
+/**
+ * Grouped by owner and ordered by selector. A name may belong to more than one
+ * owner (`contains`, `indexOf`, `clear`, `clone`, `reversed`), so look a method
+ * up by (owner, name), never by name alone.
+ */
 inline constexpr Entry kEntries[] = {
     // Array (24)
     {"push", Owner::Array, 0},
@@ -113,7 +115,9 @@ constexpr std::size_t kMapCount = countOf(Owner::Map);
 constexpr std::size_t kStringCount = countOf(Owner::String);
 constexpr std::size_t kRangeCount = countOf(Owner::Range);
 
-// The name of the owner as `repr` spells it: `<native fn array.push>`.
+/**
+ * The name of the owner as `repr` spells it: `<native fn array.push>`.
+ */
 constexpr const char* ownerName(Owner owner) {
   switch (owner) {
     case Owner::Array:
@@ -128,8 +132,10 @@ constexpr const char* ownerName(Owner owner) {
   return "";
 }
 
-// The selector a name holds inside an owner. A miss answers -1, which only a
-// hand-written table that has drifted from this one can reach.
+/**
+ * The selector a name holds inside an owner. A miss answers -1, which only a
+ * hand-written table that has drifted from this one can reach.
+ */
 constexpr int selectorOf(Owner owner, std::string_view name) {
   for (const Entry& entry : kEntries) {
     if (entry.owner == owner && entry.name == name) return entry.selector;

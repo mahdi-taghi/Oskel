@@ -41,6 +41,35 @@ and `oskel-lsp` for the language features.
   program that prints a line and runs. There is no build script to generate --
   the build, the run and the tests are `oskelp`'s -- and the wizard refuses a
   name the manifest could not carry or a folder that already holds files.
+- **Test summarises the run.** When `oskelp test` ends, the output carries the
+  tool's own counts (`3 passed, 1 failed`) and one clickable line per failure --
+  `tests/bad.oskl:4  fails: boom 1` -- which opens the test where it raised. The
+  file named is the test's own source, not the runner `oskelp` generates under
+  `target/`.
+- **Preview UI** (*Preview UI* in the editor popup) runs the file with
+  `--dump` -- the convention every UI example already follows -- and paints
+  `std.ui.commands(root)` in a tab with Java2D, with the widget tree
+  (`std.ui.describe(root)`) beside it. Clicking the canvas or a tree row
+  selects the deepest widget under the point, outlines it and fills an
+  inspector with its kind, its frame and the commands it paints (`Button`,
+  `0, 87  320 x 35`, `text "Press" 14px`). It is a read-only view: the file
+  stays the only source of truth, and the geometry is the program's own
+  display list, not a layout the IDE guesses.
+- **Design UI** (*Design UI* in the editor popup) opens the designer: a
+  palette of seventeen leaves and four containers (`Column`, `Row`, `Card`,
+  `Panel`), the canvas the design lays out and the widget tree, with **Add**,
+  **Delete**, **Up**/**Down**, **Duplicate**, a label field (enabled for a
+  text-bearing widget) and **Export to Oskel**. A `Card` and a `Panel` hold one
+  child: **Add** replaces it and **Delete** keeps it. A click on the canvas
+  selects the widget under the point and interacts with it -- a `Checkbox`,
+  `Switch` or `Chip` toggles and a `Slider` takes the pointer's position -- and
+  the export carries that state in a `content()`/`rebuild()` pair, so a window
+  loop re-renders the tree when a callback runs. Every edit writes the program
+  `OskelUiDesign.toOskel` generates, runs it with `--dump` and paints what the
+  program printed -- so the canvas is the real `std.ui` layout, and the file the
+  export writes builds the same tree. The export lands beside the source as
+  `<name>-ui.oskl` (then `<name>-ui-2.oskl`, ...) and never overwrites a file
+  the user edited.
 - **New File -> Oskel -> Oskel File** starts a file from a template that
   compiles: the wizard copies a small program the compiler's own `-c` accepts,
   so a new file is checkable from the first keystroke instead of starting empty.

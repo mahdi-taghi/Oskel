@@ -149,7 +149,8 @@ The language surface this reference documents is implemented on the development 
    - [12.39 Database API](#1239-database-api)
    - [12.40 Compression](#1240-compression)
    - [12.41 Zstandard](#1241-zstandard)
-   - [12.42 Tar archives](#1242-tar-archives)
+   - [12.42 ZIP archives](#1242-zip-archives)
+   - [12.43 Tar archives](#1243-tar-archives)
 13. [Errors and diagnostics](#13-errors-and-diagnostics)
    - [13.1 Recovering from an error: `pcall`](#131-recovering-from-an-error-pcall)
    - [13.2 Errors as values](#132-errors-as-values)
@@ -310,6 +311,10 @@ To write a literal `${`, escape the dollar sign:
 ```oskel
 print("\${not evaluated}"); // ${not evaluated}
 ```
+
+The braces hold an **expression**, never a statement: `${1;}` is an error
+(`expected end of input, found ';'`), because a `;` there would terminate
+nothing.
 
 Strings are UTF-8 and **immutable**. Length and index operations work on code points, not bytes.
 
@@ -1167,6 +1172,35 @@ the checks above remain the way to branch without one.
 Use a union when the two alternatives share the operations the caller performs;
 when the caller must branch on the alternative, the checks above or an `error`
 result model it.
+
+#### Checked downcast (`x as T`)
+
+`any` is the escape hatch, and `x as T` is the checked way back out of it. The
+cast asks the engine what the value is, exactly as `match` does, and raises
+`cannot cast 'X' to 'T'` when it is not the named type:
+
+```oskel
+var boxed: any = "oskel";
+print((boxed as string).upper());        // OSKEL: the type is now string
+let bad: string = boxed as int;          // runtime error: cannot cast 'string' to 'int'
+```
+
+A cast is a **type test, not a conversion**. `1 as double` fails because the
+value really is an `int`; `double(1)` is the conversion. The target is one
+runtime type name -- the vocabulary `type()` reports (`int`, `float`, `double`,
+`bool`, `string`, `error`, `array`, `map`, `function`, `range`) or a class name,
+which tests the class the instance was built from. `T?` and `T | U` are
+rejected: a cast names one test, and `match` (§6.10.1) is the construct that
+handles alternatives.
+
+The check is erased into code, not into a type: it is the same
+`type(v) == "T"` comparison `match` builds, so a program behaves identically on
+the VM, in a compiled image and in a WebAssembly module, and a failure is an
+ordinary runtime error (`pcall` observes it). When the compiler already knows
+the value has the target type the test is not emitted at all. A cast does not
+replace the annotations of §4.5 -- assigning an `any` to a narrower type is
+still accepted without a check -- so write `as` where a wrong assumption should
+fail loudly rather than be reinterpreted silently.
 
 ---
 
@@ -3552,9 +3586,9 @@ assertEq(s[::-1], "olleh");
 | --- | --- |
 | `upper()` | Applies the Unicode simple uppercase mapping. |
 | `lower()` | Applies the Unicode simple lowercase mapping. |
-| `trim()` | Removes ASCII whitespace at the start and end. |
-| `trimStart()` | Removes ASCII whitespace at the start. |
-| `trimEnd()` | Removes ASCII whitespace at the end. |
+| `trim()` | Removes Unicode whitespace at the start and end. |
+| `trimStart()` | Removes Unicode whitespace at the start. |
+| `trimEnd()` | Removes Unicode whitespace at the end. |
 | `split(separator?)` | With no argument splits on whitespace; with `""` splits into characters. |
 | `lines()` | Splits on `\n` line breaks. |
 | `replace(search, replacement)` | Replaces all non-overlapping occurrences. |
@@ -3582,8 +3616,8 @@ Details:
   expands to several code points (for example `ß` -> `SS`, `İ` -> `i` plus a
   combining dot, the `ﬁ` ligature -> `FI`) has no simple mapping and is left
   unchanged. Greek final sigma is mapped to the ordinary small sigma.
-- `trim*` considers ASCII whitespace (`std::isspace`), not every Unicode space.
-- `split` with no argument breaks on runs of that same ASCII whitespace and keeps no leading or trailing empty field (`"  a  b  ".split()` is `["a", "b"]`, `"   ".split()` is `[]`); with a separator it keeps empty fields (`"a,,b".split(",")` is `["a", "", "b"]`).
+- `trim*` and the no-argument `split` consider the Unicode White_Space property, not just ASCII: a no-break space, an em space or an ideographic space is stripped and separates fields, while a zero-width space or a byte-order mark is an ordinary character.
+- `split` with no argument breaks on runs of that same whitespace and keeps no leading or trailing empty field (`"  a  b  ".split()` is `["a", "b"]`, `"   ".split()` is `[]`); with a separator it keeps empty fields (`"a,,b".split(",")` is `["a", "", "b"]`).
 - `lines` does not add an empty trailing line if the string ends with `\n`.
 - `indexOf` searches bytes but returns the index in code points.
 - `substr` counts code points; a negative `length` produces an empty string.
@@ -3644,7 +3678,7 @@ let person = {
   "key with spaces": true,
 };
 
-// Scalar literals are canonicalized to their string form.
+// Scalar literal keys are canonicalized to their string form.
 let coded = {1: "one", 1.5: "one and a half", true: "yes", nil: "nothing"};
 assertEq(coded["1"], "one");
 assertEq(coded["1.5"], "one and a half");
@@ -3655,7 +3689,7 @@ let dyn = {[n * 10]: "twenty", ["a" + str(n)]: "a2"};
 assertEq(dyn["20"], "twenty");
 ```
 
-All map keys are strings internally: scalar and computed keys are normalized with the value's canonical string form (for example `1` becomes `"1"` and `1.5` becomes `"1.5"`), so lookups always use strings. If a key is repeated, the last value wins, but the position of its first appearance is kept.
+A map *literal* key and an index key are canonicalized to their string form, so `{1: "one"}` is the `"1"` entry and `m[1]` reads it. A map *method* key (`has`, `get`, `set`, `delete`) keeps its type instead: `m.set(1, "int")` and `m.set("1", "str")` are different entries, and `m.get(1)` does not read the literal `"1"` one. If a key is repeated, the last value wins, but the position of its first appearance is kept. The stateful collection classes (`std.collections.Set`, `Bag` and `LruCache`) index with their own private type-tagged key, so a scalar and its string form are distinct there (§12.12).
 
 ### 10.2 Access and assignment
 
@@ -3667,9 +3701,10 @@ person.age = 37;
 person["city"] = "London";
 ```
 
-Accessing a missing key returns `nil` (both with `.` and with `[]`). Keys must be strings; using another type as an index is an error.
+Accessing a missing key returns `nil` (both with `.` and with `[]`). Any value may be a key; a literal or index key is compared by its string form, while a map method key keeps its type (§10.1).
 
 Maps preserve insertion order. Reassigning an existing key does not move it.
+
 
 ### 10.3 Members and collisions with methods
 
@@ -3898,10 +3933,10 @@ target.
 `memSize()` reads the machine's RAM, the way `time()` reads its clock. On the
 development VM it comes from the platform (`sysconf` on POSIX, `GlobalMemoryStatusEx`
 on Windows) and is `0` on a platform with no view of the machine. Under
-`oskel build` it is **bare-metal only**: the `x86_64-freestanding-sysv` kernel
-reads the boot loader's multiboot memory map (the available entries summed), so
-a hosted target rejects a call with a message naming the target instead of
-emitting a binary that returns a wrong number.
+`oskel build` every native target answers it from its own source: `sysinfo(2)`
+on Linux, `GlobalMemoryStatusEx` on Windows, `sysconf` in the hosted POSIX mode
+and the boot loader's multiboot memory map (the available entries summed) on
+bare metal. A failed query is `0`, never an invented number.
 
 ### 12.5 Utilities
 
@@ -4552,7 +4587,8 @@ discarding the parts before it). `normalize` and `relative` match
 `import std.collections;` adds functional helpers over arrays: mapping,
 filtering, folding, searching, reshaping, grouping and sorting. Every function
 takes a **new** array or map and never mutates its input, so a caller can keep
-the original and chain freely.
+the original and chain freely. The module also re-exports the stateful
+**collection classes** described below.
 
 The array methods (`xs.map(f)`, `xs.filter(f)`, `xs.reduce(f, init)`,
 `xs.sum()`, `xs.join(sep)`, `xs.push(x)`, ...) exist too and are the shorter
@@ -4607,7 +4643,7 @@ print(take(sortBy(nums, (a, b) => a > b), 3)); // [9, 8, 8]
 ```
 
 A `groupBy`/`countBy`/`uniqueBy`/`*By` key is compared through `str`, because a
-map key must be a string (§10); `2` and `"2"` therefore land in the same bucket,
+map literal key is a string (§10.1); `2` and `"2"` therefore land in the same bucket,
 which is the useful default for a grouping key. `sort` is a stable merge sort, so
 two elements the comparator considers equal keep their input order. `sort`,
 `minimum`/`maximum` and the `By` variants need the elements (or their keys) to be
@@ -4620,6 +4656,89 @@ the shorter input like `zip`. `intersperse` returns a copy unchanged for an
 empty or single-element array. `unzip` rejects an element that is not an array
 of at least two elements; `indexBy` keeps the last element for a duplicate
 key.
+
+#### Collection classes
+
+The stateful collections live in their own **class modules** (§18.6), so each
+import binds the class itself and the facade re-exports it:
+
+```oskel
+import std.collections.Stack;         // Stack(...)
+import std.collections.Queue;         // Queue(...)
+import std.collections.Deque;
+import std.collections.Set;
+import std.collections.Bag;
+import std.collections.PriorityQueue;
+import std.collections.LruCache;
+import std.collections.RingBuffer;
+```
+
+`import std.collections;` exposes `std.collections.Stack(...)`,
+`import std.collections.*;` exposes `Stack(...)`, and a selective import
+(`import { Stack, Queue } from std.collections;`) works too. The direct
+class-module import is also what makes the class name a valid **type
+annotation** (`let s: Stack = Stack();`); the facade re-export is the
+constructor value, so a module that imports only `std.collections` can construct
+the class but must import its class module to name the type.
+
+| Class | Shape | Main methods |
+| --- | --- | --- |
+| `Stack()` | LIFO | `push`, `pop`, `popOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `Queue()` | FIFO | `enqueue`/`push`, `dequeue`, `dequeueOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `Deque()` | double-ended | `pushFront`, `pushBack`, `popFront`, `popBack`, `popFrontOr`, `popBackOr`, `peekFront`, `peekBack`, `peekFrontOr`, `peekBackOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `Set()` | unique, insertion-ordered | `add`, `addAll`, `remove`, `contains`, `size`, `isEmpty`, `clear`, `toArray`, `each`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals` |
+| `Bag()` | multiset | `add`, `addN`, `count`, `contains`, `remove`, `removeAll`, `size`, `uniqueSize`, `isEmpty`, `clear`, `toArray`, `unique`, `toMap`, `each` |
+| `PriorityQueue(less)` | binary heap | `push`, `pushAll`, `pop`, `popOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `LruCache(capacity)` | bounded LRU | `put`, `get`, `getOr`, `peek`, `has`, `remove`, `size`, `capacity`, `isEmpty`, `clear`, `keys`, `values`, `entries`, `leastRecent`, `mostRecent` |
+| `RingBuffer(capacity)` | fixed circular buffer | `write`, `read`, `readOr`, `peek`, `peekOr`, `size`, `capacity`, `isEmpty`, `isFull`, `contains`, `clear`, `toArray`, `each` |
+
+The mutating methods return the instance, so calls chain. `toArray()` always
+returns a copy, so mutating it never changes the collection. `pop`/`dequeue`/
+`read` on an empty collection, and a `PriorityQueue` without a comparator or a
+cache/buffer with a capacity below 1, raise a runtime error; the `*Or` forms and
+`isEmpty()` cover the expected-empty case.
+
+```oskel
+import std.collections.Stack;
+import std.collections.Queue;
+import std.collections.Set;
+import std.collections.PriorityQueue;
+
+let stack = Stack();
+stack.push(1).push(2).push(3);
+print(stack.pop(), stack.toArray());          // 3 [1, 2]
+
+let queue = Queue();
+queue.enqueue("a").enqueue("b");
+print(queue.dequeue(), queue.toArray());      // a ["b"]
+
+let tags = Set();
+tags.add("x").add("y").add("x");
+print(tags.size(), tags.toArray());           // 2 ["x", "y"]
+
+let pq = PriorityQueue((a: any, b: any) => a < b);
+pq.push(3).push(1).push(2);
+print(pq.toArray());                          // [1, 2, 3]
+```
+
+The native `map` preserves insertion order (§3), so `Set`, `Bag` and
+`LruCache` iterate in first-seen/LRU order rather than an arbitrary order.
+`Set`, `Bag` and `LruCache` index with a private type-tagged key, so `1` and
+`"1"` are different entries, as are `true` and `"true"` and `nil` and `"nil"`,
+even though a map literal key is a string (§10.1). The tag never reaches the program;
+`toArray()`, `keys()` and `entries()` return the original values. Only scalar
+keys (`nil`, `bool`, `int`, `float`, `double`, `string`) are accepted; a
+container or class instance raises a runtime error, because a mutable key would
+change its own index after insertion. `Bag.toMap()` exposes the tagged keys.
+`PriorityQueue.toArray()` returns a sorted copy in comparator order without
+changing the queue; `RingBuffer.write` overwrites the oldest element when the
+buffer is full. A removal from `Set`/`Bag` and a recency touch
+in `LruCache` rebuild their order list, so those operations are O(n); the rest
+are O(1) amortized, with the heap at O(log n). Every class is plain Oskel over
+arrays, maps and closures, so it behaves identically on the VM, in a native
+binary and on WebAssembly.
+
+[collections.md](collections.md) is the per-class reference for every method.
 
 ### 12.13 Text
 
@@ -4637,7 +4756,7 @@ print(map(lines, l => truncate(l.trim(), 12, "...")));  // ["a long li...", "sho
 | Function | Description |
 | --- | --- |
 | `words(s)` | The non-empty runs of non-whitespace characters. |
-| `isBlank(s)` | `true` when the string is empty or only ASCII whitespace. |
+| `isBlank(s)` | `true` when the string is empty or only whitespace. |
 | `countOf(s, needle)` | How many non-overlapping occurrences `s` contains (`0` for an empty needle). |
 | `indexOfAll(s, needle)` | The code-point index of every non-overlapping occurrence (`[]` for an empty needle). |
 | `containsAll(s, needles)` | `true` when every needle occurs (`true` for an empty array). |
@@ -4650,9 +4769,9 @@ print(map(lines, l => truncate(l.trim(), 12, "...")));  // ["a long li...", "sho
 | `trimChars(s, chars)` / `trimStartChars` / `trimEndChars` | Trims the characters of the cutset `chars`. |
 
 Every length and index is a **code-point** count, so a multi-byte character
-counts as one. `words` and `isBlank` use the ASCII whitespace family `trim()`
-uses (space, tab, newline, carriage return, vertical tab, form feed); a Unicode
-space is an ordinary character, as it is for `trim()`. Case mapping stays with
+counts as one. `words`, `isBlank` and `title` use the same Unicode White_Space
+family as `trim()`: a no-break space or an ideographic space separates words,
+while a zero-width space does not. Case mapping stays with
 the `upper`/`lower` methods, which apply the Unicode simple mapping.
 
 `countOf` and `indexOfAll` do not overlap: `countOf("aaaa", "aa")` is `2`, not
@@ -6486,7 +6605,28 @@ let packed = encode(std.bytes.fromString("hello"));
 print(std.bytes.toString(decode(packed))); // "hello"
 ```
 
-### 12.42 Tar archives
+### 12.42 ZIP archives
+
+`std.zip` reads and writes ZIP archives (PKWARE APPNOTE 6.3). `entries` walks
+the central directory and answers one map per entry (`name`, `data`, `method`,
+`crc`, `compressedSize`, `size`); `extract`, `has` and `names` look one up;
+`create` writes an archive from maps carrying `name` and `data`, with an
+optional `method` (`0` stored, `8` deflated, the smaller of the two by
+default). Stored and deflated entries are supported; an encrypted entry, a
+ZIP64 archive and any other method are refused by name, and every entry's
+CRC-32 and size are verified on the way out.
+
+| Function | Description |
+| --- | --- |
+| `entries(bytes)` | One map per entry, with the uncompressed `data`. |
+| `names(bytes)` | The entry names, in central-directory order. |
+| `has(bytes, name)` | Whether the archive holds `name`. |
+| `extract(bytes, name)` | The uncompressed contents of `name`. |
+| `create(entries)` | A ZIP archive holding the given `name`/`data` maps. |
+
+```oskl
+import std.zip.*;
+### 12.43 Tar archives
 
 `std.tar` reads and writes tar archives: ustar, plus the PAX extended header
 and the GNU long-name records a `tar` writes for a long or non-ASCII path.
@@ -6846,6 +6986,14 @@ With no arguments the result is an empty array, not `nil`. With `-e`, the
 arguments after the code are the script arguments; `--` ends the options, so
 `oskel -- -weird.oskl a` runs a file whose name starts with `-`.
 
+A compiled image answers the same array on every native target. The Linux
+`_start` reads the vector the kernel leaves on the stack and the Windows entry
+point parses the command line with `__getmainargs`, so the platform's own
+quoting rules apply (`"two words"` is one element); a hosted image takes the C
+runtime's `main` arguments. Only a bare-metal boot has no command line, and
+there `oskel build` rejects `args()` by name instead of compiling a program that
+would always see an empty array.
+
 `oskel build` runs the full AOT pipeline: lex, parse, compile to bytecode and lower
 that bytecode to machine code, then wrap it in a static executable. The emitted
 binary is freestanding — it carries its own runtime and calls the Linux kernel
@@ -7028,7 +7176,7 @@ future work. `-c` is implemented; the `.oskc` format is specified in §19.1.
   wheel, redraws only the damaged rectangle, and recreates its frame target on
   resize. Animation remains post-1.0 work.
 - No generics, full pattern matching, generators or transactions. These are out of scope (see `DEVELOPMENT.md`). `async fn`/`await` has the PHASE 11.2.3 state-machine splitter (real suspension for every construct that can contain an `await`), PHASE 11.2.4a top-level `await`, PHASE 11.2.4b deadlock/unhandled-rejection diagnostics, the PHASE 11.2.5 runtime `Future` tag (`spawn`/`yield`, pending futures) and PHASE 11.2.5b cancellation plus the cooperative `sleep`; promise chaining, async lambdas and the `joinAll`/`allFutures`/`race` combinators are implemented, while asynchronous I/O is not.
-- Map keys are always strings. Literals accept identifier, string, scalar (`int`, `float`, `double`, `true`, `false`, `nil`) and computed `[expr]` keys; non-string keys are canonicalized to their string form.
+- Map literal and index keys are canonicalized to strings, while map method keys (`has`, `get`, `set`, `delete`) keep their type. Literals accept identifier, string, scalar (`int`, `float`, `double`, `true`, `false`, `nil`) and computed `[expr]` keys; a literal `1` and a literal `"1"` are the same entry, but `m.set(1, ...)` and `m.set("1", ...)` are distinct.
 - A body of `if`, `while`, `for` or `for-in` may be a block or a single statement without braces; a brace-less body is wrapped in a block, so its bytecode and scoping match the brace form. `switch` arms always require braces.
 - `for ... in` accepts the loop variable and the iterable with or without parentheses (`for x in xs` and `for (x in xs)`).
 - Slicing syntax `s[start:end:step]` works for strings and arrays, with an optional step (`s[::-1]` reverses); the methods `substr`/`slice` remain available.
@@ -7269,6 +7417,9 @@ class module 'std.io.StringReader' must export exactly one public name 'StringRe
 A class module's module table is not part of its public surface: the class is the
 only export. The module body still runs once, like any other module. A private
 helper (`_helper`) stays reachable from the class methods but is never exported.
+The collection classes in §12.12 (`std.collections.Stack`, `Queue`, `Deque`,
+`Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`) are class modules too.
+
 ### 18.7 `export fn`: an entry point for a C caller
 
 `export fn` marks a function that is also an entry point of a **library build**,

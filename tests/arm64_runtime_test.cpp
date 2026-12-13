@@ -316,7 +316,7 @@ static void testProgram() {
   check(!helloImage.text.empty(), "the hello program lowers to code");
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
-  check(helloImage.externals.size() == 8, "the hello program imports eight libSystem symbols");
+  check(helloImage.externals.size() == 17, "the hello program imports seventeen libSystem symbols");
   bool hasWrite = false;
   bool hasExit = false;
   bool hasMalloc = false;
@@ -500,6 +500,128 @@ static void testProgram() {
   const std::vector<std::uint8_t> arityExecutable = linkProgram(arityImage);
   check(read32(arityExecutable, 12) == 2u, "the arity image is MH_EXECUTE");
 
+  // A variadic function packs its extras into a fixed array; the body reads
+  // `length` and indexes it. The arity guard accepts `fixed` or more and the
+  // message says so.
+  const Bytecode variadic = compileSource(
+      "fn sum(rest: int...): int {\n"
+      "  var total = 0;\n"
+      "  var i = 0;\n"
+      "  while (i < rest.length) {\n"
+      "    total = total + rest[i];\n"
+      "    i = i + 1;\n"
+      "  }\n"
+      "  return total;\n"
+      "}\n"
+      "fn head(first: int, rest: int...): int { return first + rest.length; }\n"
+      "print(sum());\n"
+      "print(sum(1));\n"
+      "print(sum(1, 2, 3));\n"
+      "print(sum(10, 20, 30, 40));\n"
+      "print(head(10, 20, 30));\n"
+      "print(head(5));\n");
+  const arm64::Arm64Image variadicImage = arm64::lowerArm64Program(variadic);
+  const std::vector<std::uint8_t> variadicExecutable = linkProgram(variadicImage);
+  check(read32(variadicExecutable, 12) == 2u, "the variadic image is MH_EXECUTE");
+
+  const Bytecode variadicArity = compileSource(
+      "fn head(first: int, rest: int...): int { return first + rest.length; }\n"
+      "let f = head;\n"
+      "f();\n");
+  const arm64::Arm64Image variadicArityImage = arm64::lowerArm64Program(variadicArity);
+  const std::vector<std::uint8_t> variadicArityExecutable = linkProgram(variadicArityImage);
+  check(read32(variadicArityExecutable, 12) == 2u, "the variadic arity image is MH_EXECUTE");
+
+  const Bytecode arrays = compileSource(
+      "let a = [10, 20, 30];\n"
+      "print(a[0]);\n"
+      "print(a[2]);\n"
+      "print(a[-1]);\n"
+      "print(a.length);\n"
+      "a[1] = 99;\n"
+      "print(a[1]);\n"
+      "a[3] = 40;\n"
+      "print(a.length);\n"
+      "var total = 0;\n"
+      "for x in a { total = total + x; }\n"
+      "print(total);\n");
+  const arm64::Arm64Image arraysImage = arm64::lowerArm64Program(arrays);
+  const std::vector<std::uint8_t> arraysExecutable = linkProgram(arraysImage);
+  check(read32(arraysExecutable, 12) == 2u, "the array image is MH_EXECUTE");
+
+  const Bytecode maps = compileSource(
+      "let m = {\"a\": 1, \"b\": 2};\n"
+      "print(m[\"a\"]);\n"
+      "print(m[\"b\"]);\n"
+      "print(m[\"z\"]);\n"
+      "print(m.length);\n"
+      "m[\"a\"] = 10;\n"
+      "print(m[\"a\"]);\n"
+      "m[\"c\"] = 3;\n"
+      "print(m.length);\n"
+      "var total = 0;\n"
+      "for k, v in m { total = total + v; }\n"
+      "print(total);\n"
+      "print(m.a);\n"
+      "m.d = 4;\n"
+      "print(m.d);\n"
+      "let g = {};\n"
+      "g[\"k0\"] = 0;\n"
+      "g[\"k1\"] = 2;\n"
+      "g[\"k2\"] = 4;\n"
+      "g[\"k3\"] = 6;\n"
+      "g[\"k4\"] = 8;\n"
+      "g[\"k5\"] = 10;\n"
+      "g[\"k6\"] = 12;\n"
+      "g[\"k7\"] = 14;\n"
+      "g[\"k8\"] = 16;\n"
+      "g[\"k9\"] = 18;\n"
+      "print(g.length);\n"
+      "var gs = 0;\n"
+      "for k, v in g { gs = gs + v; }\n"
+      "print(gs);\n"
+      "print(g[\"k9\"]);\n");
+  const arm64::Arm64Image mapsImage = arm64::lowerArm64Program(maps);
+  const std::vector<std::uint8_t> mapsExecutable = linkProgram(mapsImage);
+  check(read32(mapsExecutable, 12) == 2u, "the map image is MH_EXECUTE");
+
+  const Bytecode strings = compileSource(
+      "print(\"ab\" + \"cd\");\n"
+      "print(\"h\xC3\xA9llo\".length);\n"
+      "print(\"h\xC3\xA9llo\".byteLength);\n"
+      "print(\"abc\"[1]);\n"
+      "print(\"h\xC3\xA9llo\"[1]);\n"
+      "print(\"abc\"[-1]);\n"
+      "for c in \"h\xC3\xA9llo\" { print(c); }\n"
+      "print(\"a\" < \"b\");\n"
+      "print(\"b\" <= \"a\");\n"
+      "print(\"abc\" == \"abc\");\n"
+      "var s = \"foo\";\n"
+      "s = s + \"bar\";\n"
+      "print(s);\n"
+      "print(\"a\" + \"b\" + \"c\");\n");
+  const arm64::Arm64Image stringsImage = arm64::lowerArm64Program(strings);
+  const std::vector<std::uint8_t> stringsExecutable = linkProgram(stringsImage);
+  check(read32(stringsExecutable, 12) == 2u, "the string image is MH_EXECUTE");
+
+  const Bytecode toString = compileSource(
+      "print(str(42));\n"
+      "print(str(-7));\n"
+      "print(str(1.5));\n"
+      "print(str(2.0));\n"
+      "print(str(0.1));\n"
+      "print(str(true));\n"
+      "print(str(nil));\n"
+      "print(str(\"hi\"));\n"
+      "print(\"x\" + str(3));\n"
+      "let n = 3;\n"
+      "print(\"n=${n}\");\n"
+      "fn f(): int { return 1; }\n"
+      "print(str(f));\n");
+  const arm64::Arm64Image toStringImage = arm64::lowerArm64Program(toString);
+  const std::vector<std::uint8_t> toStringExecutable = linkProgram(toStringImage);
+  check(read32(toStringExecutable, 12) == 2u, "the str image is MH_EXECUTE");
+
 #if defined(__APPLE__) && defined(__aarch64__)
   runImage(helloExecutable, "hello from arm64\n", "the hello program prints its string");
   runImage(arithmeticExecutable, "7\n", "the arithmetic program prints 7");
@@ -522,30 +644,25 @@ static void testProgram() {
            "float/double printing matches the VM");
   runImageFailure(arityExecutable, 70, "add() expects 2 arguments, got 1",
                   "a wrong arity exits 70 with the function's message");
+  runImage(variadicExecutable, "0\n1\n6\n100\n12\n5\n", "variadic packing matches the VM");
+  runImageFailure(variadicArityExecutable, 70, "head() expects 1 argument or more, got 0",
+                  "a variadic arity guard names the minimum and the count");
+  runImage(arraysExecutable, "10\n30\n30\n3\n99\n4\n179\n",
+           "array literals, indexing, appends and for-in match the VM");
+  runImage(mapsExecutable, "1\n2\nnil\n2\n10\n3\n15\n10\n4\n10\n90\n18\n",
+           "map literals, keyed access, for key/value and growth match the VM");
+  runImage(stringsExecutable,
+           "abcd\n5\n6\nb\nÃ©\nc\nh\nÃ©\nl\nl\no\ntrue\nfalse\ntrue\nfoobar\nabc\n",
+           "string concat, length, indexing, iteration and comparison match the VM");
+  runImage(toStringExecutable, "42\n-7\n1.5\n2\n0.1\ntrue\nnil\nhi\nx3\nn=3\n<fn f>\n",
+           "str() over int, float, bool, nil, string, function and interpolation match the VM");
 #endif
-}
-
-static void testRefusals() {
-  const auto expectError = [](const std::string& source, const char* what, const char* needle) {
-    const Bytecode bytecode = compileSource(source);
-    try {
-      arm64::lowerArm64Program(bytecode);
-      check(false, what);
-    } catch (const LoweringError& error) {
-      check(std::string(error.what()).find(needle) != std::string::npos, what);
-    }
-  };
-  expectError(
-      "fn f(a, rest...) { return a; }\n"
-      "print(f(1, 2));\n",
-      "a variadic function is refused", "variadic");
 }
 
 int main() {
   testPreludeWords();
   testObjectAndImage();
   testProgram();
-  testRefusals();
 #if defined(__APPLE__) && defined(__aarch64__)
   testExecution();
 #else

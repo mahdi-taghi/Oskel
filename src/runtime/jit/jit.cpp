@@ -328,6 +328,21 @@ bool isPow2(std::int64_t n, int& log2Pow2) {
   return true;
 }
 
+// The interpreter's `intPow` (`ops.cpp`): exponentiation by squaring over
+// unsigned 64-bit values, so the result wraps identically. A negative exponent
+// is not this path (the interpreter answers a double through `std::pow`).
+std::int64_t intPowJit(std::int64_t base, std::int64_t exponent) {
+  std::uint64_t result = 1;
+  std::uint64_t factor = static_cast<std::uint64_t>(base);
+  std::uint64_t exp = static_cast<std::uint64_t>(exponent);
+  while (exp > 0) {
+    if (exp & 1U) result *= factor;
+    factor *= factor;
+    exp >>= 1U;
+  }
+  return static_cast<std::int64_t>(result);
+}
+
 // Folds `a OP b` for two int64 operands, wrapping exactly like the interpreter
 // (`ops.cpp::binary`). Only the operators the JIT subset accepts reach here.
 bool foldBinaryInt(OpCode op, std::int64_t a, std::int64_t b, std::int64_t& out) {
@@ -354,6 +369,12 @@ bool foldBinaryInt(OpCode op, std::int64_t a, std::int64_t b, std::int64_t& out)
       } else {
         out = a % b;
       }
+      return true;
+    case OpCode::POW:
+      // A negative exponent leaves the integer path (`std::pow` answers a
+      // double), so it is not foldable here.
+      if (b < 0) return false;
+      out = intPowJit(a, b);
       return true;
     case OpCode::BAND: out = a & b; return true;
     case OpCode::BOR: out = a | b; return true;
@@ -610,6 +631,7 @@ void instrReads(const Instruction& in, int numRegs, int total, std::vector<int>&
     case OpCode::MUL:
     case OpCode::DIV:
     case OpCode::MOD:
+    case OpCode::POW:
     case OpCode::BAND:
     case OpCode::BOR:
     case OpCode::BXOR:
@@ -661,6 +683,7 @@ void instrWrites(const Instruction& in, int numRegs, int total, std::vector<int>
     case OpCode::MUL:
     case OpCode::DIV:
     case OpCode::MOD:
+    case OpCode::POW:
     case OpCode::BAND:
     case OpCode::BOR:
     case OpCode::BXOR:
@@ -686,15 +709,20 @@ void instrWrites(const Instruction& in, int numRegs, int total, std::vector<int>
 }
 
 // The successor instruction indices of `i` (its fall-through and/or its jump
-// target). A `RETURN`/`HALT` has none.
-void instrSuccessors(const Instruction& in, int i, std::vector<int>& out) {
+// target). A `RETURN`/`HALT` has none. A jump target outside `[0, n]` is not a
+// successor: the verifier rejects it, and an analysis that runs before the
+// verifier must not hand an index to a caller that would index past the code.
+void instrSuccessors(const Instruction& in, int i, int n, std::vector<int>& out) {
+  const auto pushJump = [&](int target) {
+    if (target >= 0 && target <= n) out.push_back(target);
+  };
   switch (in.op) {
     case OpCode::JMP:
-      out.push_back(in.jump);
+      pushJump(in.jump);
       break;
     case OpCode::JMP_IF_FALSE:
     case OpCode::JMP_IF_TRUE:
-      out.push_back(in.jump);
+      pushJump(in.jump);
       out.push_back(i + 1);
       break;
     case OpCode::RETURN:
@@ -768,6 +796,7 @@ void allocateRegisters(const Bytecode& proto, Analysis& result) {
       case OpCode::MUL:
       case OpCode::DIV:
       case OpCode::MOD:
+      case OpCode::POW:
       case OpCode::BAND:
       case OpCode::BOR:
       case OpCode::BXOR: {
@@ -882,7 +911,7 @@ void allocateRegisters(const Bytecode& proto, Analysis& result) {
         if (!result.reachable[static_cast<std::size_t>(i)]) continue;
         std::vector<bool> out(total, false);
         std::vector<int> succ;
-        instrSuccessors(proto.code[static_cast<std::size_t>(i)], i, succ);
+        instrSuccessors(proto.code[static_cast<std::size_t>(i)], i, n, succ);
         for (int s : succ) {
           if (s < 0 || s >= n || !result.reachable[static_cast<std::size_t>(s)]) continue;
           for (int k = 0; k < total; ++k) {
@@ -914,7 +943,7 @@ void allocateRegisters(const Bytecode& proto, Analysis& result) {
   for (int i = 0; i < n; ++i) {
     if (!result.reachable[static_cast<std::size_t>(i)]) continue;
     std::vector<int> succ;
-    instrSuccessors(proto.code[static_cast<std::size_t>(i)], i, succ);
+    instrSuccessors(proto.code[static_cast<std::size_t>(i)], i, n, succ);
     for (int s : succ) {
       if (s >= 0 && s < n && result.reachable[static_cast<std::size_t>(s)]) {
         preds[static_cast<std::size_t>(s)].push_back(i);
@@ -1328,7 +1357,8 @@ Analysis analyze(const Bytecode& proto, const GlobalKinds* globals) {
       case OpCode::SUB:
       case OpCode::MUL:
       case OpCode::DIV:
-      case OpCode::MOD: {
+      case OpCode::MOD:
+      case OpCode::POW: {
         const Ty x = reg(in.b), y = reg(in.c);
         if (indexOk(in.a)) {
           if (x == Ty::Undef || y == Ty::Undef)
@@ -1410,13 +1440,16 @@ Analysis analyze(const Bytecode& proto, const GlobalKinds* globals) {
 
   auto successors = [&](int i, std::vector<int>& out) {
     const Instruction& in = proto.code[static_cast<std::size_t>(i)];
+    const auto pushJump = [&](int target) {
+      if (target >= 0 && target <= n) out.push_back(target);
+    };
     switch (in.op) {
       case OpCode::JMP:
-        out.push_back(in.jump);
+        pushJump(in.jump);
         break;
       case OpCode::JMP_IF_FALSE:
       case OpCode::JMP_IF_TRUE:
-        out.push_back(in.jump);
+        pushJump(in.jump);
         out.push_back(i + 1);
         break;
       case OpCode::RETURN:
@@ -1566,6 +1599,7 @@ Analysis analyze(const Bytecode& proto, const GlobalKinds* globals) {
           case OpCode::MUL:
           case OpCode::DIV:
           case OpCode::MOD:
+          case OpCode::POW:
           case OpCode::BAND:
           case OpCode::BOR:
           case OpCode::BXOR:
@@ -1696,6 +1730,7 @@ Analysis analyze(const Bytecode& proto, const GlobalKinds* globals) {
         case OpCode::MUL:
         case OpCode::DIV:
         case OpCode::MOD:
+        case OpCode::POW:
         case OpCode::BAND:
         case OpCode::BOR:
         case OpCode::BXOR:
@@ -1788,6 +1823,19 @@ Analysis analyze(const Bytecode& proto, const GlobalKinds* globals) {
         Ty divisorKind = Ty::Undef;
         if (!constAt(in.c, divisor, divisorKind) || divisorKind != Ty::Int || divisor == 0 ||
             divisor == -1) {
+          return result;
+        }
+        break;
+      }
+      case OpCode::POW: {
+        // The integer path is exponentiation by squaring over unsigned
+        // arithmetic, so it wraps like `intPow`. The exponent must be a
+        // constant: a variable one needs a loop the leaf body does not have,
+        // and a negative one answers a double through `std::pow`.
+        if (!indexOk(in.a) || !intReg(in.b) || !intReg(in.c)) return result;
+        std::int64_t exponent = 0;
+        Ty exponentKind = Ty::Undef;
+        if (!constAt(in.c, exponent, exponentKind) || exponentKind != Ty::Int || exponent < 0) {
           return result;
         }
         break;
@@ -1926,6 +1974,7 @@ Analysis analyze(const Bytecode& proto, const GlobalKinds* globals) {
         case OpCode::MUL:
         case OpCode::DIV:
         case OpCode::MOD:
+        case OpCode::POW:
           noteRead(in.b);
           noteRead(in.c);
           noteWrite(in.a, numericTy(ty(in.b), ty(in.c)));
@@ -2221,6 +2270,31 @@ std::vector<std::uint8_t> emitProto(const Bytecode& proto, const Analysis& analy
     } else {
       copySlot(slotDisp(dstSlot), slotDisp(srcSlot));
     }
+  };
+  // `dst = base ** exponent` for a constant, non-negative integer exponent.
+  // Exponentiation by squaring, unrolled at compile time over the exponent's
+  // bits: the low 64 bits are the interpreter's `intPow`, so overflow wraps
+  // identically and the body still makes no call.
+  auto emitIntPow = [&](int dst, int baseSlot, std::int64_t exponent) {
+    if (exponent == 0) {
+      cg.movImm(X64Reg::R10, 1);
+      storeScalarAt(curI, dst, Ty::Int, X64Reg::R10);
+      return;
+    }
+    if (exponent == 1) {
+      loadScalarAt(curI, X64Reg::R10, baseSlot);
+      storeScalarAt(curI, dst, Ty::Int, X64Reg::R10);
+      return;
+    }
+    loadScalarAt(curI, X64Reg::R11, baseSlot);
+    cg.movImm(X64Reg::R10, 1);
+    std::uint64_t e = static_cast<std::uint64_t>(exponent);
+    while (e != 0) {
+      if ((e & 1U) != 0) cg.imulReg(X64Reg::R10, X64Reg::R11);
+      e >>= 1U;
+      if (e != 0) cg.imulReg(X64Reg::R11, X64Reg::R11);
+    }
+    storeScalarAt(curI, dst, Ty::Int, X64Reg::R10);
   };
   auto epilogue = [&]() {
     cg.movReg(X64Reg::Rsp, X64Reg::Rbp);
@@ -2594,12 +2668,24 @@ std::vector<std::uint8_t> emitProto(const Bytecode& proto, const Analysis& analy
       case OpCode::SUB:
       case OpCode::MUL:
       case OpCode::DIV:
-      case OpCode::MOD: {
+      case OpCode::MOD:
+      case OpCode::POW: {
         // A definition the propagation pinned to a constant skips its opcode:
         // `2 * 3` is just `6`, and the emitter writes the folded value.
         if (analysis.defConst[static_cast<std::size_t>(i)]) {
           emitConst(in.a, analysis.defKind[static_cast<std::size_t>(i)],
                     analysis.defVal[static_cast<std::size_t>(i)]);
+          break;
+        }
+        if (in.op == OpCode::POW) {
+          std::int64_t exponent = 0;
+          Ty exponentKind = Ty::Undef;
+          // Not inside an `assert`: a release build strips the call with it.
+          const bool haveExponent = constIn(i, in.c, exponent, exponentKind);
+          assert(haveExponent && exponentKind == Ty::Int && exponent >= 0 &&
+                 "the verifier only lets a constant non-negative exponent through");
+          if (!haveExponent || exponentKind != Ty::Int || exponent < 0) break;
+          emitIntPow(in.a, in.b, exponent);
           break;
         }
         if (in.op == OpCode::MOD) {

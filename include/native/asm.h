@@ -28,15 +28,17 @@
 
 namespace native_asm {
 
-// Emits `fn`'s prologue, body and epilogue at the current position. The caller
-// binds the function's label first. The body names integer/pointer arguments
-// with the System V GPRs (`rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`) and
-// float/double arguments with the XMM registers in declaration order; an
-// integer/pointer result returns in `rax` and a floating-point result in
-// `xmm0`. The compiler emits the epilogue, so a body must not `ret`, `leave` or
-// write `rbp`/`rsp`. `abi` decides how the incoming arguments are normalized:
-// a Microsoft x64 target remaps its positional GPR and XMM registers into that
-// contract before the body runs.
+/**
+ * Emits `fn`'s prologue, body and epilogue at the current position. The caller
+ * binds the function's label first. The body names integer/pointer arguments
+ * with the System V GPRs (`rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`) and
+ * float/double arguments with the XMM registers in declaration order; an
+ * integer/pointer result returns in `rax` and a floating-point result in
+ * `xmm0`. The compiler emits the epilogue, so a body must not `ret`, `leave` or
+ * write `rbp`/`rsp`. `abi` decides how the incoming arguments are normalized:
+ * a Microsoft x64 target remaps its positional GPR and XMM registers into that
+ * contract before the body runs.
+ */
 void emitAsmFunction(CodeGen& cg, const AsmFunction& fn, Abi abi);
 
 }  // namespace native_asm

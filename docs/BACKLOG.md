@@ -22,11 +22,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | # | Area | P0 | P1 | P2 | P3 | Done | Open |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | VM (`src/runtime/vm.cpp`) | 0 | 0 | 0 | 0 | 17 | 0 |
-| 2 | Parser (`src/frontend/parser.cpp`) | 0 | 0 | 0 | 1 | 14 | 1 |
+| 2 | Parser (`src/frontend/parser.cpp`) | 0 | 0 | 0 | 0 | 16 | 0 |
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
-| 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 3 | 0 | 9 | 4 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 5 | 1 | 47 | 13 |
+| 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 6 | 1 | 47 | 14 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -41,7 +41,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 3 | 1 | 11 | 4 |
 | 20 | Tooling and project | 0 | 0 | 9 | 3 | 19 | 12 |
-| | **Total** | **0** | **10** | **40** | **21** | **194** | **71** |
+| | **Total** | **0** | **10** | **40** | **20** | **198** | **70** |
 
 <!-- backlog-dashboard:end -->
 
@@ -51,9 +51,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 ---
 
 ## 2. Parser (`src/frontend/parser.cpp`)
-
-11. **[P3]** `parseFullExpression` accepts an optional `;` then requires `Eof`;
-    in the REPL this can mask errors.
 
 ---
 
@@ -117,17 +114,17 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    constant divisor (the leaf body has no error path); a variable divisor stays
    interpreted.
 
-7. **[P2]** `emitProto` does not handle `POW`, a float `DIV` or `MOD` with a
+7. **[P2]** `emitProto` does not handle a float `DIV` or `MOD` with a
    variable divisor, `CALL`, `SETGLOBAL` or
    `NEWTABLE`/`GETTABLE`/`SETTABLE`; any function using a builtin, assigning a
    module-level global or a collection is not compiled. The integer `MOD` landed: a power-of-two divisor
    takes a mask path, any other constant one `idiv`, and a zero divisor or -1
    is refused (the interpreter raises on the first and `idiv` traps on
    `INT64_MIN % -1`, where the interpreter answers 0), so `i % 2` in a loop
-   compiles now.
-
-10. **[P2]** `successors` adds `in.jump` even when it is negative or beyond the
-    end; filtered later in the fixpoint, but fragile.
+   compiles now. Integer `POW` landed too: a constant, non-negative exponent
+   is unrolled as exponentiation by squaring over unsigned arithmetic, the
+   same wrapping as `intPow`; a negative or variable exponent and a float base
+   stay interpreted.
 
 13. **[P2]** The 1.0 performance bar is not recorded. The measurements live in
     §6 (PHASE 14): `fib` 22 ms, `arith` 8 ms, a call ~8.4 ns fixed plus
@@ -356,9 +353,24 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     (`+ - * / %`, comparisons, unary `-`) and `==`/`!=` work on `int`, `float`
     and `double`, and `print` renders a float/double with the shortest
     round-trip text (`%.*g` digits plus the `to_chars` fixed/scientific choice).
-    Still open: the variadic tail and collections, so the
-    `aarch64-macos-aapcs64` target still fails with a dedicated message
-    (exit 65, no output).
+    Variadic functions lower: a `rest...` parameter is packed into a fixed
+    `AotArray` (a 24-byte header plus 16-byte items) by a runtime helper, the
+    body reads `rest.length` and indexes `rest[i]` (the array `GETTABLE`), and
+    the arity guard accepts `fixed` or more with the matching message
+    (`head() expects 1 argument or more, got 0`). The argument window grows up
+    with the arm64 register file, so the rest starts above the fixed
+    parameters. Arrays lower: `NEWTABLE` allocates an `AotArray` with an
+    in-line items block, `SETTABLE` normalizes a negative index and appends at
+    `index == length` (growing by doubling), `GETTABLE` reads an index or
+    `length`, and `ITER` walks an array. Maps lower too: `NEWTABLE` allocates
+    an `AotMap` with in-line entries, `GETTABLE`/`SETTABLE` take a string key
+    (dynamic or constant) and `ITER` yields the key and value. Strings lower
+    for concatenation (`+`), ordering (`<`/`<=`/`>`/`>=`), `length`/
+    `byteLength`, indexing (`s[i]`) and iteration (`for c in s`), and the
+    `str`/`$str` builtins render a value into a string. Still open: slicing
+    (`s[a:b]`) and the string methods, so the `aarch64-macos-aapcs64` target is
+    still not exposed on the CLI and fails with a dedicated message (exit 65,
+    no output).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
@@ -504,6 +516,38 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     body, so sharing a local's register needs liveness and renaming, not a
     per-slot alias. That is the next step, together with the parameter prologue.
 
+    PHASE 14.5 landed the scalar entry for an all-`int` signature, so the half
+    of (b) that matters most is done and `tests/native_build_scalar_entry.oskl`
+    pins it. **The `double` half is not worth a second convention**: 10 000 000
+    calls of `fn step(x: T): T { return x * 2 + 1; }`, best of three, Release
+    image, measure 100.0 ms with the `int` scalar entry, 98.8 ms for `double`
+    (which keeps the generic window) and 104.6 ms for `int` through
+    `oskel_call` -- the three sit inside this backend's placement noise, so the
+    entry is worth at most ~0.5 ns of a ~2 ns call. Do not add a `double`
+    scalar entry on the assumption that it must help: the window copy and the
+    arity check are not what the call costs.
+
+    The cliff that *was* measurable is not a parameter at all: the same
+    10 000 000-iteration loop (`acc = acc * 2 + 1` plus a clamp) ran in
+    **12.3 ms when `acc` is a local and 69.8 ms when it is a global**, the
+    identical function with only the variable's kind changed, because
+    `promotedOpcode` refused `GETGLOBAL`/`SETGLOBAL` and a script-style loop
+    never reached the promoted path. **Landed (14.2b):** a loop now keeps an
+    `int` global in a register for its body and publishes the global table once,
+    at the exit label, and the same benchmark measures **41.6 ms with the global
+    against 42.2 ms with the local** -- the gap is this backend's placement
+    noise, not a cost. A 20 000 000-iteration `acc = acc + i * 2 + 1` at the top
+    level goes from **155.0 ms to 18.1 ms**. Two rules carry the proof
+    `slotTypes` cannot give: `globalsWrittenNonInt` is the greatest fixed point
+    of "every `SETGLOBAL` of this name in the chunk stores a slot typed `Int`",
+    started from every name proven, so `acc = acc + i` grounds itself in its own
+    initialiser and one non-int write anywhere disqualifies the name everywhere;
+    and the loop's own read must not be a `checkedGlobalReads` read, because an
+    unset global is `nil`, not `0`. That second rule is why a *function* loop
+    reading a top-level `var` stays unpromoted -- the assignment may live in
+    another proto -- and widening it needs a dominance argument across protos,
+    not a bigger whitelist.
+
     What the earlier per-local promotion measured, kept for the record: A forward dataflow over the proto proves
     each local is `int` on entry to every instruction of the body -- per program
     point, so a slot reused by sibling scopes needs no `slot -> type` table --
@@ -605,6 +649,15 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     pays: `xs[i] = i`, which has no name resolution at all, costs 8.7 ms against
     `xs.push(i)`'s 8.0, and the fused call is *faster* than a cached bound
     method (9.0 ms). A self-`MOVE` elision was measured at 1% and dropped. The
+    The plan itself now has a unit test (`tests/register_plan_test.cpp`): the
+    linear scan is pinned on a crossing value, two that overlap, two that do
+    not (one register, reused), a range that spans a branch, a third crossing
+    value with no register left, and the call that defines a value (which is
+    not a call that value crosses). The emitters that consume the table are
+    pinned by the fixture parity, not by an assertion on the emitted bytes: a
+    slot and a register store differ by one byte and a displacement, which a
+    test would read as noise.
+
     `classes` row is the representation, not the dispatch either: a `Point(1, 2)`
     costs 125 ns against 54 ns for the same two-entry map literal plus one read,
     and an `init` adds another 77 ns (200 000 constructions plus one method call:
@@ -664,6 +717,21 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     loops and calls the rows actually pay for are the ones this change does not
     touch. The next lever is unchanged: the whole-body allocation of (a)/(b).
 
+    PHASE 14.12b made the type analysis a *proof* the emitter consumes. A
+    parameter annotation used to seed `slotTypes` as an integer, and a promoted
+    loop reads a proven slot as an unboxed int without its tag; `let g = f;
+    g("s")` is checked against the declared type by neither engine, so the image
+    printed a number where the VM reports the operand error. Every parameter now
+    starts unknown -- zero bytes of cost over the corpus, 393 objects -- and with
+    the proof sound `emitIntArith`/`emitIntCompare` skip the two tag compares and
+    the jump around the helper when both operands are proven ints: 196 objects
+    shrink and none grows, 440 592 bytes in total, 144 on a `while (i < 100) {
+    s = s + i; i = i + 1; }` loop. `&`, `|` and `^` are int-only and never fail,
+    so for a proven pair the inline tier is the whole helper (8 bytes per site,
+    136 over the corpus). A shift is deliberately left on the call: its range
+    check (`0 <= count <= 63`) is four instructions, so an inline would be two
+    bytes *longer* than `mov r8, selector; call`.
+
 43. **[P1] The signature rule is the default; the escape is the debt.**
     The language is heading to strong typing with `any` as the only dynamic
     type, so a signature must spell out every type. Every compile now rejects a
@@ -686,9 +754,13 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     class/interface suites and the `tests/ns` and `tests/packages` trees; (b) the same
     rule for *locals*, which needs the scope-aware slot table of item 42 first;
     (c) a mode that also rejects an implicit `any` where the checker can prove
-    a narrower type (the "no silent dynamic" half); (d) decide whether `any`
-    keeps its current unchecked behaviour or gains a checked downcast at the
-    boundary; (e) drop the marker and the two flags once (a) is empty, which is
+    a narrower type (the "no silent dynamic" half); (d) decided: `any`
+    keeps its unchecked assignment -- no program breaks -- and the checked exit
+    is the `x as T` cast, which landed with its own tests
+    (`tests/native_build_any_cast.oskl`, `tests/errors/cast_*.oskl`). What stays
+    open is whether (c)'s mode should also flag the *implicit* `any` -> narrow
+    assignment, which is the same "silent dynamic" complaint the cast answers
+    only when the author asks for it; (e) drop the marker and the two flags once (a) is empty, which is
     the release that makes the rule unconditional.
 
 32. **[P1]** Inline assembly (`asm fn`, PHASE 13) is a first slice. The
@@ -1062,6 +1134,18 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     A native JSON scanner would only move the allocation.
 
 ---
+
+50. **[P2] Non-string literal/index map keys are not lowered by the arm64 backend.**
+    `INDEX`/`SETTABLE` on a map in `arm64_lower.cpp` still require the key's
+    tag to be `Str` and fail with `map keys must be strings`; the x86-64
+    backend and WebAssembly stringify a literal/index key, and the VM does the
+    same. A program that uses `m[1]` therefore works on those engines and
+    fails cleanly on `arm64-macos-aapcs64`. The map *method* keys (`has`,
+    `get`, `set`, `delete`) are type-tagged on x86-64 and WebAssembly and are
+    part of the same gap. Unblocked by an arm64 `oskel_map_key_literal`
+    helper (the arm64 runtime has no `str`/`concat` helper yet) or by making
+    the arm64 map lookup compare the original key value instead of a
+    canonical string.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 

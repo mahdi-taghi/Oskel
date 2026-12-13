@@ -10,18 +10,160 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
-
+- **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
+  render their argument exactly like `print` renders a value (a string is
+  shared, an int/bool/nil/float/double/function is formatted into a fresh
+  `AotString`), so `str(x)` and `${x}` work. `arm64_runtime_test` runs a
+  fixture over every scalar type and a function on an arm64 macOS host; the
+  images were also emulated under Unicorn and match the VM byte for byte.
+- **`x as T`: a checked downcast (BACKLOG item 43d).** `any` is the only
+  dynamic type, and `as` is the checked way back out of it: the compiler tests
+  `type(v) == "T"` -- the same comparison a `match` type pattern builds -- and
+  raises `cannot cast 'X' to 'T'` otherwise, naming both types. The target is
+  one runtime type name (`int`, `float`, `double`, `bool`, `string`, `error`,
+  `array`, `map`, `function`, `range`) or a class name; `T?` and `T | U` are
+  rejected because `match` handles alternatives. A cast is a type test, not a
+  conversion (`1 as double` fails; `double(1)` converts), and no test is
+  emitted when the compiler already knows the type. Front-end only, so the VM,
+  the compiled image and WebAssembly agree by construction
+  (`tests/native_build_any_cast.oskl`, `oskel.build_binary_any_cast`,
+  `oskel.build_wasm_any_cast`; `tests/errors/cast_*.oskl` pin the rejections).
+- **arm64: string concatenation, indexing, iteration, `length` and ordering.**
+  `a + b` on two strings allocates a fresh `AotString` (byte concatenation,
+  valid UTF-8); `<`/`<=`/`>`/`>=` compare byte-wise lexicographically like the
+  VM; `s.length` is the code-point count, `s.byteLength` the byte count;
+  `s[i]` is the i-th code point as a one-code-point string (a negative index
+  counts back, out of range fails with exit 70) and `for c in s` walks the
+  code points. `arm64_runtime_test` runs a string fixture on an arm64 macOS
+  host; the images were also emulated under Unicorn and match the VM byte for
+  byte. Slicing and the string methods remain.
+- **`trim*`, the no-separator `split()` and `std.strings` use Unicode
+  whitespace.** The four string methods stripped and split on ASCII
+  whitespace only, so a no-break space, an em space or an ideographic space
+  was an ordinary character. They now use the Unicode White_Space property
+  (U+0009..U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000..U+200A,
+  U+2028..U+2029, U+202F, U+205F, U+3000), which `include/unicode_space.h`
+  owns and the VM, the x86-64 runtime and the WebAssembly module all read.
+  `std.strings.words`, `isBlank` and `title` follow the same family. A code
+  point that is not White_Space (a zero-width space, a byte-order mark) is
+  still an ordinary character. `tests/154_unicode_whitespace.oskl` and the
+  shared `tests/native_build_string_methods.oskl` pin the VM, the compiled
+  image and the module.
+- **`std.collections`: collection classes.** `Stack`, `Queue`, `Deque`, `Set`,
+  `Bag`, `PriorityQueue`, `LruCache` and `RingBuffer` are class modules under
+  `std/collections/`, so `import std.collections.Stack;` binds the class itself
+  and the `std.collections` facade re-exports every one. The classes are plain
+  Oskel over arrays, maps and closures, so the VM, the AOT backend and
+  WebAssembly print the same lines. `Set`, `Bag` and `LruCache` index with a
+  type-tagged key, so `1` and `"1"` are distinct; a container or class instance
+  is rejected as a key (`tests/153_std_collection_classes.oskl`,
+  `tests/native_build_collection_classes.oskl`).
+- **arm64: map literals, keyed access, `for` key/value and growth.** `NEWTABLE`
+  allocates an `AotMap` (a 56-byte header plus in-line 24-byte entries), a
+  string key is compared byte for byte, `SETTABLE` updates a matching entry or
+  appends one (growing the block by doubling), `GETTABLE` reads a string key
+  or `length` (dynamic `m[k]` or constant `m.field`), and `ITER` walks a map
+  yielding the key and the paired value. `arm64_runtime_test` runs a map
+  fixture on an arm64 macOS host; the growth path and the non-string-key
+  failure were checked against the VM under Unicorn. The string surface
+  remains.
+- **arm64: array literals, indexing, appends and `for-in`.** `NEWTABLE`
+  allocates an `AotArray` with an in-line items block, `SETTABLE` normalizes a
+  negative index and appends at `index == length` (growing the block by
+  doubling), `GETTABLE` reads an index or `length`, and `ITER` walks an array
+  with a `nil`-seeded cursor. `arm64_runtime_test` runs an array fixture (a
+  literal, a negative index, an in-place store, an append and a `for`-in sum)
+  on an arm64 macOS host; the growth path and the bounds/type failures were
+  checked against the VM under Unicorn. Maps and the string surface remain.
+- **`std.zip`, the ZIP archive layer.** `entries`, `names`, `has` and
+  `extract` read an archive's central directory (stored and deflated entries,
+  CRC-32 and size verified); `create` writes one from `name`/`data` maps.
+  Encrypted entries, ZIP64 archives and other methods are refused by name.
+  `std.compress.deflate` exposes the raw DEFLATE stream the entries use, and
+  `tests/check_zip_interop.py` checks both directions against Python's
+  `zipfile`.
+- **arm64: variadic functions and the first half of the collection surface.**
+  A trailing `rest...` parameter is packed into a fixed `AotArray` (a 24-byte
+  header plus 16-byte items) by a runtime helper, and the body reads
+  `rest.length` and indexes `rest[i]` through the array `GETTABLE`. A fixed
+  parameter before the rest stays in the register window, which grows up like
+  the rest of the arm64 register file, and the arity guard accepts `fixed` or
+  more (`head() expects 1 argument or more, got 0`). `arm64_runtime_test`
+  runs a `sum(rest...)` and a `head(first, rest...)` fixture on an arm64 macOS
+  host.
+- NetBeans: a Test run ends with a summary. The module reads `oskelp test`'s
+  own output back, prints `N passed, M failed` and one clickable line per
+  failure that opens the test at the line that raised -- naming the test's
+  source rather than the runner the tool generates under `target/`.
+- VS Code: **Oskel: Preview UI** runs a file with `--dump` and paints its
+  display list as SVG in a webview, with the widget tree beside it and an
+  inspector for the selected widget. A click on the canvas or a tree row
+  answers the deepest widget under the point; the geometry is the program's
+  own output, so the preview cannot disagree with the file.
+- VS Code: **Oskel: Design UI** opens a designer in a webview -- a palette of
+  seventeen leaves and four containers (`Column`, `Row`, `Card`, `Panel`), the
+  canvas the design lays out, the widget tree, a `Label` field that renames the
+  selected widget, `Duplicate` and Export to Oskel. A `Card` and a `Panel` hold
+  one child (`Add` replaces it, `Delete` keeps it), and a click on a
+  `Checkbox`/`Switch`/`Chip` toggles it while a click on a `Slider` sets its
+  value from the pointer. Every edit writes the generated program, runs it with
+  `--dump` and paints the dump, so the canvas and the exported `<name>-ui.oskl`
+  are the same tree; the export carries the state in a `content()`/`rebuild()`
+  pair, so a window loop re-renders when a callback runs.
+- NetBeans: **Preview UI** selects and inspects as well as paints. A click on
+  the canvas (or a row of the tree) answers the deepest widget under the point,
+  outlines it and fills an inspector with its kind, frame, child count and the
+  commands it paints -- the geometry is still the program's own display list.
+- NetBeans: **Design UI** opens a visual designer. A palette of seventeen
+  leaves and four containers (`Column`, `Row`, `Card`, `Panel`) adds widgets to
+  the selected container, Delete/Up/Down/Duplicate edit the tree, a label field
+  renames a text-bearing widget, and **Export to Oskel** writes
+  `<name>-ui.oskl` beside the source without overwriting an existing file. A
+  click on the canvas selects the widget and interacts with it (a toggle flips,
+  a slider takes the pointer's position), and the export carries that state in a
+  `content()`/`rebuild()` pair. Every edit writes the generated program, runs it
+  with `--dump` and paints the dump, so the canvas is the real `std.ui` layout
+  and the export builds the same tree.
+- NetBeans: **Preview UI** runs an Oskel file with `--dump` and paints its
+  display list (`std.ui.commands`) in a tab, with the widget tree
+  (`std.ui.describe`) beside it. The dump is the program's own output, so the
+  preview shows what the file lays out without the IDE re-implementing
+  `std.ui`; `--dump` is the convention the UI examples follow.
+- `std.ui.describe(root)` answers the laid-out widget tree as plain data --
+  each node's kind, its frame and its children -- so a tool can show the
+  structure the display list does not name. Every UI example now prints it
+  beside its commands in the `--dump` document.
+- **`memSize()` in every native image.** The builtin was bare-metal only, so a
+  freestanding or hosted `oskel build` rejected it with a message naming the
+  target. Every prelude now binds `entry.memSize` from its own source --
+  `sysinfo(2)` (`totalram * mem_unit`) on Linux, `GlobalMemoryStatusEx` on
+  Windows in both modes, `sysconf(_SC_PHYS_PAGES) * sysconf(_SC_PAGE_SIZE)` in
+  the hosted POSIX mode, the multiboot map on bare metal -- so the image
+  answers the same number the VM's platform layer reports (16 767 217 664 bytes
+  on the development host, identical in all three Linux engines). A failed
+  query answers 0 instead of an invented value.
 - **`std.tar`, the tar archive layer.** `entries`, `names`, `has` and
   `extract` read ustar archives (including the PAX extended header and the GNU
   long-name records), verifying every header checksum; `create` writes files,
   directories and symlinks, splitting a long path over the ustar prefix field
   and falling back to a PAX `path` record. `tests/check_tar_interop.py` checks
   both directions against Python's `tarfile`.
-
-### Added
 - NetBeans: a project answers *Rebuild* (`clean` then `build`) and the project
   menu has **Check Project**, which runs `oskelp check` over the whole project
   -- the one project command the platform has no standard action for.
+- **`args()` in the freestanding Windows image.** The image's entry point used
+  to reach the program with no arguments, so `oskel build` rejected `args()` by
+  name there (only the hosted mode and freestanding Linux had a vector). The PE
+  entry point now parses the process command line with `msvcrt.dll`'s
+  `__getmainargs` -- the UCRT does not export it -- and hands `(argc, argv)` to
+  the program in `rdi`/`rsi`, so a compiled Windows program sees the same
+  arguments as the VM, with Windows' own quoting rules (`"two words"` is one
+  element). The static `.idata` now carries one descriptor per DLL, each with
+  its own terminated ILT/IAT run, because the loader resolves `__getmainargs`
+  from `msvcrt.dll` and everything else from `kernel32.dll`. A bare-metal boot
+  still has no command line and still rejects the name, and
+  `oskel.build_examples` builds `full.oskl` on Windows instead of pinning its
+  refusal.
 - NetBeans: *New Project -> Oskel -> Oskel Application* creates a project. The
   wizard writes an `oskel.toml` whose entry is `src/main.oskl` and a program
   that prints a line, and the suite builds a project through the same code,
@@ -767,6 +909,52 @@ may change between minor versions.
 
 ### Changed
 
+- **The loop register promotion covers an `int` global.** A loop whose body
+  keeps its accumulator in a top-level `var` -- the shape every script has --
+  now holds the value in a register for the whole body and publishes the global
+  table once, at the exit label, instead of a load and a store per turn. The
+  gate is a proof over the whole chunk: every `SETGLOBAL` of the name must store
+  a slot the type analysis proves is an `int` (a greatest fixed point, so
+  `acc = acc + i` grounds itself in its own initialiser and one non-int write
+  anywhere disqualifies the name everywhere), and the loop's own read must be
+  one the compiler proved assigned, because an unset global is `nil`, not `0`.
+  A loop with a `CALL` in it stays on the table, and so does a global a closure
+  writes with a non-int. The 10 000 000-iteration `acc = acc * 2 + 1` benchmark
+  measures 41.6 ms with the global against 42.2 ms with the local (it was
+  69.8 ms against 12.3 ms), and a 20 000 000-iteration accumulator goes from
+  155.0 ms to 18.1 ms. The VM and WebAssembly are untouched, and
+  `tests/native_build_loop_globals.oskl` compares the three byte for byte.
+
+- **The proven-int fast path also covers `&`, `|` and `^`.** The three are
+  int-only and never fail, so for a pair the analysis proved the inline body
+  *is* the helper: the payloads combine and the tag stays `Int`. 8 bytes per
+  site, 136 over the corpus. A shift keeps its call on purpose -- its range
+  check costs four instructions, which makes an inline two bytes longer than
+  `mov r8, selector; call`.
+
+- **The arithmetic and comparison fast paths skip the tag checks when the
+  analysis proved both operands are ints.** `ADD`/`SUB`/`MUL` and the six
+  comparisons already inlined the int case and jumped to the helper for
+  everything else; a proven pair now goes straight to that body, without the two
+  tag compares, the jump around the helper and the helper's own copy of it. Over
+  the corpus 196 objects shrink and none grows, by 440 592 bytes in total; a
+  `while (i < 100) { s = s + i; i = i + 1; }` loop loses 144.
+
+- **A loop condition narrows its body.** `while (type(x) == "int") { ... }` and
+  the same condition in a `for` narrow `x` inside the body exactly as `if`
+  does, so a union (or a nullable) can be used where one type is required
+  without repeating the check. The narrowing ends with the loop — a `break`
+  leaves with the condition still true — and a `do { ... } while` narrows
+  nothing, because its first pass runs before the test. Compile-time only: the
+  bytecode is unchanged, so the VM, a compiled image and a WebAssembly module
+  still agree.
+- **One builtin vocabulary for every engine.** `include/native/builtin_catalogue.h` lists
+  the 91 builtins and the family each one belongs to (`Core`, `Files`,
+  `Threads`, `Loader`, `Errno`, `HostAddress`), which is what decides whether
+  the WebAssembly backend has it. The x86-64 backend's bare-metal and
+  freestanding rejection loops take their names from the table, and the new
+  `builtin_catalogue` check verifies the VM, the x86-64 backend and the
+  WebAssembly backend against it in both directions. No program-visible change.
 - **A `;` after a `}` is a syntax error.** The parser used to accept a
   terminator after the closing brace of a declaration (`struct`, `class`,
   `enum`, `interface`, `@interface`, `asm fn`, `fn`) and of a block statement
@@ -828,6 +1016,34 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
+
+- **A callback's returned struct names the missing field in a native image.**
+  The hosted AOT backend used to stop at `the struct returned by a callback is
+  missing field`, while the VM appends the field name and, for a nested struct,
+  its whole path (`the struct returned by a callback, field 'p' is missing
+  field 'y'`). The per-field sentences are interned in the image, and the
+  callback-struct parity fixture covers the top-level, nested and shape-mismatch
+  cases on the VM and the binary.
+
+- **A parameter annotation is not a type proof.** `slotTypes` seeded every
+  parameter declared `int` as provably an integer, and the promoted loop reads a
+  proven slot as an unboxed int without its tag. A call through a value is
+  checked by neither engine against the declared type, so `let g = f; g("s")`
+  reached the body with a string and the promoted loop printed a number where
+  the VM reports `unsupported operand types for '+': 'string' and 'int'`. Every
+  parameter now starts unknown, and only an operation the analysis models can
+  make a slot an int. `tests/aot_param_annotation.oskl` pins the VM's exit code,
+  message and trace, and `oskel.build_runtime_error_param_annotation` builds
+  the image.
+- **A `;` inside a string interpolation is rejected.** A `${...}` holds an
+  expression, not a statement, but `parseFullExpression` consumed an optional
+  `;` for every caller, so `"${1;}"` compiled and printed `1`. The terminator
+  is now the caller's decision (`parseFullExpression(bool allowTerminator)`):
+  the REPL asks for it, so an entry typed with its `;` (`x + 1;`) still prints
+  its value instead of running as a statement that prints nothing, and
+  interpolation leaves it off, which makes the `;` an error at its own position.
+  `tests/filecheck/interp_semicolon.oskl` and `tests/repl/entries.in` pin both
+  halves.
 
 - **Three UI examples fit their content.** `sparkline.oskl` grows to 480
   pixels so the P95 panel is no longer cut at the window edge,

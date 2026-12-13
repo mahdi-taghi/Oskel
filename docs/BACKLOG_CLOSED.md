@@ -271,6 +271,19 @@ the ones that only ever had a one-line record.
     `tests/errors/imported_struct_missing_field.oskl` pins the field
     validation.
 
+11. **[P3]** `parseFullExpression` consumed an optional `;` before requiring
+    `Eof` for every caller, so the terminator was a tolerance of the expression
+    itself: string interpolation accepted `"${1;}"` (it compiled and printed
+    `1`), where a `${...}` holds an expression and never a statement. The
+    terminator is now the caller's decision
+    (`parseFullExpression(bool allowTerminator)`): the REPL passes `true`,
+    because an entry typed with its `;` (`x + 1;`) must still print its value
+    instead of running as a statement that prints nothing, and interpolation
+    leaves it off, which makes the `;` an error at its own position.
+    `tests/filecheck/interp_semicolon.oskl` pins the message, the column and the
+    caret, and `tests/repl/entries.in` gained `2 * 21;` with `42` as its
+    expected output so the REPL half cannot regress silently.
+
 ### 3. Compiler (`src/frontend/compiler.cpp`)
 
 16. **[P3]** `compileReplEntry` handles a comment-only entry (empty
@@ -297,6 +310,13 @@ the ones that only ever had a one-line record.
 9. **[P2]** `analyze` keeps `numParams <= numRegisters` via
    `numRegs = max(numRegisters, numParams)`; the site now states that invariant
    explicitly instead of leaving it to look accidental.
+
+10. **[P2]** `successors` pushed `in.jump` even when it was negative or past the
+    end; the fixpoint filtered it later, but a future caller could index the
+    code vector with it. Both `successors` and `instrSuccessors` now push a jump
+    target only when it lies in `[0, n]`, and `jit_test`'s
+    `testInvalidJumpTargetsAreRejected` pins a negative and a past-the-end
+    target.
 
 11. **[P2]** `emitProto` for `LOADK` with `Ty::Top` would fall through to
     `tagOf(Ty::Int)`; the verifier rejects it first, and the LOADK case now
@@ -590,6 +610,7 @@ numbers are stable and never reused.
 - #8 — `parseRange` already suggested the alternative ("use a variable for a chained range") and the suggested form compiles; the item was stale, and `tests/filecheck/chained_range.oskl` pins the message. (closed).
 - #17 — User-defined annotations landed (`@interface`, docs/language.md §7.8): named fields with an optional type and default, validated against each use (unknown field, duplicate, missing required field, non-constant value, wrong type), compile-time metadata only so the bytecode is identical with and without them. (closed).
 - #10 — An imported `struct` is a type name and a literal in the importing module: the parser seeds its shape through the module probe and the compiler validates the literal's fields against the declaration, so `import { Date } from std.datetime;` plus `Date { year: 2026, month: 12, day: 11 }` works in all four import forms. (closed).
+- #11 — `parseFullExpression` swallowed an optional `;` for every caller, so `"${1;}"` compiled; the terminator is now the caller's choice (the REPL keeps it, interpolation does not), pinned by `tests/filecheck/interp_semicolon.oskl` and `tests/repl/entries.in`. (closed).
 
 ### 3. Compiler (`src/frontend/compiler.cpp`)
 
@@ -613,6 +634,7 @@ numbers are stable and never reused.
 - #4 — `Jit::get` keys on `proto.get()`; if a `Bytecode` is freed and another lands at the same address the cache returns the wrong JIT. (closed).
 - #5 — `jitHostSupported()` does not cover macOS. (closed).
 - #6 — On Windows `JitCode::assign` always returns false; the user gets no JIT and no message. (closed).
+- #10 — `successors` pushed a negative or past-the-end jump target; filtered later in the fixpoint, but fragile. (closed).
 
 ### 6. AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`)
 

@@ -176,10 +176,7 @@ what is not true rather than reporting it as a caveat:
   never-assigned global, which `oskel build` refuses) fails the suite. It does
   not *run* the images -- several examples are interactive -- so the VM output is
   the reference. `tui_editor.oskl` is excluded from the build guard: it reads the
-  terminal through `extern "C"`, so it is a hosted-only program. On Windows the
-  guard *pins* the `args()` refusal for `full.oskl` (the freestanding image has no
-  command line, PHASE 10.3b) instead of skipping it, and fails once the argument
-  vector lands, so the exception cannot outlive the gap.
+  terminal through `extern "C"`, so it is a hosted-only program.
 - Full projects under `examples/<name>/` are outside the `examples/*.oskl`
   glob. `examples/ledger` is driven by `oskelp.example_ledger`;
   `examples/baremetal-hello` is driven by `oskelp.example_baremetal`
@@ -341,8 +338,11 @@ what is not true rather than reporting it as a caveat:
   has no member 'nope'`), the two-operand form (`cannot compare 'int' with
   'string'`, `operator 'in' is not supported for 'int' and 'int'`,
   `unsupported operand types for '+': 'int' and 'string'`) and the callback
-  method's own name (`map() must be a function, got 'int'`). The only tail
-  still missing is the FFI struct-field name (BACKLOG §6 item 25). The file
+  method's own name (`map() must be a function, got 'int'`). The FFI
+  struct-field name is covered for a callback's returned struct, nested path
+  included (`the struct returned by a callback, field 'p' is missing field
+  'y'`); a struct *argument* still reports the generic extern-type message.
+  The file
   builtins name the function too (`fsRead() expects a file handle`), and
   `$slice` checks the receiver before the bounds so `5[1:2]` names the receiver
   in both engines.
@@ -390,6 +390,21 @@ what is not true rather than reporting it as a caveat:
   label". A new non-label field must trip the `static_assert`, not shift every
   handle by one. `RuntimeHandles` (`include/native/entry.h`, the prelude's
   handles) had the same hand-written list and now uses the same sweep.
+- **The builtin vocabulary has one owner: `include/native/builtin_catalogue.h`.** Every
+  engine writes the same 91 names by hand -- the VM's `addNative` registry, the
+  x86-64 lowerer's seed table and the WebAssembly backend's `name == "..."`
+  dispatch -- so a builtin added to one and forgotten in another only fails when
+  a program runs on the other engine (the WebAssembly backend seeds a missing
+  name as a trapping closure, a run-time failure on Node and WASI alone). The
+  table gives each name a family that says *why* a destination lacks it:
+  `Core` (all three), `Files`, `Threads`, `Loader`, `Errno` (hosted surfaces
+  WebAssembly has none of) and `HostAddress` (`cstrAt`, which dereferences a raw
+  address and is meaningless in linear memory). The x86-64 backend's bare-metal
+  and freestanding rejection loops read their names from
+  `namesOf<Family>()`, and `tests/check_builtin_catalogue.cmake` (CTest
+  `builtin_catalogue`) verifies that the VM and the x86-64 backend implement
+  every name and the WebAssembly backend exactly the `Core` ones -- and that no
+  engine has a name the table does not declare.
 - **The runtime's text has one owner: `include/native/messages.h`.** A runtime
   error is observable through `pcall`, so the three engines must word the same
   failure identically -- and the AOT wording must start with the VM's. The
@@ -918,6 +933,27 @@ what is not true rather than reporting it as a caveat:
   consumer checks the folded register (`foldedOperand(folded, instr.a)`), which
   is what caught a `memberSet` branch that skipped the `LOADK` without
   consuming it. Fixture: `tests/native_build_typed_constants.oskl`.
+- The loop register promotion covers an `int` **global**, not only a local
+  (BACKLOG §14 item 42): the body keeps the value in a register and
+  `emitPromotedPublish` writes the global table once, at the exit label, so the
+  loop condition, a `break` and the loop ending all leave it consistent --
+  `promotedOpcode`'s ban on `CALL` is what makes nothing else able to observe it
+  mid-loop. The gate is `globalsWrittenNonInt`, the greatest fixed point of
+  "every `SETGLOBAL` of the name in the chunk stores a slot `slotTypes` proves
+  `Int`" (assumed proven on the way in, so `acc = acc + i` grounds itself in its
+  own initialiser), plus "the loop's read is not a `checkedGlobalReads` read",
+  because an unset global is `nil`, not `0` -- which is also why a function loop
+  reading a top-level `var` stays unpromoted. `IntGlobals` is the parameter that
+  lets `slotTypes` type a `GETGLOBAL` result, and `promotedLoops` is its only
+  caller: an emitter must never start trusting a global. Three traps, each a
+  mis-compile first: `instrReadsReg` must not read `GETGLOBAL`'s or
+  `SETGLOBAL`'s `b` (a constant index, not a register); `LOADK` still writes its
+  register when it owns one, because a slot reused by another value in the range
+  otherwise keeps the previous iteration's payload (`g = 7` published 4); and a
+  store of a *pure* constant (a register with no entry in `loop.values`) keeps
+  the unpromoted path instead of reading a slot nothing wrote.
+  `tests/native_build_loop_globals.oskl` pins both halves against the VM.
+
 - `ADD`/`SUB`/`MUL` leave their result in **rdi:rsi**, the pair every binary
   helper takes its left operand in, and `lowerInstruction` carries the slot it
   wrote to the next instruction when the instructions in between are
@@ -1060,10 +1096,10 @@ what is not true rather than reporting it as a caveat:
   arithmetic, bitwise, shift and power helpers name the operator from the
   selector they already receive (`unsupported operand types for '+': 'int' and
   'string'`), and a shift by a non-integer reports that pair rather than the
-  count range. One tail is still truncated: the FFI struct-field name (`the
-  struct returned by a callback is missing field`), which names a C layout
-  field; its names are static, so the fix is a pre-built message per field
-  (BACKLOG §6 item 25).
+  count range. The FFI struct-field name is a pre-built message per field
+  (`AotStructMessages`), nested path included, so a returned map that misses a
+  field reports the VM's sentence; a struct *argument* still uses the generic
+  extern-type message.
 - A *direct* call to a user function is checked at compile time — arity and
   argument types against the annotations — by `Compiler::checkUserCall`, using
   the parameter list `functionParams_` records at the declaration. It mirrors
@@ -1355,6 +1391,21 @@ annotation at a point the checker does not see, so a backend that specializes on
 it must first prove the value holds the type (the JIT's dataflow analysis is the
 reference). A mis-compiled binary is worse than a slow one.
 
+**`x as T` is the checked downcast, and it is front-end only.** `any` is the
+only dynamic type, so the way back out of it must be able to fail: the compiler
+lowers `x as T` to the same `type(v) == "T"` comparison a `match` type pattern
+builds, then to a `panic` whose message (`cannot cast 'X' to 'T'`) it assembles
+with `+`, so no opcode, no builtin and no engine change is involved and the VM,
+the AOT image and WebAssembly agree by construction. The target vocabulary is
+`isPatternTypeName` plus a class name; a nullable or a union is rejected because
+those are alternatives and `match` already asks for them one arm at a time. A
+cast is a **type test, not a conversion** (`1 as double` fails; `double(1)`
+converts), and when the compiler already knows the value's type no test is
+emitted. `as` stays contextual -- it is not a keyword, so no program loses the
+name -- which is also why the grammar needs no new entry. An implicit `any` ->
+narrow assignment is still unchecked; that is the remaining half of BACKLOG item
+43(c), not a bug in the cast.
+
 **The signature rule is the default (BACKLOG item 43).** Every compile rejects
 a user-written `fn` or lambda whose parameter or return type is not spelled out,
 and the error names `any` as the escape. Two things keep a file that predates
@@ -1644,6 +1695,13 @@ corpus are clean.
   zero. Writing at the RVA directly threw "internal: PE write out of range";
   `buildIdata` subtracts `kIdataRva` for every write. Keep the two coordinate
   systems separate.
+- The freestanding image's `.idata` is built from a static list in
+  `src/frontend/native/pe.cpp`, and it groups its imports the same way: one
+  descriptor per DLL, each with its own terminated ILT/IAT run, so the prelude's
+  entry point can call `msvcrt.dll`'s `__getmainargs` (kernel32 does not export
+  it) and still address every other slot through `importIatRva`. `pe_test` walks
+  the descriptors and checks each run's names against the `PeImport` order, so
+  adding an import means adding its name and its DLL to that table.
 - Imports are grouped by DLL: `kernel32.dll` for the Windows API and
   `ucrtbase.dll` for `_write`/`_read`/`_open`/`_close`/`_setmode`/
   `_get_osfhandle`/`malloc`/`exit`/`_time64` and the other `_`-prefixed UCRT
@@ -1658,8 +1716,10 @@ corpus are clean.
 - The generated `_start` is `sub rsp, 8`; `xor ecx, ecx`; `xor edx, edx`;
   `call main`; `mov ecx, eax`; `call [rip + ExitProcess IAT]`; `hlt`. The
   `sub rsp, 8` is required: the entry point arrives at 8 mod 16 and `main`
-  must see the Microsoft x64 alignment. `argc=0, argv=NULL`; `args()` is empty
-  until 10.3b adds `GetCommandLineA`. The image is non-PIE
+  must see the Microsoft x64 alignment. The freestanding image has no such
+  `_start` -- its PE entry point is the prelude's own stub -- and that stub
+  parses the command line with `__getmainargs` so `args()` works there too. The
+  image is non-PIE
   (`IMAGE_FILE_RELOCS_STRIPPED`, fixed `0x140000000`), so the loader needs no
   base relocations.
 - `tests/link_pe_test.cpp` (all platforms) builds a COFF object with
@@ -3132,8 +3192,8 @@ corpus are clean.
   `std.fs.dir` builtins). Several names
   are seeded per target rather than everywhere, and each has a lowerer gate with
   its own message: the streaming file builtins on anything but bare metal,
-  `args` where the entry receives an argument vector (Linux freestanding and
-  hosted), and `memSize` which only bare metal backs. The gate matters because
+  `args` on a bare-metal boot, which has no command line (every other prelude
+  provides one). The gate matters because
   the fallback message --
   "global 'X' is read but never assigned" -- is what a *typo* produces, so a
   program that spelled a real builtin correctly must not see it. A `native fn`
