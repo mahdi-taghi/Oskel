@@ -17,6 +17,15 @@ may change between minor versions.
   `std.compress.deflate` exposes the raw DEFLATE stream the entries use, and
   `tests/check_zip_interop.py` checks both directions against Python's
   `zipfile`.
+- **arm64: variadic functions and the first half of the collection surface.**
+  A trailing `rest...` parameter is packed into a fixed `AotArray` (a 24-byte
+  header plus 16-byte items) by a runtime helper, and the body reads
+  `rest.length` and indexes `rest[i]` through the array `GETTABLE`. A fixed
+  parameter before the rest stays in the register window, which grows up like
+  the rest of the arm64 register file, and the arity guard accepts `fixed` or
+  more (`head() expects 1 argument or more, got 0`). `arm64_runtime_test`
+  runs a `sum(rest...)` and a `head(first, rest...)` fixture on an arm64 macOS
+  host.
 - NetBeans: a Test run ends with a summary. The module reads `oskelp test`'s
   own output back, prints `N passed, M failed` and one clickable line per
   failure that opens the test at the line that raised -- naming the test's
