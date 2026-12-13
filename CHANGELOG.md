@@ -86,6 +86,12 @@ may change between minor versions.
   the canvas (or a row of the tree) answers the deepest widget under the point,
   outlines it and fills an inspector with its kind, frame, child count and the
   commands it paints -- the geometry is still the program's own display list.
+- NetBeans: **Design UI** opens a visual designer. A palette adds widgets to
+  the selected container, Delete/Up/Down edit the tree, a label field renames
+  a leaf, and **Export to Oskel** writes `<name>-ui.oskl` beside the source
+  without overwriting an existing file. Every edit writes the generated
+  program, runs it with `--dump` and paints the dump, so the canvas is the
+  real `std.ui` layout and the export builds the same tree.
 - NetBeans: **Preview UI** runs an Oskel file with `--dump` and paints its
   display list (`std.ui.commands`) in a tab, with the widget tree
   (`std.ui.describe`) beside it. The dump is the program's own output, so the
