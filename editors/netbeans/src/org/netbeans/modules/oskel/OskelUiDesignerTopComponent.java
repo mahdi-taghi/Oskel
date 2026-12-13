@@ -167,7 +167,7 @@ public final class OskelUiDesignerTopComponent extends TopComponent {
     }
 
     private void renameWidget() {
-        if (selected != null) {
+        if (selected != null && OskelUiDesign.hasText(selected.getKind())) {
             selected.setText(label.getText());
             rerender();
         }
@@ -241,7 +241,9 @@ public final class OskelUiDesignerTopComponent extends TopComponent {
         }
         canvas.set(preview,
                 preview == null ? null : OskelUiDesigner.nodeFor(root, selected, preview));
-        label.setText(selected == null || selected.getText() == null ? "" : selected.getText());
+        boolean editable = selected != null && OskelUiDesign.hasText(selected.getKind());
+        label.setEnabled(editable);
+        label.setText(editable && selected.getText() != null ? selected.getText() : "");
         add.setEnabled(selected != null);
         delete.setEnabled(selected != null && selected != root);
         up.setEnabled(selected != null && OskelUiDesign.parentOf(root, selected) != null);
