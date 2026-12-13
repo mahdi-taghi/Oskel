@@ -76,18 +76,94 @@ public final class OskelUiDesigner {
     /** The dumped node at the same place as {@code widget}, or {@code null}. */
     public static OskelUiPreview.Node nodeFor(OskelUiDesign.Widget root,
             OskelUiDesign.Widget widget, OskelUiPreview preview) {
-        List<Integer> path = pathOf(root, widget);
-        if (path == null || preview == null) {
+        if (preview == null) {
             return null;
         }
-        OskelUiPreview.Node node = preview.getTree();
-        for (int index : path) {
-            if (node == null || index >= node.getChildren().size()) {
-                return null;
-            }
-            node = node.getChildren().get(index);
+        return nodeFor(root, widget, preview.getTree());
+    }
+
+    private static OskelUiPreview.Node nodeFor(OskelUiDesign.Widget model,
+            OskelUiDesign.Widget target, OskelUiPreview.Node dumped) {
+        if (model == target) {
+            return dumped;
         }
-        return node;
+        List<OskelUiPreview.Node> kids = dumpedChildren(dumped, model);
+        for (int i = 0; i < model.getChildren().size() && i < kids.size(); i++) {
+            OskelUiPreview.Node found = nodeFor(model.getChildren().get(i), target, kids.get(i));
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** The design widget a dumped node belongs to, or {@code null}. */
+    public static OskelUiDesign.Widget widgetFor(OskelUiDesign.Widget root,
+            OskelUiPreview preview, OskelUiPreview.Node node) {
+        if (preview == null || node == null) {
+            return null;
+        }
+        return widgetFor(root, preview.getTree(), node);
+    }
+
+    private static OskelUiDesign.Widget widgetFor(OskelUiDesign.Widget model,
+            OskelUiPreview.Node dumped, OskelUiPreview.Node target) {
+        if (dumped == target) {
+            return model;
+        }
+        // A card's own column is not part of the model; the click belongs to the
+        // card, not to a widget the designer cannot select.
+        if ("Card".equals(model.getKind()) && !dumped.getChildren().isEmpty()
+                && dumped.getChildren().get(0) == target) {
+            return model;
+        }
+        List<OskelUiPreview.Node> kids = dumpedChildren(dumped, model);
+        for (int i = 0; i < kids.size(); i++) {
+            if (i >= model.getChildren().size()) {
+                // A widget with internal children the model does not show (an
+                // empty state) answers itself for a click inside it.
+                if (contains(kids.get(i), target)) {
+                    return model;
+                }
+                continue;
+            }
+            OskelUiDesign.Widget found = widgetFor(model.getChildren().get(i), kids.get(i), target);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The dumped children that correspond to {@code model}'s children. A card
+     * wraps its content in a column of its own, so its child is one level deeper
+     * than the model's.
+     */
+    private static List<OskelUiPreview.Node> dumpedChildren(OskelUiPreview.Node dumped,
+            OskelUiDesign.Widget model) {
+        if (dumped == null) {
+            return List.of();
+        }
+        if (model != null && "Card".equals(model.getKind())) {
+            if (dumped.getChildren().isEmpty()) {
+                return List.of();
+            }
+            return dumped.getChildren().get(0).getChildren();
+        }
+        return dumped.getChildren();
+    }
+
+    private static boolean contains(OskelUiPreview.Node node, OskelUiPreview.Node target) {
+        if (node == target) {
+            return true;
+        }
+        for (OskelUiPreview.Node child : node.getChildren()) {
+            if (contains(child, target)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The child indices from the root to {@code widget}, or {@code null}. */

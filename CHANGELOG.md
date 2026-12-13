@@ -111,22 +111,29 @@ may change between minor versions.
   answers the deepest widget under the point; the geometry is the program's
   own output, so the preview cannot disagree with the file.
 - VS Code: **Oskel: Design UI** opens a designer in a webview -- a palette of
-  thirteen leaves and the two containers, the canvas the design lays out, the
-  widget tree, a `Label` field that renames the selected widget and Export to
-  Oskel. Every edit writes the generated program, runs it with `--dump` and
-  paints the dump, so the canvas and the exported `<name>-ui.oskl` are the same
-  tree.
+  seventeen leaves and four containers (`Column`, `Row`, `Card`, `Panel`), the
+  canvas the design lays out, the widget tree, a `Label` field that renames the
+  selected widget, `Duplicate` and Export to Oskel. A `Card` and a `Panel` hold
+  one child (`Add` replaces it, `Delete` keeps it), and a click on a
+  `Checkbox`/`Switch`/`Chip` toggles it while a click on a `Slider` sets its
+  value from the pointer. Every edit writes the generated program, runs it with
+  `--dump` and paints the dump, so the canvas and the exported `<name>-ui.oskl`
+  are the same tree; the export carries the state in a `content()`/`rebuild()`
+  pair, so a window loop re-renders when a callback runs.
 - NetBeans: **Preview UI** selects and inspects as well as paints. A click on
   the canvas (or a row of the tree) answers the deepest widget under the point,
   outlines it and fills an inspector with its kind, frame, child count and the
   commands it paints -- the geometry is still the program's own display list.
-- NetBeans: **Design UI** opens a visual designer. A palette of thirteen
-  leaves and the two containers adds widgets to the selected container,
-  Delete/Up/Down edit the tree, a label field renames a text-bearing widget,
-  and **Export to Oskel** writes `<name>-ui.oskl` beside the source without
-  overwriting an existing file. Every edit writes the generated program, runs
-  it with `--dump` and paints the dump, so the canvas is the real `std.ui`
-  layout and the export builds the same tree.
+- NetBeans: **Design UI** opens a visual designer. A palette of seventeen
+  leaves and four containers (`Column`, `Row`, `Card`, `Panel`) adds widgets to
+  the selected container, Delete/Up/Down/Duplicate edit the tree, a label field
+  renames a text-bearing widget, and **Export to Oskel** writes
+  `<name>-ui.oskl` beside the source without overwriting an existing file. A
+  click on the canvas selects the widget and interacts with it (a toggle flips,
+  a slider takes the pointer's position), and the export carries that state in a
+  `content()`/`rebuild()` pair. Every edit writes the generated program, runs it
+  with `--dump` and paints the dump, so the canvas is the real `std.ui` layout
+  and the export builds the same tree.
 - NetBeans: **Preview UI** runs an Oskel file with `--dump` and paints its
   display list (`std.ui.commands`) in a tab, with the widget tree
   (`std.ui.describe`) beside it. The dump is the program's own output, so the
@@ -905,6 +912,22 @@ may change between minor versions.
   `inf`/`-inf`/`nan` and the signed zero have their own paths.
 
 ### Changed
+
+- **The loop register promotion covers an `int` global.** A loop whose body
+  keeps its accumulator in a top-level `var` -- the shape every script has --
+  now holds the value in a register for the whole body and publishes the global
+  table once, at the exit label, instead of a load and a store per turn. The
+  gate is a proof over the whole chunk: every `SETGLOBAL` of the name must store
+  a slot the type analysis proves is an `int` (a greatest fixed point, so
+  `acc = acc + i` grounds itself in its own initialiser and one non-int write
+  anywhere disqualifies the name everywhere), and the loop's own read must be
+  one the compiler proved assigned, because an unset global is `nil`, not `0`.
+  A loop with a `CALL` in it stays on the table, and so does a global a closure
+  writes with a non-int. The 10 000 000-iteration `acc = acc * 2 + 1` benchmark
+  measures 41.6 ms with the global against 42.2 ms with the local (it was
+  69.8 ms against 12.3 ms), and a 20 000 000-iteration accumulator goes from
+  155.0 ms to 18.1 ms. The VM and WebAssembly are untouched, and
+  `tests/native_build_loop_globals.oskl` compares the three byte for byte.
 
 - **The proven-int fast path also covers `&`, `|` and `^`.** The three are
   int-only and never fail, so for a pair the analysis proved the inline body

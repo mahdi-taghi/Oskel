@@ -141,9 +141,11 @@ inline constexpr Entry kEntries[] = {
 
 inline constexpr std::size_t kCount = sizeof(kEntries) / sizeof(kEntries[0]);
 
-// The family a builtin belongs to, or `nullptr` when the name is not one.
-// A linear scan is right here: the table is small and the caller is a
-// diagnostic or a test, never a hot path.
+/**
+ * The family a builtin belongs to, or `nullptr` when the name is not one.
+ * A linear scan is right here: the table is small and the caller is a
+ * diagnostic or a test, never a hot path.
+ */
 inline constexpr const Entry* find(std::string_view name) {
   for (const Entry& entry : kEntries) {
     if (name == entry.name) return &entry;
@@ -151,11 +153,13 @@ inline constexpr const Entry* find(std::string_view name) {
   return nullptr;
 }
 
-// The names of one family, in table order. The x86-64 backend's per-destination
-// rejection loops read their names from here instead of repeating the list, so
-// the order is user-visible: the first name a program reads is the one the
-// error names. `Files` and `Loader` keep the order those loops used before the
-// table owned them.
+/**
+ * The names of one family, in table order. The x86-64 backend's per-destination
+ * rejection loops read their names from here instead of repeating the list, so
+ * the order is user-visible: the first name a program reads is the one the
+ * error names. `Files` and `Loader` keep the order those loops used before the
+ * table owned them.
+ */
 template <Family F>
 inline constexpr std::size_t countOf() {
   std::size_t count = 0;
@@ -175,7 +179,9 @@ inline constexpr auto namesOf() {
   return names;
 }
 
-// `true` when every engine implements the name (the `Core` family).
+/**
+ * `true` when every engine implements the name (the `Core` family).
+ */
 inline constexpr bool isCore(std::string_view name) {
   const Entry* entry = find(name);
   return entry != nullptr && entry->family == Family::Core;
