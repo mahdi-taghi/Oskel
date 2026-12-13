@@ -707,6 +707,21 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     loops and calls the rows actually pay for are the ones this change does not
     touch. The next lever is unchanged: the whole-body allocation of (a)/(b).
 
+    PHASE 14.12b made the type analysis a *proof* the emitter consumes. A
+    parameter annotation used to seed `slotTypes` as an integer, and a promoted
+    loop reads a proven slot as an unboxed int without its tag; `let g = f;
+    g("s")` is checked against the declared type by neither engine, so the image
+    printed a number where the VM reports the operand error. Every parameter now
+    starts unknown -- zero bytes of cost over the corpus, 393 objects -- and with
+    the proof sound `emitIntArith`/`emitIntCompare` skip the two tag compares and
+    the jump around the helper when both operands are proven ints: 196 objects
+    shrink and none grows, 440 592 bytes in total, 144 on a `while (i < 100) {
+    s = s + i; i = i + 1; }` loop. `&`, `|` and `^` are int-only and never fail,
+    so for a proven pair the inline tier is the whole helper (8 bytes per site,
+    136 over the corpus). A shift is deliberately left on the call: its range
+    check (`0 <= count <= 63`) is four instructions, so an inline would be two
+    bytes *longer* than `mov r8, selector; call`.
+
 43. **[P1] The signature rule is the default; the escape is the debt.**
     The language is heading to strong typing with `any` as the only dynamic
     type, so a signature must spell out every type. Every compile now rejects a
