@@ -366,10 +366,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     an `AotMap` with in-line entries, `GETTABLE`/`SETTABLE` take a string key
     (dynamic or constant) and `ITER` yields the key and value. Strings lower
     for concatenation (`+`), ordering (`<`/`<=`/`>`/`>=`), `length`/
-    `byteLength`, indexing (`s[i]`) and iteration (`for c in s`). Still open:
-    slicing (`s[a:b]`), the string methods and the `str()` builtin, so the
-    `aarch64-macos-aapcs64` target is still not exposed on the CLI and fails
-    with a dedicated message (exit 65, no output).
+    `byteLength`, indexing (`s[i]`) and iteration (`for c in s`), and the
+    `str`/`$str` builtins render a value into a string. Still open: slicing
+    (`s[a:b]`) and the string methods, so the `aarch64-macos-aapcs64` target is
+    still not exposed on the CLI and fails with a dedicated message (exit 65,
+    no output).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
@@ -526,22 +527,26 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     scalar entry on the assumption that it must help: the window copy and the
     arity check are not what the call costs.
 
-    The cliff that *is* measurable is the one (a) leaves open, and it is not a
-    parameter at all. The same 10 000 000-iteration loop (`acc = acc * 2 + 1`
-    plus a clamp) runs in **12.3 ms when `acc` is a local and 69.8 ms when it
-    is a global** -- the identical function, only the variable's kind changed.
-    `promotedOpcode` does not accept `GETGLOBAL`/`SETGLOBAL`, so a script-style
-    loop (where a top-level `var` is a global) never reaches the promoted path:
-    a top-level loop measures 67.0 ms against 12.3 ms for the same loop in a
-    function. Promoting a global needs a proof `slotTypes` does not give,
-    because it types registers and locals only. The gate would be (i) every
-    `SETGLOBAL` of that name **anywhere in the chunk** stores a slot proven
-    `Int` at that point, (ii) a `SETGLOBAL` of it in the *same proto* before the
-    loop head, so the value at entry is an `int` and not the unset `nil`,
-    (iii) no `CALL`/closure in the loop (already true, `promotedOpcode` excludes
-    them), and (iv) publish it to the global table at the exit label. Rule (ii)
-    is why a function that reads a top-level `var` stays unpromoted; widening it
-    needs a dominance argument across protos, not a bigger whitelist.
+    The cliff that *was* measurable is not a parameter at all: the same
+    10 000 000-iteration loop (`acc = acc * 2 + 1` plus a clamp) ran in
+    **12.3 ms when `acc` is a local and 69.8 ms when it is a global**, the
+    identical function with only the variable's kind changed, because
+    `promotedOpcode` refused `GETGLOBAL`/`SETGLOBAL` and a script-style loop
+    never reached the promoted path. **Landed (14.2b):** a loop now keeps an
+    `int` global in a register for its body and publishes the global table once,
+    at the exit label, and the same benchmark measures **41.6 ms with the global
+    against 42.2 ms with the local** -- the gap is this backend's placement
+    noise, not a cost. A 20 000 000-iteration `acc = acc + i * 2 + 1` at the top
+    level goes from **155.0 ms to 18.1 ms**. Two rules carry the proof
+    `slotTypes` cannot give: `globalsWrittenNonInt` is the greatest fixed point
+    of "every `SETGLOBAL` of this name in the chunk stores a slot typed `Int`",
+    started from every name proven, so `acc = acc + i` grounds itself in its own
+    initialiser and one non-int write anywhere disqualifies the name everywhere;
+    and the loop's own read must not be a `checkedGlobalReads` read, because an
+    unset global is `nil`, not `0`. That second rule is why a *function* loop
+    reading a top-level `var` stays unpromoted -- the assignment may live in
+    another proto -- and widening it needs a dominance argument across protos,
+    not a bigger whitelist.
 
     What the earlier per-local promotion measured, kept for the record: A forward dataflow over the proto proves
     each local is `int` on entry to every instruction of the body -- per program

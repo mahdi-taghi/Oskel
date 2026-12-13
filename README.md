@@ -952,7 +952,7 @@ Current limitations:
 - Map literal and index keys are canonicalized to strings, while map method keys (`has`, `get`, `set`, `delete`) keep their type. Literals accept identifier, string, scalar (`int`, `true`, `false`, `nil`) and computed `[expr]` keys; a literal `1` and a literal `"1"` are the same entry, but `m.set(1, ...)` and `m.set("1", ...)` are distinct.
 - The body of `if`, `while`, `for` and `for-in` may be a block or a single statement without braces; a brace-less body is wrapped in a block, so its bytecode and scoping match the brace form. `switch` arms always require braces.
 - Slicing syntax works for strings and arrays (`s[1:3]`, `a[2:]`, `a[:-1]`), with negative bounds counted from the end and an optional step (`a[::2]`, `a[::-1]` reverses); `substr`/`slice` remain available.
-- `upper` and `lower` apply the Unicode simple case mapping; `trim*` and word splitting still treat ASCII whitespace as whitespace.
+- `upper` and `lower` apply the Unicode simple case mapping, and `trim*`, `std.strings.words`/`isBlank` and the no-separator `split()` treat the Unicode White_Space property as whitespace, so a no-break space or an ideographic space separates words like a plain space. Grapheme clusters and locale-aware case mapping are still out of scope.
 - The maximum call depth is 100000; interpreted frames live on the heap, so the guard is a runaway-recursion backstop rather than a small fixed stack limit.
 - Memory is managed with reference counting plus a cycle collector (`src/core/gc.h`) that reclaims unreachable cycles, including a bound native method stored in its own receiver (`a.f = a.push`).
 

@@ -8,6 +8,8 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.Rectangle;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -63,6 +65,8 @@ public final class OskelUiDesignerTopComponent extends TopComponent {
     private final JButton delete = new JButton("Delete");
     private final JButton up = new JButton("Up");
     private final JButton down = new JButton("Down");
+    private final JButton duplicate = new JButton("Duplicate");
+    private final JButton export = new JButton("Export to Oskel");
     private final JTree tree;
     private boolean syncing;
 
@@ -87,8 +91,8 @@ public final class OskelUiDesignerTopComponent extends TopComponent {
         buttons.add(delete);
         buttons.add(up);
         buttons.add(down);
-        buttons.add(new JButton("Export to Oskel"));
-        ((JButton) buttons.getComponent(4)).addActionListener(event -> exportDesign());
+        buttons.add(duplicate);
+        buttons.add(export);
 
         JPanel left = new JPanel(new BorderLayout());
         left.add(new JScrollPane(palette), BorderLayout.CENTER);
@@ -108,8 +112,16 @@ public final class OskelUiDesignerTopComponent extends TopComponent {
         delete.addActionListener(event -> deleteWidget());
         up.addActionListener(event -> moveWidget(-1));
         down.addActionListener(event -> moveWidget(1));
+        duplicate.addActionListener(event -> duplicateWidget());
+        export.addActionListener(event -> exportDesign());
         label.addActionListener(event -> renameWidget());
         label.setBorder(BorderFactory.createTitledBorder("Label (Enter applies)"));
+        canvas.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent event) {
+                canvasClicked(event.getX(), event.getY());
+            }
+        });
         setFocusable(true);
         refresh();
     }
@@ -144,7 +156,12 @@ public final class OskelUiDesignerTopComponent extends TopComponent {
         if (parent == null) {
             parent = root;
         }
-        selected = OskelUiDesign.add(parent, kind);
+        try {
+            selected = OskelUiDesign.add(parent, kind);
+        } catch (IllegalArgumentException ex) {
+            status.setText(ex.getMessage());
+            return;
+        }
         rerender();
     }
 
@@ -154,6 +171,10 @@ public final class OskelUiDesignerTopComponent extends TopComponent {
             return;
         }
         OskelUiDesign.Widget parent = OskelUiDesign.parentOf(root, selected);
+        if (parent != null && OskelUiDesign.maxChildren(parent.getKind()) == 1) {
+            status.setText(parent.getKind() + " keeps one child; add a widget to replace it.");
+            return;
+        }
         OskelUiDesign.remove(root, selected);
         selected = parent == null ? root : parent;
         rerender();
@@ -166,8 +187,39 @@ public final class OskelUiDesignerTopComponent extends TopComponent {
         }
     }
 
+    private void duplicateWidget() {
+        OskelUiDesign.Widget copy = selected == null ? null
+                : OskelUiDesign.duplicate(root, selected);
+        if (copy == null) {
+            status.setText(selected == root
+                    ? "The root widget cannot be duplicated."
+                    : "That container keeps one child.");
+            return;
+        }
+        selected = copy;
+        rerender();
+    }
+
+    /** A canvas click selects the widget under the point and interacts with it. */
+    private void canvasClicked(int x, int y) {
+        if (preview == null) {
+            return;
+        }
+        OskelUiPreview.Node hit = OskelUiPreview.hitTest(preview.getTree(), x, y);
+        OskelUiDesign.Widget widget = OskelUiDesigner.widgetFor(root, preview, hit);
+        if (widget == null) {
+            return;
+        }
+        selected = widget;
+        if (OskelUiDesign.interact(widget, hit.getX(), hit.getW(), x)) {
+            rerender();
+        } else {
+            refresh();
+        }
+    }
+
     private void renameWidget() {
-        if (selected != null) {
+        if (selected != null && OskelUiDesign.hasText(selected.getKind())) {
             selected.setText(label.getText());
             rerender();
         }
@@ -241,11 +293,14 @@ public final class OskelUiDesignerTopComponent extends TopComponent {
         }
         canvas.set(preview,
                 preview == null ? null : OskelUiDesigner.nodeFor(root, selected, preview));
-        label.setText(selected == null || selected.getText() == null ? "" : selected.getText());
+        boolean editable = selected != null && OskelUiDesign.hasText(selected.getKind());
+        label.setEnabled(editable);
+        label.setText(editable && selected.getText() != null ? selected.getText() : "");
         add.setEnabled(selected != null);
         delete.setEnabled(selected != null && selected != root);
         up.setEnabled(selected != null && OskelUiDesign.parentOf(root, selected) != null);
         down.setEnabled(selected != null && OskelUiDesign.parentOf(root, selected) != null);
+        duplicate.setEnabled(selected != null && selected != root);
         palette.setEnabled(selected != null);
         revalidate();
         repaint();

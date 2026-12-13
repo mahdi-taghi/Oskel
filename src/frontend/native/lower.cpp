@@ -2308,7 +2308,13 @@ struct PromotedLoop {
   std::size_t end = 0;                     // the back-edge `JMP`
   std::unordered_map<int, X64Reg> locals;  // local slot -> register
   std::unordered_map<int, X64Reg> values;  // virtual register -> register
-  std::vector<X64Reg> used;                // every register it holds, in order
+  // A global the body reads or writes, kept in one register for the whole loop
+  // (global slot -> register). The table is published once at the exit label, so
+  // nothing inside the loop observes it: `promotedOpcode` admits no `CALL`, and a
+  // call is the only way a callee could read the global mid-loop.
+  std::unordered_map<int, X64Reg> globals;
+  std::unordered_map<std::size_t, int> globalAt;  // instruction -> global slot
+  std::vector<X64Reg> used;                       // every register it holds, in order
 };
 
 const PromotedLoop* promotedLoopEntering(const std::vector<PromotedLoop>& loops, std::size_t i) {
@@ -2343,9 +2349,18 @@ void emitPromotedLoad(CodeGen& cg, const PromotedLoop& loop, const FrameInfo& fr
   for (const auto& entry : loop.values) {
     cg.movFromMem(entry.second, kFileBase, slotOffset(entry.first) + kSlotPayload);
   }
+  for (const auto& entry : loop.globals) {
+    cg.movFromMem(entry.second, kAotGlobalBase,
+                  static_cast<std::int64_t>(entry.first) * 16 + kSlotPayload);
+  }
 }
 
 void emitPromotedPublish(CodeGen& cg, const PromotedLoop& loop, const FrameInfo& frame) {
+  for (const auto& entry : loop.globals) {
+    const std::int64_t off = static_cast<std::int64_t>(entry.first) * 16;
+    cg.movImmToMem(kAotGlobalBase, off, static_cast<std::int64_t>(AotTag::Int));
+    cg.movToMem(kAotGlobalBase, off + kSlotPayload, entry.second);
+  }
   for (const auto& entry : loop.locals) {
     const std::int64_t off = localSlotOffset(frame.fileRegisters, entry.first);
     cg.movImmToMem(kFileBase, off, static_cast<std::int64_t>(AotTag::Int));
@@ -2374,6 +2389,8 @@ bool promotedOpcode(OpCode op) {
     case OpCode::GETLOCAL:
     case OpCode::SETLOCAL:
     case OpCode::DECLLOCAL:
+    case OpCode::GETGLOBAL:
+    case OpCode::SETGLOBAL:
     case OpCode::JMP:
     case OpCode::JMP_IF_FALSE:
     case OpCode::JMP_IF_TRUE:
@@ -2398,9 +2415,14 @@ bool instrReadsReg(const Instruction& in, int reg) {
       return in.b == reg;
     case OpCode::GETLOCAL:
       return false;  // `b` is a local index, not a register
+    case OpCode::GETGLOBAL:
+      return false;  // `b` is a constant index, not a register
     case OpCode::SETLOCAL:
     case OpCode::DECLLOCAL:
+    case OpCode::SETGLOBAL:  // `b` is a constant index too
       return in.a == reg;
+    case OpCode::NEWTABLE:
+      return false;  // `b` is the pre-sized count and `c` the kind
     case OpCode::JMP_IF_FALSE:
     case OpCode::JMP_IF_TRUE:
       return in.a == reg;
@@ -2996,9 +3018,18 @@ void emitPromotedLoop(CodeGen& cg, const Bytecode& proto, const PromotedLoop& lo
     cg.bind(labels[i]);
     const Instruction& in = proto.code[i];
     switch (in.op) {
-      case OpCode::LOADK:
-        consts[in.a] = proto.constants.at(static_cast<std::size_t>(in.b)).asInt();
+      case OpCode::LOADK: {
+        const std::int64_t value = proto.constants.at(static_cast<std::size_t>(in.b)).asInt();
+        consts[in.a] = value;
+        // The constant is folded into the instruction that reads it, but the
+        // slot can be reused by another value in the range, so a register it
+        // owns must still hold it: a read that does not consult `consts` (a
+        // store of a global, a branch) would otherwise copy the previous
+        // iteration's value.
+        const auto reg = loop.values.find(in.a);
+        if (reg != loop.values.end()) cg.movImm(reg->second, value);
         break;
+      }
       case OpCode::MOVE: {
         const auto it = consts.find(in.b);
         if (it != consts.end()) {
@@ -3039,6 +3070,15 @@ void emitPromotedLoop(CodeGen& cg, const Bytecode& proto, const PromotedLoop& lo
       case OpCode::DECLLOCAL:
         cg.movReg(loop.locals.at(in.b), loop.values.at(in.a));
         break;
+      // The global's register is the value for the whole loop; the table is
+      // written once at the exit label, so a read here must not go to memory.
+      case OpCode::GETGLOBAL:
+        consts.erase(in.a);
+        cg.movReg(loop.values.at(in.a), loop.globals.at(loop.globalAt.at(i)));
+        break;
+      case OpCode::SETGLOBAL:
+        cg.movReg(loop.globals.at(loop.globalAt.at(i)), loop.values.at(in.a));
+        break;
       default:
         break;
     }
@@ -3061,9 +3101,21 @@ SlotTy joinTy(SlotTy a, SlotTy b) {
   return SlotTy::Other;
 }
 
+// The globals a chunk proves hold an `int`, and the reads the compiler could not
+// prove assigned. A `GETGLOBAL` result is typed `Int` only when the name is
+// proven and *that* read is not a checked one: the proof says the value the read
+// finds was stored as an `int`, and the read being unchecked says such a store
+// ran. A caller with no proof leaves both pointers null, so every global read
+// stays `Unknown` and nothing else in the backend starts trusting one.
+struct IntGlobals {
+  const std::unordered_set<std::string>* proven = nullptr;
+  const std::unordered_set<std::size_t>* checkedReads = nullptr;
+};
+
 // Type of every register and local on entry to each instruction. Index
 // `numRegisters + l` is local `l`.
-std::vector<std::vector<SlotTy>> slotTypes(const Bytecode& proto) {
+std::vector<std::vector<SlotTy>> slotTypes(const Bytecode& proto,
+                                           const IntGlobals& intGlobals = IntGlobals{}) {
   const std::size_t size = proto.code.size();
   // The backend reserves at least one register slot per frame, so the analysis
   // indexes the file the same way the emitter does.
@@ -3135,6 +3187,17 @@ std::vector<std::vector<SlotTy>> slotTypes(const Bytecode& proto) {
           at(out, regs + in.b) = read(state[i], in.a);
         }
         break;
+      case OpCode::GETGLOBAL: {
+        bool proven = false;
+        if (intGlobals.proven != nullptr && in.b >= 0 &&
+            in.b < static_cast<int>(proto.constants.size()) &&
+            (intGlobals.checkedReads == nullptr || intGlobals.checkedReads->count(i) == 0)) {
+          const Value& name = proto.constants[static_cast<std::size_t>(in.b)];
+          proven = name.isStr() && intGlobals.proven->count(name.asStr()) != 0;
+        }
+        if (in.a >= 0 && in.a < regs) at(out, in.a) = proven ? SlotTy::Int : SlotTy::Other;
+        break;
+      }
       default: {
         // Every opcode the promotion does not model defines `R[a]` with a
         // value it cannot name -- a call, a table read, a closure, a float
@@ -3208,11 +3271,27 @@ bool isPureConstant(const Bytecode& proto, int v, std::size_t head, std::size_t 
   return definedInside;
 }
 
-std::vector<PromotedLoop> promotedLoops(const Bytecode& proto, const FrameInfo& frame,
-                                        const std::unordered_set<std::size_t>& jumpTargets) {
+// A global may live in a register for a loop only when the chunk proves it holds
+// an `int` at the head: every `SETGLOBAL` of the name anywhere in the chunk must
+// store a slot `slotTypes` proves is an `int` (`globalsWrittenNonInt` names the
+// rest), and the loop's own read must not be a checked one -- the compiler marks
+// a read it cannot prove assigned, and an unset global is `nil`, not `0`. No
+// `CALL` can run inside the loop, so nothing else can observe or change the
+// value between the head and the exit label that publishes it.
+std::vector<PromotedLoop> promotedLoops(
+    const Bytecode& proto, const FrameInfo& frame,
+    const std::unordered_set<std::size_t>& jumpTargets,
+    const std::unordered_map<std::string, int>& globalSlots,
+    const std::unordered_set<std::size_t>& checkedReads,
+    const std::unordered_set<std::string>& globalsWrittenNonInt) {
   std::vector<PromotedLoop> loops;
   const std::vector<Instruction>& code = proto.code;
-  const std::vector<std::vector<SlotTy>> types = slotTypes(proto);
+  std::unordered_set<std::string> provenGlobals;
+  for (const auto& entry : globalSlots) {
+    if (globalsWrittenNonInt.count(entry.first) == 0) provenGlobals.insert(entry.first);
+  }
+  const std::vector<std::vector<SlotTy>> types =
+      slotTypes(proto, IntGlobals{&provenGlobals, &checkedReads});
   const int regs = proto.numRegisters > 0 ? proto.numRegisters : 1;
   const std::size_t localBase = static_cast<std::size_t>(regs);
   for (std::size_t i = 0; i < code.size(); ++i) {
@@ -3222,6 +3301,7 @@ std::vector<PromotedLoop> promotedLoops(const Bytecode& proto, const FrameInfo& 
     if (i + 1 >= code.size()) continue;  // no instruction to publish before
     const std::size_t end = i;
     bool ok = true;
+    std::unordered_map<std::size_t, int> globalAt;
 
     // Only the arithmetic subset, every jump stays inside the range and every
     // local it touches is a plain slot (a captured one lives in a shared cell).
@@ -3230,6 +3310,23 @@ std::vector<PromotedLoop> promotedLoops(const Bytecode& proto, const FrameInfo& 
       if (!promotedOpcode(in.op)) {
         ok = false;
         break;
+      }
+      if (in.op == OpCode::GETGLOBAL || in.op == OpCode::SETGLOBAL) {
+        const std::string& name = proto.constants.at(static_cast<std::size_t>(in.b)).asStr();
+        if (globalsWrittenNonInt.count(name) != 0) {
+          ok = false;  // some write in the chunk is not an int
+          break;
+        }
+        if (in.op == OpCode::GETGLOBAL && checkedReads.count(k) != 0) {
+          ok = false;  // the compiler could not prove this read assigned
+          break;
+        }
+        const auto slot = globalSlots.find(name);
+        if (slot == globalSlots.end()) {
+          ok = false;
+          break;
+        }
+        globalAt[k] = slot->second;
       }
       if (in.op == OpCode::JMP || in.op == OpCode::JMP_IF_FALSE || in.op == OpCode::JMP_IF_TRUE) {
         const std::size_t target = static_cast<std::size_t>(in.jump);
@@ -3319,6 +3416,20 @@ std::vector<PromotedLoop> promotedLoops(const Bytecode& proto, const FrameInfo& 
     }
     if (!ok) continue;
     for (std::size_t k = head; k <= end && ok; ++k) {
+      const auto at = globalAt.find(k);
+      if (at == globalAt.end()) continue;
+      if (loop.globals.count(at->second) == 0) {
+        X64Reg reg;
+        if (!alloc(reg)) {
+          ok = false;
+          break;
+        }
+        loop.globals[at->second] = reg;
+      }
+      loop.globalAt[k] = at->second;
+    }
+    if (!ok) continue;
+    for (std::size_t k = head; k <= end && ok; ++k) {
       const Instruction& in = code[k];
       if (isFusedBranchAt(k)) continue;
       for (int v = 0; v < regs; ++v) {
@@ -3335,6 +3446,22 @@ std::vector<PromotedLoop> promotedLoops(const Bytecode& proto, const FrameInfo& 
           break;
         }
         loop.values[v] = reg;
+      }
+    }
+    if (!ok) continue;
+    // A register the body defines only through `LOADK` has no register of its
+    // own: the emitter folds the constant into the instruction that reads it,
+    // and only the arithmetic, the comparisons and `MOVE` fold. A store -- of a
+    // local or of a global -- reads a slot nothing wrote, so the loop keeps the
+    // unpromoted path.
+    for (std::size_t k = head; k <= end && ok; ++k) {
+      const Instruction& in = code[k];
+      if (isFusedBranchAt(k)) continue;
+      for (int v = 0; v < regs; ++v) {
+        if (!instrReadsReg(in, v) || loop.values.count(v) != 0) continue;
+        const bool folds = in.op == OpCode::ADD || in.op == OpCode::SUB || in.op == OpCode::MUL ||
+                           in.op == OpCode::MOVE || isCompareOp(in.op);
+        if (!folds) ok = false;
       }
     }
     if (!ok) continue;
@@ -5442,6 +5569,38 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
   }
 
   GlobalSlots globals = collectGlobals(protos, builtins, resolvedExterns, rejectedExterns);
+  // A promoted loop keeps a global in a register, so the value at the head must
+  // be an `int`, and `slotTypes` types registers and locals only: the proof is a
+  // scan of every write in the chunk. One table serves every function, because a
+  // write anywhere disqualifies the name everywhere.
+  std::unordered_set<std::string> globalsWrittenNonInt;
+  {
+    // Greatest fixed point: a global is proven while every write to it stores a
+    // slot the analysis types `Int`, and an accumulator like `acc = acc + i`
+    // only proves itself if `acc` is assumed proven on the way in. Start from
+    // "every name is proven" and drop the ones a pass contradicts; the set only
+    // shrinks, so the loop ends, and what it keeps is grounded in the writes
+    // that do not read a global (an initialiser, a parameter, a literal).
+    std::unordered_set<std::string> proven;
+    for (const auto& entry : globals.slotOfName) proven.insert(entry.first);
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (const Bytecode* each : protos) {
+        const std::vector<std::vector<SlotTy>> types =
+            slotTypes(*each, IntGlobals{&proven, nullptr});
+        for (std::size_t k = 0; k < each->code.size(); ++k) {
+          const Instruction& in = each->code[k];
+          if (in.op != OpCode::SETGLOBAL) continue;
+          const bool typed = in.a >= 0 && static_cast<std::size_t>(in.a) < types[k].size();
+          if (typed && types[k][static_cast<std::size_t>(in.a)] == SlotTy::Int) continue;
+          const std::string& name = each->constants.at(static_cast<std::size_t>(in.b)).asStr();
+          globalsWrittenNonInt.insert(name);
+          changed = proven.erase(name) != 0 || changed;
+        }
+      }
+    }
+  }
   // One hidden global per shared class table: the builder stores the table
   // there on its first call and returns the cached value afterwards. The slot
   // starts `Unset`, so no program can observe it.
@@ -5773,7 +5932,8 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     const std::vector<int> rootFusedMembers = fusedMemberCalls(proto, jumpTargets);
     const std::vector<const Bytecode*> rootDirect =
         directCalls(proto, knownFunctions, functionWrites);
-    const std::vector<PromotedLoop> rootPromoted = promotedLoops(proto, frame, jumpTargets);
+    const std::vector<PromotedLoop> rootPromoted =
+        promotedLoops(proto, frame, jumpTargets, globals.slotOfName, checked, globalsWrittenNonInt);
     const oskel::native::RegisterPlan rootPlan = oskel::native::computeRegisterPlan(proto);
     const ProtoSlots rootSlots =
         buildProtoSlots(proto, rootPlan, rootPromoted, jumpTargets, rootDirect, true);
@@ -5790,7 +5950,10 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
       // publish sits *after* the exit label so every jump into it publishes.
       if (entering != nullptr) {
         emitPromotedLoad(cg, *entering, frame);
-        if (!promotedStraightLine(proto, *entering) ||
+        // The renaming emitter tracks one value per register; a global is a
+        // second kind of storage it does not model, so a loop that touches one
+        // takes the per-register emitter.
+        if (!entering->globals.empty() || !promotedStraightLine(proto, *entering) ||
             !emitPromotedRenamed(cg, proto, *entering, labels)) {
           emitPromotedLoop(cg, proto, *entering, labels, jumpTargets);
         }
@@ -5924,7 +6087,11 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
         }
       }
     }
-    const std::vector<PromotedLoop> promoted = promotedLoops(fn, frame, jumpTargets);
+    const std::unordered_set<std::size_t> fnChecked =
+        checkedGlobalReads(fn, globals, unsetCandidates);
+    if (!fnChecked.empty()) needsGlobalGetChecked = true;
+    const std::vector<PromotedLoop> promoted =
+        promotedLoops(fn, frame, jumpTargets, globals.slotOfName, fnChecked, globalsWrittenNonInt);
     const std::vector<const Bytecode*> fnDirect = directCalls(fn, knownFunctions, functionWrites);
     const oskel::native::RegisterPlan fnPlan = oskel::native::computeRegisterPlan(fn);
     const ProtoSlots fnSlots =
@@ -6067,9 +6234,6 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     labels.reserve(fn.code.size() + 1);
     for (std::size_t i = 0; i < fn.code.size(); ++i) labels.push_back(cg.newLabel());
     labels.push_back(cg.newLabel());
-    const std::unordered_set<std::size_t> checked =
-        checkedGlobalReads(fn, globals, unsetCandidates);
-    if (!checked.empty()) needsGlobalGetChecked = true;
     int lastPublishedLine = 0;
     int lastPublishedCol = 0;
     const std::vector<std::vector<SlotTy>> fnTypes = slotTypes(fn);
@@ -6085,7 +6249,7 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
       const PromotedLoop* leaving = promotedLoopLeaving(promoted, i);
       if (entering != nullptr) {
         emitPromotedLoad(cg, *entering, frame);
-        if (!promotedStraightLine(fn, *entering) ||
+        if (!entering->globals.empty() || !promotedStraightLine(fn, *entering) ||
             !emitPromotedRenamed(cg, fn, *entering, labels)) {
           emitPromotedLoop(cg, fn, *entering, labels, jumpTargets);
         }
@@ -6104,7 +6268,7 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
         ScopedSlots chainScope(&fnSlots, i);
         emitConcatStep(cg, fn, step, rt, [&](std::size_t k) {
           lowerInstruction(k, fn.code[k], fn, cg, labels, rt, globals, frame, protoEntry, displayOf,
-                           stringConstants, checked, lastPublishedLine, lastPublishedCol,
+                           stringConstants, fnChecked, lastPublishedLine, lastPublishedCol,
                            jumpTargets.count(k) != 0, fnFusedMembers, fnDirect, protoScalarEntry,
                            fnTypes, carrySlot, fnSlots);
         });
@@ -6123,7 +6287,7 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
                            static_cast<std::int64_t>(AotArithOp::Add), false);
             } else {
               lowerInstruction(k, in, fn, cg, labels, rt, globals, frame, protoEntry, displayOf,
-                               stringConstants, checked, lastPublishedLine, lastPublishedCol,
+                               stringConstants, fnChecked, lastPublishedLine, lastPublishedCol,
                                jumpTargets.count(k) != 0, fnFusedMembers, fnDirect,
                                protoScalarEntry, fnTypes, carrySlot, fnSlots);
             }
@@ -6141,7 +6305,7 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
         continue;  // the carry survives, see the root chunk
       }
       lowerInstruction(i, fn.code[i], fn, cg, labels, rt, globals, frame, protoEntry, displayOf,
-                       stringConstants, checked, lastPublishedLine, lastPublishedCol,
+                       stringConstants, fnChecked, lastPublishedLine, lastPublishedCol,
                        jumpTargets.count(i) != 0, fnFusedMembers, fnDirect, protoScalarEntry,
                        fnTypes, carrySlot, fnSlots, fnFolded.operand[i]);
     }

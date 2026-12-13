@@ -338,8 +338,11 @@ what is not true rather than reporting it as a caveat:
   has no member 'nope'`), the two-operand form (`cannot compare 'int' with
   'string'`, `operator 'in' is not supported for 'int' and 'int'`,
   `unsupported operand types for '+': 'int' and 'string'`) and the callback
-  method's own name (`map() must be a function, got 'int'`). The only tail
-  still missing is the FFI struct-field name (BACKLOG §6 item 25). The file
+  method's own name (`map() must be a function, got 'int'`). The FFI
+  struct-field name is covered for a callback's returned struct, nested path
+  included (`the struct returned by a callback, field 'p' is missing field
+  'y'`); a struct *argument* still reports the generic extern-type message.
+  The file
   builtins name the function too (`fsRead() expects a file handle`), and
   `$slice` checks the receiver before the bounds so `5[1:2]` names the receiver
   in both engines.
@@ -930,6 +933,27 @@ what is not true rather than reporting it as a caveat:
   consumer checks the folded register (`foldedOperand(folded, instr.a)`), which
   is what caught a `memberSet` branch that skipped the `LOADK` without
   consuming it. Fixture: `tests/native_build_typed_constants.oskl`.
+- The loop register promotion covers an `int` **global**, not only a local
+  (BACKLOG §14 item 42): the body keeps the value in a register and
+  `emitPromotedPublish` writes the global table once, at the exit label, so the
+  loop condition, a `break` and the loop ending all leave it consistent --
+  `promotedOpcode`'s ban on `CALL` is what makes nothing else able to observe it
+  mid-loop. The gate is `globalsWrittenNonInt`, the greatest fixed point of
+  "every `SETGLOBAL` of the name in the chunk stores a slot `slotTypes` proves
+  `Int`" (assumed proven on the way in, so `acc = acc + i` grounds itself in its
+  own initialiser), plus "the loop's read is not a `checkedGlobalReads` read",
+  because an unset global is `nil`, not `0` -- which is also why a function loop
+  reading a top-level `var` stays unpromoted. `IntGlobals` is the parameter that
+  lets `slotTypes` type a `GETGLOBAL` result, and `promotedLoops` is its only
+  caller: an emitter must never start trusting a global. Three traps, each a
+  mis-compile first: `instrReadsReg` must not read `GETGLOBAL`'s or
+  `SETGLOBAL`'s `b` (a constant index, not a register); `LOADK` still writes its
+  register when it owns one, because a slot reused by another value in the range
+  otherwise keeps the previous iteration's payload (`g = 7` published 4); and a
+  store of a *pure* constant (a register with no entry in `loop.values`) keeps
+  the unpromoted path instead of reading a slot nothing wrote.
+  `tests/native_build_loop_globals.oskl` pins both halves against the VM.
+
 - `ADD`/`SUB`/`MUL` leave their result in **rdi:rsi**, the pair every binary
   helper takes its left operand in, and `lowerInstruction` carries the slot it
   wrote to the next instruction when the instructions in between are
@@ -1072,10 +1096,10 @@ what is not true rather than reporting it as a caveat:
   arithmetic, bitwise, shift and power helpers name the operator from the
   selector they already receive (`unsupported operand types for '+': 'int' and
   'string'`), and a shift by a non-integer reports that pair rather than the
-  count range. One tail is still truncated: the FFI struct-field name (`the
-  struct returned by a callback is missing field`), which names a C layout
-  field; its names are static, so the fix is a pre-built message per field
-  (BACKLOG §6 item 25).
+  count range. The FFI struct-field name is a pre-built message per field
+  (`AotStructMessages`), nested path included, so a returned map that misses a
+  field reports the VM's sentence; a struct *argument* still uses the generic
+  extern-type message.
 - A *direct* call to a user function is checked at compile time — arity and
   argument types against the annotations — by `Compiler::checkUserCall`, using
   the parameter list `functionParams_` records at the declaration. It mirrors

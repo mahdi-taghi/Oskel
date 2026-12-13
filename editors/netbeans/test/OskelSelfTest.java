@@ -432,6 +432,16 @@ public final class OskelSelfTest {
         check(root.getChildren().size() == 2, "the designer starts with a label and a button");
         check(OskelUiDesign.acceptsChildren("Column"), "a column holds children");
         check(!OskelUiDesign.acceptsChildren("Text"), "a text holds no children");
+        check(OskelUiDesign.hasText("Text"), "a text widget takes a label");
+        check(!OskelUiDesign.hasText("Divider"), "a divider takes no label");
+        check(OskelUiDesign.acceptsChildren("Card"), "a card holds a child");
+        check(OskelUiDesign.acceptsChildren("Panel"), "a panel holds a child");
+        check(OskelUiDesign.maxChildren("Card") == 1, "a card takes one child");
+        check(OskelUiDesign.maxChildren("Column") == Integer.MAX_VALUE,
+                "a column takes any number of children");
+        check(OskelUiDesign.hasText("Chip"), "a chip takes a label");
+        check(OskelUiDesign.hasText("Card"), "a card takes a title");
+        check(!OskelUiDesign.hasText("Skeleton"), "a skeleton takes no label");
         try {
             OskelUiDesign.add(root.getChildren().get(0), "Text");
             check(false, "a widget added to a leaf is rejected");
@@ -459,12 +469,58 @@ public final class OskelSelfTest {
         check(root.getChildren().size() == 2, "the removal shrinks the tree");
         check(!OskelUiDesign.remove(root, checkbox), "a removed widget is gone");
 
+        OskelUiDesign.Widget card = OskelUiDesign.add(root, "Card");
+        check(card.getChildren().size() == 1, "a new card starts with a child");
+        OskelUiDesign.Widget cardButton = OskelUiDesign.add(card, "Button");
+        check(card.getChildren().size() == 1, "a card replaces its child");
+        check(card.getChildren().get(0) == cardButton, "the replacement is the new child");
+        check(!OskelUiDesign.remove(root, cardButton), "the only child of a card stays");
+        check(OskelUiDesign.duplicate(root, cardButton) == null,
+                "a full card has no room for a sibling");
+        OskelUiDesign.remove(root, card);
+
+        OskelUiDesign.Widget toggle = OskelUiDesign.add(root, "Checkbox");
+        check(OskelUiDesign.hasState("Checkbox"), "a checkbox carries state");
+        check(!toggle.isChecked(), "a checkbox starts off");
+        check(OskelUiDesign.interact(toggle, 0, 10, 3), "a click toggles a checkbox");
+        check(toggle.isChecked(), "the click turned it on");
+        OskelUiDesign.Widget slider = OskelUiDesign.add(root, "Slider");
+        check(OskelUiDesign.hasValue("Slider"), "a slider carries a value");
+        check(OskelUiDesign.interact(slider, 100, 100, 170), "a click moves a slider");
+        check(slider.getValue() == 70, "the slider takes the click position");
+        check(!OskelUiDesign.interact(slider, 100, 100, 170),
+                "the same position is no edit");
+        check(OskelUiDesign.setValue(slider, 500), "the value clamps");
+        check(slider.getValue() == 100, "the high bound holds");
+        check(!OskelUiDesign.toggle(root.getChildren().get(0)), "a text has no state");
+
+        OskelUiDesign.Widget row = OskelUiDesign.add(root, "Row");
+        OskelUiDesign.Widget rowText = OskelUiDesign.add(row, "Text");
+        rowText.setText("Copy me");
+        OskelUiDesign.Widget copy = OskelUiDesign.duplicate(root, row);
+        check(copy != null, "a row duplicates");
+        check(copy.getChildren().get(0).getText().equals("Copy me"),
+                "the copy keeps the label");
+        copy.getChildren().get(0).setText("Changed");
+        check(rowText.getText().equals("Copy me"), "the copy is deep");
+        check(OskelUiDesign.duplicate(root, root) == null, "the root cannot be duplicated");
+
         root.getChildren().get(0).setText("He said \"hi\"");
+        for (String kind : List.of("Switch", "Slider", "ProgressBar", "Link",
+                "Badge", "Avatar", "Divider", "Spinner", "Chip", "Alert", "Skeleton",
+                "EmptyState", "Card", "Panel", "Row")) {
+            OskelUiDesign.add(root, kind);
+        }
         String source = OskelUiDesign.toOskel(root, 320, 200);
         check(source.contains("He said \\\"hi\\\""), "a quote in a label is escaped");
         check(source.contains("ui.Column(theme.spacingMedium, ["),
                 "the program builds the root column");
         check(source.contains("ui.Button("), "the program builds a button");
+        check(source.contains("var checked0 = true;"), "the program carries the toggle state");
+        check(source.contains("var value1 = 100;"), "the program carries the slider value");
+        check(source.contains("fn content(): any {"), "the program builds from content()");
+        check(source.contains("root.children = content().children;"),
+                "a change rebuilds the tree");
 
         File dir = Files.createTempDirectory("oskel-design").toFile();
         File file = new File(dir, "design.oskl");
@@ -478,6 +534,29 @@ public final class OskelSelfTest {
         check(sameShape(root, preview.getTree()),
                 "the dump has the shape the designer holds");
         check(preview.getCommands().size() > 0, "the generated program paints something");
+
+        OskelUiDesign.Widget cardWidget = null;
+        OskelUiDesign.Widget emptyWidget = null;
+        for (OskelUiDesign.Widget child : root.getChildren()) {
+            if ("Card".equals(child.getKind())) {
+                cardWidget = child;
+            }
+            if ("EmptyState".equals(child.getKind())) {
+                emptyWidget = child;
+            }
+        }
+        check(cardWidget != null, "the palette added a card");
+        OskelUiDesign.Widget cardChild = cardWidget.getChildren().get(0);
+        OskelUiPreview.Node cardChildNode = OskelUiDesigner.nodeFor(root, cardChild, preview);
+        check(cardChildNode != null, "the card's child has a dumped node");
+        check(OskelUiDesigner.widgetFor(root, preview, cardChildNode) == cardChild,
+                "the card's child maps back through the wrapper");
+        check(emptyWidget != null, "the palette added an empty state");
+        OskelUiPreview.Node emptyNode = OskelUiDesigner.nodeFor(root, emptyWidget, preview);
+        check(emptyNode != null && !emptyNode.getChildren().isEmpty(),
+                "an empty state has internal children");
+        check(OskelUiDesigner.widgetFor(root, preview, emptyNode.getChildren().get(0)) == emptyWidget,
+                "a click inside an empty state answers the widget");
 
         // The designer paints through the compiler: the canvas is the dump of
         // the program the export writes, not a layout of the IDE's own.
@@ -513,15 +592,29 @@ public final class OskelSelfTest {
         if (node == null || !widget.getKind().equals(node.getKind())) {
             return false;
         }
-        if (widget.getChildren().size() != node.getChildren().size()) {
+        if ("EmptyState".equals(widget.getKind())) {
+            return true; // its title and message are internal, not modeled
+        }
+        List<OskelUiPreview.Node> kids = dumpedChildren(node, widget);
+        if (widget.getChildren().size() != kids.size()) {
             return false;
         }
         for (int i = 0; i < widget.getChildren().size(); i++) {
-            if (!sameShape(widget.getChildren().get(i), node.getChildren().get(i))) {
+            if (!sameShape(widget.getChildren().get(i), kids.get(i))) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** The dumped children that correspond to a model's children. */
+    private static List<OskelUiPreview.Node> dumpedChildren(OskelUiPreview.Node node,
+            OskelUiDesign.Widget widget) {
+        if ("Card".equals(widget.getKind())) {
+            return node.getChildren().isEmpty()
+                    ? List.of() : node.getChildren().get(0).getChildren();
+        }
+        return node.getChildren();
     }
 
     private static void projectCheck(File compiler) throws IOException {

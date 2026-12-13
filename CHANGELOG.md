@@ -10,6 +10,12 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
+  render their argument exactly like `print` renders a value (a string is
+  shared, an int/bool/nil/float/double/function is formatted into a fresh
+  `AotString`), so `str(x)` and `${x}` work. `arm64_runtime_test` runs a
+  fixture over every scalar type and a function on an arm64 macOS host; the
+  images were also emulated under Unicorn and match the VM byte for byte.
 - **`x as T`: a checked downcast (BACKLOG item 43d).** `any` is the only
   dynamic type, and `as` is the checked way back out of it: the compiler tests
   `type(v) == "T"` -- the same comparison a `match` type pattern builds -- and
@@ -31,6 +37,18 @@ may change between minor versions.
   code points. `arm64_runtime_test` runs a string fixture on an arm64 macOS
   host; the images were also emulated under Unicorn and match the VM byte for
   byte. Slicing and the string methods remain.
+- **`trim*`, the no-separator `split()` and `std.strings` use Unicode
+  whitespace.** The four string methods stripped and split on ASCII
+  whitespace only, so a no-break space, an em space or an ideographic space
+  was an ordinary character. They now use the Unicode White_Space property
+  (U+0009..U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000..U+200A,
+  U+2028..U+2029, U+202F, U+205F, U+3000), which `include/unicode_space.h`
+  owns and the VM, the x86-64 runtime and the WebAssembly module all read.
+  `std.strings.words`, `isBlank` and `title` follow the same family. A code
+  point that is not White_Space (a zero-width space, a byte-order mark) is
+  still an ordinary character. `tests/154_unicode_whitespace.oskl` and the
+  shared `tests/native_build_string_methods.oskl` pin the VM, the compiled
+  image and the module.
 - **`std.collections`: collection classes.** `Stack`, `Queue`, `Deque`, `Set`,
   `Bag`, `PriorityQueue`, `LruCache` and `RingBuffer` are class modules under
   `std/collections/`, so `import std.collections.Stack;` binds the class itself
@@ -82,20 +100,30 @@ may change between minor versions.
   inspector for the selected widget. A click on the canvas or a tree row
   answers the deepest widget under the point; the geometry is the program's
   own output, so the preview cannot disagree with the file.
-- VS Code: **Oskel: Design UI** opens a designer in a webview -- a palette, the
-  canvas the design lays out, the widget tree and Export to Oskel. Every edit
-  writes the generated program, runs it with `--dump` and paints the dump, so
-  the canvas and the exported `<name>-ui.oskl` are the same tree.
+- VS Code: **Oskel: Design UI** opens a designer in a webview -- a palette of
+  seventeen leaves and four containers (`Column`, `Row`, `Card`, `Panel`), the
+  canvas the design lays out, the widget tree, a `Label` field that renames the
+  selected widget, `Duplicate` and Export to Oskel. A `Card` and a `Panel` hold
+  one child (`Add` replaces it, `Delete` keeps it), and a click on a
+  `Checkbox`/`Switch`/`Chip` toggles it while a click on a `Slider` sets its
+  value from the pointer. Every edit writes the generated program, runs it with
+  `--dump` and paints the dump, so the canvas and the exported `<name>-ui.oskl`
+  are the same tree; the export carries the state in a `content()`/`rebuild()`
+  pair, so a window loop re-renders when a callback runs.
 - NetBeans: **Preview UI** selects and inspects as well as paints. A click on
   the canvas (or a row of the tree) answers the deepest widget under the point,
   outlines it and fills an inspector with its kind, frame, child count and the
   commands it paints -- the geometry is still the program's own display list.
-- NetBeans: **Design UI** opens a visual designer. A palette adds widgets to
-  the selected container, Delete/Up/Down edit the tree, a label field renames
-  a leaf, and **Export to Oskel** writes `<name>-ui.oskl` beside the source
-  without overwriting an existing file. Every edit writes the generated
-  program, runs it with `--dump` and paints the dump, so the canvas is the
-  real `std.ui` layout and the export builds the same tree.
+- NetBeans: **Design UI** opens a visual designer. A palette of seventeen
+  leaves and four containers (`Column`, `Row`, `Card`, `Panel`) adds widgets to
+  the selected container, Delete/Up/Down/Duplicate edit the tree, a label field
+  renames a text-bearing widget, and **Export to Oskel** writes
+  `<name>-ui.oskl` beside the source without overwriting an existing file. A
+  click on the canvas selects the widget and interacts with it (a toggle flips,
+  a slider takes the pointer's position), and the export carries that state in a
+  `content()`/`rebuild()` pair. Every edit writes the generated program, runs it
+  with `--dump` and paints the dump, so the canvas is the real `std.ui` layout
+  and the export builds the same tree.
 - NetBeans: **Preview UI** runs an Oskel file with `--dump` and paints its
   display list (`std.ui.commands`) in a tab, with the widget tree
   (`std.ui.describe`) beside it. The dump is the program's own output, so the
@@ -875,6 +903,22 @@ may change between minor versions.
 
 ### Changed
 
+- **The loop register promotion covers an `int` global.** A loop whose body
+  keeps its accumulator in a top-level `var` -- the shape every script has --
+  now holds the value in a register for the whole body and publishes the global
+  table once, at the exit label, instead of a load and a store per turn. The
+  gate is a proof over the whole chunk: every `SETGLOBAL` of the name must store
+  a slot the type analysis proves is an `int` (a greatest fixed point, so
+  `acc = acc + i` grounds itself in its own initialiser and one non-int write
+  anywhere disqualifies the name everywhere), and the loop's own read must be
+  one the compiler proved assigned, because an unset global is `nil`, not `0`.
+  A loop with a `CALL` in it stays on the table, and so does a global a closure
+  writes with a non-int. The 10 000 000-iteration `acc = acc * 2 + 1` benchmark
+  measures 41.6 ms with the global against 42.2 ms with the local (it was
+  69.8 ms against 12.3 ms), and a 20 000 000-iteration accumulator goes from
+  155.0 ms to 18.1 ms. The VM and WebAssembly are untouched, and
+  `tests/native_build_loop_globals.oskl` compares the three byte for byte.
+
 - **The proven-int fast path also covers `&`, `|` and `^`.** The three are
   int-only and never fail, so for a pair the analysis proved the inline body
   *is* the helper: the payloads combine and the tag stays `Int`. 8 bytes per
@@ -966,6 +1010,14 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
+
+- **A callback's returned struct names the missing field in a native image.**
+  The hosted AOT backend used to stop at `the struct returned by a callback is
+  missing field`, while the VM appends the field name and, for a nested struct,
+  its whole path (`the struct returned by a callback, field 'p' is missing
+  field 'y'`). The per-field sentences are interned in the image, and the
+  callback-struct parity fixture covers the top-level, nested and shape-mismatch
+  cases on the VM and the binary.
 
 - **A parameter annotation is not a type proof.** `slotTypes` seeded every
   parameter declared `int` as provably an integer, and the promoted loop reads a

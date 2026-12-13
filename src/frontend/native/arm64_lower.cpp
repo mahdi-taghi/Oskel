@@ -97,6 +97,7 @@ struct Runtime {
   Encoder::Label notOp;
   Encoder::Label bnot;
   Encoder::Label printBody;
+  Encoder::Label toStr;  // str()/$str() builtin body
   Encoder::Label formatDouble;
   Encoder::Label packRest;
   Encoder::Label arrayNew;    // AotArray* oskel_array_new(long capacity)
@@ -118,6 +119,7 @@ struct Runtime {
   Message divZero;
   Message undefinedVar;
   Message printBad;
+  Message toStrBad;
   Message indexFail;
   Message memberFail;
   Message boundsFail;
@@ -201,6 +203,8 @@ struct GlobalPlan {
   std::unordered_map<std::string, int> slot;
   int count = 0;
   int printSlot = -1;
+  int strSlot = -1;
+  int dollarStrSlot = -1;
 };
 
 const std::string& nameOf(const Bytecode& proto, int index) {
@@ -884,6 +888,167 @@ void emitPrint(Encoder& e, const Runtime& rt, const Message& space, const Messag
 
   e.bind(printBad);
   emitFailCall(e, rt.fail, rt.printBad);
+}
+
+// `AotValue oskel_to_str(AotValue* args, long argc, AotValue self)`: the
+// `str`/`$str` builtin. It renders its one argument exactly like `print`
+// renders a value (a string is shared, everything else is formatted into a
+// fresh `AotString`) and answers `(Str, AotString*)`.
+std::size_t emitToStr(Encoder& e, const Runtime& rt, const Message& trueText,
+                      const Message& falseText, const Message& nilText, const Message& fnText,
+                      const Message& arity) {
+  Encoder::Label isStr = e.newLabel();
+  Encoder::Label isInt = e.newLabel();
+  Encoder::Label isFloat = e.newLabel();
+  Encoder::Label isBool = e.newLabel();
+  Encoder::Label boolFalse = e.newLabel();
+  Encoder::Label isNil = e.newLabel();
+  Encoder::Label isFunc = e.newLabel();
+  Encoder::Label funcPlain = e.newLabel();
+  Encoder::Label build = e.newLabel();
+  Encoder::Label copyLoop = e.newLabel();
+  Encoder::Label copyDone = e.newLabel();
+  Encoder::Label finish = e.newLabel();
+  Encoder::Label bad = e.newLabel();
+  Encoder::Label arityFail = e.newLabel();
+  Encoder::Label intPositive = e.newLabel();
+  Encoder::Label intDigits = e.newLabel();
+  Encoder::Label intLoop = e.newLabel();
+  Encoder::Label intNoSign = e.newLabel();
+
+  e.bind(rt.toStr);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.subImm(31, 31, 96);  // the number buffer
+  e.movReg(19, 0);       // args
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, arityFail);
+  e.ldrUoff(20, 19, 0);  // tag
+  e.ldrUoff(21, 19, 8);  // payload
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagStr));
+  e.bCond(Encoder::Eq, isStr);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Eq, isInt);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagBool));
+  e.bCond(Encoder::Eq, isBool);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagNil));
+  e.bCond(Encoder::Eq, isNil);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagFunc));
+  e.bCond(Encoder::Eq, isFunc);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagFloat));
+  e.bCond(Encoder::Eq, isFloat);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagDouble));
+  e.bCond(Encoder::Eq, isFloat);
+  e.b(bad);
+
+  // A string is already its own text; share it instead of copying.
+  e.bind(isStr);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 21);
+  e.b(finish);
+
+  e.bind(isInt);
+  e.addImm(10, 31, 96);  // end of the buffer
+  e.movReg(11, 10);      // cursor
+  e.movReg(12, 21);      // value
+  e.cmpImm(12, 0);
+  e.bCond(Encoder::Ge, intPositive);
+  e.movz(13, 1);
+  e.neg(12, 12);
+  e.b(intDigits);
+  e.bind(intPositive);
+  e.movz(13, 0);
+  e.bind(intDigits);
+  e.movz(14, 10);
+  e.bind(intLoop);
+  e.udiv(15, 12, 14);
+  e.msub(16, 15, 14, 12);
+  e.addImm(16, 16, 48);
+  e.subImm(11, 11, 1);
+  e.strb(16, 11, 0);
+  e.movReg(12, 15);
+  e.cbnz(12, intLoop);
+  e.cbz(13, intNoSign);
+  e.subImm(11, 11, 1);
+  e.movz(16, 45);  // '-'
+  e.strb(16, 11, 0);
+  e.bind(intNoSign);
+  e.movReg(1, 11);
+  e.subReg(2, 10, 11);
+  e.b(build);
+
+  e.bind(isFloat);
+  e.movReg(0, 20);
+  e.movReg(1, 21);
+  e.addImm(2, 31, 0);
+  e.bl(rt.formatDouble);
+  e.movReg(2, 0);
+  e.addImm(1, 31, 0);
+  e.b(build);
+
+  e.bind(isBool);
+  e.cbz(21, boolFalse);
+  e.adr(1, trueText.label);
+  e.movImm64(2, trueText.text.size());
+  e.b(build);
+  e.bind(boolFalse);
+  e.adr(1, falseText.label);
+  e.movImm64(2, falseText.text.size());
+  e.b(build);
+
+  e.bind(isNil);
+  e.adr(1, nilText.label);
+  e.movImm64(2, nilText.text.size());
+  e.b(build);
+
+  e.bind(isFunc);
+  e.ldrUoff(9, 21, 24);
+  e.cbz(9, funcPlain);
+  e.ldrUoff(2, 9, 0);
+  e.addImm(1, 9, 8);
+  e.b(build);
+  e.bind(funcPlain);
+  e.adr(1, fnText.label);
+  e.movImm64(2, fnText.text.size());
+  e.b(build);
+
+  // Copy `(x1, x2)` into a fresh `AotString` and answer `(Str, string)`.
+  e.bind(build);
+  e.movReg(22, 1);
+  e.movReg(23, 2);
+  e.addImm(0, 23, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  const std::size_t mallocCall = e.blExternal();
+  e.movReg(24, 0);
+  e.strUoff(23, 24, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.movz(11, 0);
+  e.bind(copyLoop);
+  e.cmpReg(11, 23);
+  e.bCond(Encoder::Ge, copyDone);
+  e.addReg(12, 22, 11);
+  e.ldrb(13, 12, 0);
+  e.addReg(14, 24, 11);
+  e.strb(13, 14, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.addImm(11, 11, 1);
+  e.b(copyLoop);
+  e.bind(copyDone);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 24);
+  e.b(finish);
+
+  e.bind(finish);
+  e.addImm(31, 31, 96);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+
+  e.bind(arityFail);
+  emitArityFailCall(e, rt.arityFail, arity);
+  e.bind(bad);
+  emitFailCall(e, rt.fail, rt.toStrBad);
+  return mallocCall;
 }
 
 struct FormatCalls {
@@ -3186,9 +3351,14 @@ void collectGlobalsWalk(const Bytecode& proto, GlobalPlan& plan) {
     if (ins.op == OpCode::SETGLOBAL) slotFor(nameOf(proto, ins.b));
   }
   for (const Instruction& ins : proto.code) {
-    if (ins.op == OpCode::GETGLOBAL && nameOf(proto, ins.b) == "print") {
+    if (ins.op != OpCode::GETGLOBAL) continue;
+    const std::string& name = nameOf(proto, ins.b);
+    if (name == "print")
       plan.printSlot = slotFor("print");
-    }
+    else if (name == "str")
+      plan.strSlot = slotFor("str");
+    else if (name == "$str")
+      plan.dollarStrSlot = slotFor("$str");
   }
   for (const auto& child : proto.children) collectGlobalsWalk(*child, plan);
 }
@@ -3223,8 +3393,12 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
   std::uint32_t globalsFrame = 0;
   if (globals.count > 0) {
     const std::uint32_t globalsBytes = static_cast<std::uint32_t>(kSlotSize * globals.count);
-    globalsFrame = globalsBytes + 32;
-    adjustStack(e, globalsFrame, false);  // the table and the `print` closure
+    int closures = 0;
+    if (globals.printSlot >= 0) ++closures;
+    if (globals.strSlot >= 0) ++closures;
+    if (globals.dollarStrSlot >= 0) ++closures;
+    globalsFrame = globalsBytes + 32 * static_cast<std::uint32_t>(closures);
+    adjustStack(e, globalsFrame, false);  // the table and the builtin closures
     e.addImm(kGlobalsBase, 31, 0);        // mov x22, sp
     for (int i = 0; i < globals.count; ++i) {
       e.movImm64(10, kTagUnset);
@@ -3232,19 +3406,23 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
       e.movz(10, 0);
       e.strUoff(10, kGlobalsBase, static_cast<std::uint32_t>(kSlotSize * i + kSlotPayload));
     }
-    if (globals.printSlot >= 0) {
-      addConstant(e, 9, kGlobalsBase, globalsBytes);  // the closure
-      e.adr(10, rt.printBody);
+    int closureIndex = 0;
+    const auto seed = [&](int slot, Encoder::Label body) {
+      addConstant(e, 9, kGlobalsBase, globalsBytes + 32 * static_cast<std::uint32_t>(closureIndex));
+      e.adr(10, body);
       e.strUoff(10, 9, 0);
       e.movz(10, 0);
       e.strUoff(10, 9, 8);
       e.strUoff(10, 9, 16);
       e.strUoff(10, 9, 24);
       e.movz(10, static_cast<std::uint16_t>(kTagFunc));
-      e.strUoff(10, kGlobalsBase, static_cast<std::uint32_t>(kSlotSize * globals.printSlot));
-      e.strUoff(9, kGlobalsBase,
-                static_cast<std::uint32_t>(kSlotSize * globals.printSlot + kSlotPayload));
-    }
+      e.strUoff(10, kGlobalsBase, static_cast<std::uint32_t>(kSlotSize * slot));
+      e.strUoff(9, kGlobalsBase, static_cast<std::uint32_t>(kSlotSize * slot + kSlotPayload));
+      ++closureIndex;
+    };
+    if (globals.printSlot >= 0) seed(globals.printSlot, rt.printBody);
+    if (globals.strSlot >= 0) seed(globals.strSlot, rt.toStr);
+    if (globals.dollarStrSlot >= 0) seed(globals.dollarStrSlot, rt.toStr);
   }
   e.bl(program);
   e.movz(0, 0);
@@ -3384,6 +3562,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.notOp = e.newLabel();
   rt.bnot = e.newLabel();
   rt.printBody = e.newLabel();
+  rt.toStr = e.newLabel();
 
   std::vector<Blob> blobs;
   rt.notCallable = addMessage(e, blobs, "arm64: cannot call a value that is not a function");
@@ -3391,6 +3570,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.divZero = addMessage(e, blobs, "arm64: division by zero");
   rt.undefinedVar = addMessage(e, blobs, "arm64: undefined variable");
   rt.printBad = addMessage(e, blobs, "arm64: print cannot render this value yet");
+  rt.toStrBad = addMessage(e, blobs, "arm64: str cannot convert this value yet");
   rt.indexFail = addMessage(e, blobs, "arm64: cannot index this value yet");
   rt.memberFail = addMessage(e, blobs, "arm64: this member is not lowered yet");
   rt.boundsFail = addMessage(e, blobs, "arm64: an array index is out of range");
@@ -3446,6 +3626,8 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   const Message fmtDouble = addMessage(e, blobs, std::string("%.*g\0", 5));
   const FormatCalls fmtCalls = emitFormatDouble(e, rt.formatDouble, fmtDouble);
   emitPrint(e, rt, space, newline, trueText, falseText, nilText, fnText);
+  const Message strArity = addMessage(e, blobs, "str() expects 1 argument");
+  const std::size_t toStrMalloc = emitToStr(e, rt, trueText, falseText, nilText, fnText, strArity);
   const std::size_t closureMalloc = emitClosure(e, rt.closure);
   const std::size_t cellMalloc = emitCellNew(e, rt.cellNew);
   const std::size_t packMalloc = emitPackRest(e, rt.packRest);
@@ -3499,6 +3681,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
       ExternalRef{concatMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{stringIndexMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{stringStepMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{toStrMalloc, "malloc", true, RelocKind::Branch26},
   };
   return image;
 }
