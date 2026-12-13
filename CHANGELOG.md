@@ -20,6 +20,11 @@ may change between minor versions.
   `tests/153_std_collection_classes.oskl`,
   `tests/native_build_collection_classes.oskl` and
   `examples/collections_stdlib.oskl`.
+- **`std.encoding`, the text encodings.** RFC 4648 base32 (padding accepted
+  or omitted on read), Ascii85 with the `z` shortcut and the `<~`/`~>`
+  delimiters, and RFC 3492 punycode over one label, which is what turns a
+  non-ASCII host name into its `xn--` form. Every decoder refuses a character
+  outside its alphabet by name.
 - **`oskel fmt` walks a directory.** A directory argument now stands for every
   `.oskl` file below it, in sorted order, so `oskel-fmt --check std` is one
   command instead of a `find | xargs` pipeline. The walk skips `.git`,
