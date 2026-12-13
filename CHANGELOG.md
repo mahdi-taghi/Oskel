@@ -957,6 +957,14 @@ may change between minor versions.
 
 ### Fixed
 
+- **A callback's returned struct names the missing field in a native image.**
+  The hosted AOT backend used to stop at `the struct returned by a callback is
+  missing field`, while the VM appends the field name and, for a nested struct,
+  its whole path (`the struct returned by a callback, field 'p' is missing
+  field 'y'`). The per-field sentences are interned in the image, and the
+  callback-struct parity fixture covers the top-level, nested and shape-mismatch
+  cases on the VM and the binary.
+
 - **A parameter annotation is not a type proof.** `slotTypes` seeded every
   parameter declared `int` as provably an integer, and the promoted loop reads a
   proven slot as an unboxed int without its tag. A call through a value is
