@@ -1,29 +1,66 @@
 /**
- * Standard library: array and collection helpers.
+ * Standard library: array helpers and collection classes.
  *
  * Imported as `import std.collections;` (qualified: `std.collections.map`),
  * `import std.collections.*;` (unqualified: `map`), `import std.collections as c;`
  * or `import { map, filter } from std.collections;`.
  *
- * Why a module and not methods: the array methods (`map`, `filter`, `sort`, ...)
- * exist and both the VM and the AOT backend bind them. These are the same
- * operations as ordinary functions over the portable primitive surface, so they
- * also work on a backend that does not bind a method (WebAssembly today), and
- * they compose with the other free functions.
+ * The **functional helpers** (`map`, `filter`, `sort`, ...) are the same
+ * operations as the array methods, provided as ordinary functions over the
+ * portable primitive surface, so they compose with the other free functions
+ * and work on every backend.
  *
- * The module is pure Oskel over the portable primitive surface (indexing,
- * slicing, `len`, `str`, `panic`, `for ... in`, closures, `@MustUse`). It
- * deliberately avoids the methods and `pcall`/`error`, so it stays portable to
- * every backend.
+ * The **collection classes** live in their own PascalCase modules, so each is
+ * imported directly and binds the class itself (docs/language.md §18.6):
  *
- * Every function returns a **new** array or map and never mutates its input,
- * so a caller can keep the original and chain freely.
+ *   import std.collections.Stack;
+ *   import std.collections.Queue;
+ *   import std.collections.Deque;
+ *   import std.collections.Set;
+ *   import std.collections.Bag;
+ *   import std.collections.PriorityQueue;
+ *   import std.collections.LruCache;
+ *   import std.collections.RingBuffer;
+ *
+ * The facade re-exports them, so `import std.collections;` also exposes
+ * `std.collections.Stack(...)` and `import std.collections.*;` exposes
+ * `Stack(...)`. The facade binding is the constructor value; only the direct
+ * class-module import makes the class name a valid type annotation
+ * (`let s: Stack = Stack();`).
+ *
+ * The functional helpers are pure Oskel over the portable primitive surface
+ * (indexing, slicing, `len`, `str`, `for ... in`, closures, `@MustUse`) and
+ * deliberately avoid the methods and `pcall`/`error`, so they stay portable to
+ * every backend. The classes add `panic` for a read from an empty collection,
+ * which every backend seeds.
+ *
+ * Every helper returns a **new** array or map and never mutates its input, so
+ * a caller can keep the original and chain freely. The classes are stateful by
+ * design: a mutating method changes the instance and returns it for chaining,
+ * and `toArray()` always returns a copy.
  *
  * A `groupBy`/`countBy`/`uniqueBy`/`*By` key is compared and grouped through
  * `str`, because map keys must be strings (`docs/language.md` §10); `2` and
  * `"2"` therefore land in the same bucket, which is the useful default for a
- * grouping key.
+ * grouping key. `Set`, `Bag` and `LruCache` follow the same rule.
  */
+import std.collections.Stack as _Stack;
+import std.collections.Queue as _Queue;
+import std.collections.Deque as _Deque;
+import std.collections.Set as _Set;
+import std.collections.Bag as _Bag;
+import std.collections.PriorityQueue as _PriorityQueue;
+import std.collections.LruCache as _LruCache;
+import std.collections.RingBuffer as _RingBuffer;
+
+let Stack = _Stack;
+let Queue = _Queue;
+let Deque = _Deque;
+let Set = _Set;
+let Bag = _Bag;
+let PriorityQueue = _PriorityQueue;
+let LruCache = _LruCache;
+let RingBuffer = _RingBuffer;
 
 // --- mapping and filtering --------------------------------------------------
 

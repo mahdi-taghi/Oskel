@@ -604,8 +604,15 @@ previous one.
   stays on the portable primitive surface, so it also runs on WebAssembly; the
   VM, the AOT backend and the WASM backend bind the array methods, so either
   form works there.
-  See `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`
-  and the AOT fixture `tests/native_build_collections.oskl`.
+  The stateful collections are class modules under `std/collections/`:
+  `Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache` and
+  `RingBuffer`. Each PascalCase file is one public class, so
+  `import std.collections.Stack;` binds the class itself; the `std.collections`
+  facade re-exports all eight. They are plain Oskel over arrays, maps and
+  closures, so the three engines agree by construction.
+  See `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
+  `tests/152_std_collection_classes.oskl` and the AOT/WASM fixture
+  `tests/native_build_collection_classes.oskl`.
 - **Standard library: `std.strings`** — **done**: a pure-Oskel module of text
   helpers that the string methods do not express: `words`, `isBlank`, `countOf`,
   `indexOfAll`, `containsAll`, `containsAny`, `padBoth` and `truncate`. Every

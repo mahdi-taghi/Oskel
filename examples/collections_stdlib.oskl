@@ -100,3 +100,41 @@ print("busiest = ${len(busiest)} groups, largest ${len(busiest[0])}");
 // The import forms all reach the same functions.
 print("alias   = ${c.reverse([1, 2, 3])}");
 print("selective = ${sort([2, 1])} ${groupBy([1, 2, 3, 4], (x: any) => x % 2)}");
+
+// --- collection classes -----------------------------------------------------
+
+// The stateful collections are class modules (`std.collections.Stack`, ...).
+// The wildcard import above exposes them through the facade; a direct
+// `import std.collections.Stack;` would bind the class itself.
+let stack = Stack();
+stack.push("a").push("b");
+print("stack   = ${stack.toArray()} top=${stack.peek()}");
+
+let queue = Queue();
+queue.enqueue(1).enqueue(2).enqueue(3);
+print("queue   = ${queue.dequeue()} left=${queue.toArray()}");
+
+let regions = Set();
+for region in map(sales, (s: any) => s.region) {
+  regions.add(region);
+}
+print("set     = ${regions.size()} regions: ${regions.toArray()}");
+
+let regionBag = Bag();
+for sale in sales {
+  regionBag.add(sale.region);
+}
+print("bag     = ${regionBag.count("north")} north, ${regionBag.uniqueSize()} distinct");
+
+let amounts = PriorityQueue((a: any, b: any) => a < b);
+amounts.pushAll(map(sales, (s: any) => s.amount));
+print("pq      = ${amounts.toArray()}");
+
+let cache = LruCache(2);
+cache.put("a", 1).put("b", 2).get("a");
+cache.put("c", 3);
+print("lru     = ${cache.keys()} values=${cache.values()}");
+
+let ring = RingBuffer(3);
+ring.write(1).write(2).write(3).write(4);
+print("ring    = ${ring.toArray()}");

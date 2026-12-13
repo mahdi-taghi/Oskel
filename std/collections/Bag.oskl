@@ -1,0 +1,173 @@
+/**
+ * `std.collections.Bag` is a class module: one file, one public class. The
+ * PascalCase file name is what makes `import std.collections.Bag;` bind the
+ * class itself instead of the module table (docs/language.md §18.6).
+ *
+ * A multiset: a set that remembers how many times each value was added.
+ *
+ *   import std.collections.Bag;
+ *
+ *   let b = Bag();
+ *   b.add("a").add("a").add("b");
+ *   b.count("a")     // 2
+ *   b.size()         // 3
+ *   b.uniqueSize()   // 2
+ *   b.toArray()      // ["a", "a", "b"]
+ *
+ * Membership is decided by `str(value)`, like `std.collections.Set`, so `1`
+ * and `"1"` are one entry. The original values are kept in first-seen order.
+ */
+
+/** A multiset that counts each distinct value. */
+class Bag {
+  /** `str(value)` -> how many times it was added. */
+  _counts: map = {};
+  /** `str(value)` -> the original value. */
+  _values: map = {};
+  /** The total number of additions still live. */
+  _size: int = 0;
+
+  // Drops one key from both tables, preserving the first-seen order of the
+  // survivors.
+  fn _drop(key: string): void {
+    let counts = {};
+    let values = {};
+    for k, v in self._values {
+      if (k != key) {
+        counts[k] = self._counts[k];
+        values[k] = v;
+      }
+    }
+    self._counts = counts;
+    self._values = values;
+  }
+
+  /** Adds one `value` and returns the bag. */
+  fn add(value: any): Bag {
+    return self.addN(value, 1);
+  }
+
+  /** Adds `n` copies of `value` and returns the bag (a non-positive `n` is a no-op). */
+  fn addN(value: any, n: int): Bag {
+    if (n <= 0) {
+      return self;
+    }
+    let key = str(value);
+    let current = self._counts[key];
+    if (current == nil) {
+      self._values[key] = value;
+      self._counts[key] = n;
+    } else {
+      self._counts[key] = current + n;
+    }
+    self._size = self._size + n;
+    return self;
+  }
+
+  /** How many copies of `value` the bag holds. */
+  fn count(value: any): int {
+    let n = self._counts[str(value)];
+    return n == nil ? 0 : n;
+  }
+
+  /** True when the bag holds at least one `value`. */
+  fn contains(value: any): bool {
+    return self.count(value) > 0;
+  }
+
+  /** Removes one copy of `value`; returns whether it was present. */
+  fn remove(value: any): bool {
+    let key = str(value);
+    let n = self._counts[key];
+    if (n == nil) {
+      return false;
+    }
+    if (n == 1) {
+      self._drop(key);
+    } else {
+      self._counts[key] = n - 1;
+    }
+    self._size = self._size - 1;
+    return true;
+  }
+
+  /** Removes every copy of `value`; returns whether it was present. */
+  fn removeAll(value: any): bool {
+    let key = str(value);
+    let n = self._counts[key];
+    if (n == nil) {
+      return false;
+    }
+    self._drop(key);
+    self._size = self._size - n;
+    return true;
+  }
+
+  /** The total number of additions still live. */
+  fn size(): int {
+    return self._size;
+  }
+
+  /** How many distinct values the bag holds. */
+  fn uniqueSize(): int {
+    return len(self._values);
+  }
+
+  /** True when the bag holds nothing. */
+  fn isEmpty(): bool {
+    return self._size == 0;
+  }
+
+  /** Empties the bag and returns it. */
+  fn clear(): Bag {
+    self._counts = {};
+    self._values = {};
+    self._size = 0;
+    return self;
+  }
+
+  /** Every occurrence, first-seen order. */
+  fn toArray(): array {
+    let out = [];
+    for k, v in self._values {
+      let n = self._counts[k];
+      var i = 0;
+      while (i < n) {
+        out[len(out)] = v;
+        i = i + 1;
+      }
+    }
+    return out;
+  }
+
+  /** One copy of each distinct value, first-seen order. */
+  fn unique(): array {
+    let out = [];
+    for k, v in self._values {
+      out[len(out)] = v;
+    }
+    return out;
+  }
+
+  /** A map from `str(value)` to how many copies the bag holds. */
+  fn toMap(): map {
+    let out = {};
+    for k in self._values {
+      out[k] = self._counts[k];
+    }
+    return out;
+  }
+
+  /** Calls `f(element)` once per occurrence, first-seen order. */
+  fn each(f: function): Bag {
+    for k, v in self._values {
+      let n = self._counts[k];
+      var i = 0;
+      while (i < n) {
+        f(v);
+        i = i + 1;
+      }
+    }
+    return self;
+  }
+}

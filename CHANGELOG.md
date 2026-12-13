@@ -10,6 +10,13 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections`: collection classes.** `Stack`, `Queue`, `Deque`, `Set`,
+  `Bag`, `PriorityQueue`, `LruCache` and `RingBuffer` are class modules under
+  `std/collections/`, so `import std.collections.Stack;` binds the class itself
+  and the `std.collections` facade re-exports every one. The classes are plain
+  Oskel over arrays, maps and closures, so the VM, the AOT backend and
+  WebAssembly print the same lines (`tests/152_std_collection_classes.oskl`,
+  `tests/native_build_collection_classes.oskl`).
 - NetBeans: a project answers *Rebuild* (`clean` then `build`) and the project
   menu has **Check Project**, which runs `oskelp check` over the whole project
   -- the one project command the platform has no standard action for.
