@@ -10,6 +10,18 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`trim*`, the no-separator `split()` and `std.strings` use Unicode
+  whitespace.** The four string methods stripped and split on ASCII
+  whitespace only, so a no-break space, an em space or an ideographic space
+  was an ordinary character. They now use the Unicode White_Space property
+  (U+0009..U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000..U+200A,
+  U+2028..U+2029, U+202F, U+205F, U+3000), which `include/unicode_space.h`
+  owns and the VM, the x86-64 runtime and the WebAssembly module all read.
+  `std.strings.words`, `isBlank` and `title` follow the same family. A code
+  point that is not White_Space (a zero-width space, a byte-order mark) is
+  still an ordinary character. `tests/154_unicode_whitespace.oskl` and the
+  shared `tests/native_build_string_methods.oskl` pin the VM, the compiled
+  image and the module.
 - **`std.collections`: collection classes.** `Stack`, `Queue`, `Deque`, `Set`,
   `Bag`, `PriorityQueue`, `LruCache` and `RingBuffer` are class modules under
   `std/collections/`, so `import std.collections.Stack;` binds the class itself

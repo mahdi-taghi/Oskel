@@ -21,6 +21,7 @@
 #include "native/methods.h"
 #include "native/value.h"
 #include "unicode_case.h"
+#include "unicode_space.h"
 
 namespace messages = native::messages;
 
@@ -1010,9 +1011,8 @@ struct Runtime {
                 fmtInt = 0, fmtDouble = 0, fmtRange = 0, toStr = 0, quote = 0, reprStr = 0,
                 truthy = 0, iterStep = 0, typeName = 0, fmtFunc = 0, memberGet = 0, memberSet = 0,
                 callValue = 0, utf8ByteOffset = 0, indexGet = 0, indexSet = 0;
-  std::uint32_t utf8SeqLen = 0, decodeCodePoint = 0, encodeUtf8 = 0,
-                caseLookup = 0, caseMap = 0, strFind = 0, strSliceBytes = 0,
-                strReverse = 0;
+  std::uint32_t utf8SeqLen = 0, decodeCodePoint = 0, unicodeSpace = 0, encodeUtf8 = 0,
+                caseLookup = 0, caseMap = 0, strFind = 0, strSliceBytes = 0, strReverse = 0;
   std::uint32_t newArray = 0, newMap = 0, arrayPush = 0, arrayGet = 0,
                 arraySet = 0, mapFind = 0, mapSet = 0, mapGet = 0,
                 mapDelete = 0, mapClear = 0, equals = 0, toStrDepth = 0,
@@ -1577,6 +1577,7 @@ struct Runtime {
   std::uint32_t emitUtf8Len();
   std::uint32_t emitUtf8SeqLen();
   std::uint32_t emitDecodeCodePoint();
+  std::uint32_t emitIsUnicodeSpaceCp();
   std::uint32_t emitEncodeUtf8();
   std::uint32_t emitCaseLookup();
   std::uint32_t emitCaseMap();
@@ -4950,6 +4951,31 @@ std::uint32_t Runtime::emitDecodeCodePoint() {
   f.end();
   f.end();
   f.end();
+  return index;
+}
+
+// `int is_unicode_space_cp(int cp)`: 1 when the code point is Unicode
+// White_Space, the predicate `trim*` and the no-separator `split()` share with
+// the VM and the x86-64 backend (the range table lives in `unicode_space.h`).
+std::uint32_t Runtime::emitIsUnicodeSpaceCp() {
+  std::uint32_t type = m.typeFor({kI32}, {kI32});
+  std::uint32_t index = m.reserveFunction(type);
+  Func f(m, index, {kI32});
+  auto term = [&](std::size_t which) {
+    f.lget(0);
+    f.i32c(static_cast<std::int32_t>(kUnicodeSpaceRanges[which].first));
+    f.i32GeU();
+    f.lget(0);
+    f.i32c(static_cast<std::int32_t>(kUnicodeSpaceRanges[which].last));
+    f.i32LeU();
+    f.i32And();
+  };
+  term(0);
+  for (std::size_t i = 1; i < kUnicodeSpaceRangeCount; ++i) {
+    term(i);
+    f.i32Or();
+  }
+  f.ret();
   return index;
 }
 
@@ -9113,18 +9139,21 @@ void Runtime::emitStringMethods() {
     f.i64ExtendI32U();
     f.ret();
   };
-  auto isSpace = [](Func& f, std::uint32_t b) {
-    f.lget(b);
-    f.i32c(0x20);
-    f.i32Eq();
-    f.lget(b);
-    f.i32c(0x09);
-    f.i32GeU();
-    f.lget(b);
-    f.i32c(0x0D);
-    f.i32LeU();
-    f.i32And();
-    f.i32Or();
+  // The code point at `offset` of `header`: its byte length in `seqLen` and the
+  // Unicode-whitespace flag on the stack.
+  auto spaceLen = [&](Func& f, std::uint32_t header, std::uint32_t offset, std::uint32_t seqLen) {
+    f.lget(header);
+    f.i32c(8);
+    f.i32Add();
+    f.lget(offset);
+    f.i32Add();
+    f.i32Load8u(0);
+    f.call(utf8SeqLen);
+    f.lset(seqLen);
+    f.lget(header);
+    f.lget(offset);
+    f.call(decodeCodePoint);
+    f.call(unicodeSpace);
   };
   auto arity0 = [&](Func& f, std::uint64_t selector) {
     f.lget(1);
@@ -9203,7 +9232,7 @@ void Runtime::emitStringMethods() {
     Func f(m, methodHelpers[kMethodStrTrimStart], {kI32, kI32, kI64, kI64});
     std::uint32_t header = f.addLocal(kI32), recvTag = f.addLocal(kI64),
                   recvPayload = f.addLocal(kI64), start = f.addLocal(kI32), len = f.addLocal(kI32),
-                  b = f.addLocal(kI32), result = f.addLocal(kI32);
+                  seqLen = f.addLocal(kI32), result = f.addLocal(kI32);
     arity0(f, kMethodStrTrimStart);
     emitReadReceiver(f, header, recvTag, recvPayload);
     f.lget(header);
@@ -9217,18 +9246,11 @@ void Runtime::emitStringMethods() {
     f.lget(len);
     f.i32GeU();
     f.brIf(1);
-    f.lget(header);
-    f.i32c(8);
-    f.i32Add();
-    f.lget(start);
-    f.i32Add();
-    f.i32Load8u(0);
-    f.lset(b);
-    isSpace(f, b);
+    spaceLen(f, header, start, seqLen);
     f.i32Eqz();
     f.brIf(1);
     f.lget(start);
-    f.i32c(1);
+    f.lget(seqLen);
     f.i32Add();
     f.lset(start);
     f.br(0);
@@ -9246,8 +9268,8 @@ void Runtime::emitStringMethods() {
   {
     Func f(m, methodHelpers[kMethodStrTrimEnd], {kI32, kI32, kI64, kI64});
     std::uint32_t header = f.addLocal(kI32), recvTag = f.addLocal(kI64),
-                  recvPayload = f.addLocal(kI64), end = f.addLocal(kI32), b = f.addLocal(kI32),
-                  result = f.addLocal(kI32);
+                  recvPayload = f.addLocal(kI64), end = f.addLocal(kI32), pos = f.addLocal(kI32),
+                  seqLen = f.addLocal(kI32), result = f.addLocal(kI32);
     arity0(f, kMethodStrTrimEnd);
     emitReadReceiver(f, header, recvTag, recvPayload);
     f.lget(header);
@@ -9259,21 +9281,38 @@ void Runtime::emitStringMethods() {
     f.i32c(0);
     f.i32LeS();
     f.brIf(1);
+    f.lget(end);
+    f.i32c(1);
+    f.i32Sub();
+    f.lset(pos);
+    f.block();
+    f.loop();
+    f.lget(pos);
+    f.i32c(0);
+    f.i32LeS();
+    f.brIf(1);
     f.lget(header);
     f.i32c(8);
     f.i32Add();
-    f.lget(end);
+    f.lget(pos);
     f.i32Add();
+    f.i32Load8u(0);
+    f.i32c(0xC0);
+    f.i32And();
+    f.i32c(0x80);
+    f.i32Ne();
+    f.brIf(1);
+    f.lget(pos);
     f.i32c(1);
     f.i32Sub();
-    f.i32Load8u(0);
-    f.lset(b);
-    isSpace(f, b);
+    f.lset(pos);
+    f.br(0);
+    f.end();
+    f.end();
+    spaceLen(f, header, pos, seqLen);
     f.i32Eqz();
     f.brIf(1);
-    f.lget(end);
-    f.i32c(1);
-    f.i32Sub();
+    f.lget(pos);
     f.lset(end);
     f.br(0);
     f.end();
@@ -9289,7 +9328,7 @@ void Runtime::emitStringMethods() {
     Func f(m, methodHelpers[kMethodStrTrim], {kI32, kI32, kI64, kI64});
     std::uint32_t header = f.addLocal(kI32), recvTag = f.addLocal(kI64),
                   recvPayload = f.addLocal(kI64), start = f.addLocal(kI32), end = f.addLocal(kI32),
-                  b = f.addLocal(kI32), result = f.addLocal(kI32);
+                  pos = f.addLocal(kI32), seqLen = f.addLocal(kI32), result = f.addLocal(kI32);
     arity0(f, kMethodStrTrim);
     emitReadReceiver(f, header, recvTag, recvPayload);
     f.lget(header);
@@ -9303,18 +9342,11 @@ void Runtime::emitStringMethods() {
     f.lget(end);
     f.i32GeU();
     f.brIf(1);
-    f.lget(header);
-    f.i32c(8);
-    f.i32Add();
-    f.lget(start);
-    f.i32Add();
-    f.i32Load8u(0);
-    f.lset(b);
-    isSpace(f, b);
+    spaceLen(f, header, start, seqLen);
     f.i32Eqz();
     f.brIf(1);
     f.lget(start);
-    f.i32c(1);
+    f.lget(seqLen);
     f.i32Add();
     f.lset(start);
     f.br(0);
@@ -9324,23 +9356,40 @@ void Runtime::emitStringMethods() {
     f.loop();
     f.lget(end);
     f.lget(start);
-    f.i32LeS();
+    f.i32LeU();
+    f.brIf(1);
+    f.lget(end);
+    f.i32c(1);
+    f.i32Sub();
+    f.lset(pos);
+    f.block();
+    f.loop();
+    f.lget(pos);
+    f.lget(start);
+    f.i32LeU();
     f.brIf(1);
     f.lget(header);
     f.i32c(8);
     f.i32Add();
-    f.lget(end);
+    f.lget(pos);
     f.i32Add();
+    f.i32Load8u(0);
+    f.i32c(0xC0);
+    f.i32And();
+    f.i32c(0x80);
+    f.i32Ne();
+    f.brIf(1);
+    f.lget(pos);
     f.i32c(1);
     f.i32Sub();
-    f.i32Load8u(0);
-    f.lset(b);
-    isSpace(f, b);
+    f.lset(pos);
+    f.br(0);
+    f.end();
+    f.end();
+    spaceLen(f, header, pos, seqLen);
     f.i32Eqz();
     f.brIf(1);
-    f.lget(end);
-    f.i32c(1);
-    f.i32Sub();
+    f.lget(pos);
     f.lset(end);
     f.br(0);
     f.end();
@@ -10246,7 +10295,7 @@ void Runtime::emitStringMethods() {
     Func f(m, methodHelpers[kMethodStrSplit], {kI32, kI32, kI64, kI64});
     std::uint32_t header = f.addLocal(kI32), recvTag = f.addLocal(kI64),
                   recvPayload = f.addLocal(kI64), result = f.addLocal(kI32), sep = f.addLocal(kI32),
-                  i = f.addLocal(kI32), start = f.addLocal(kI32), b = f.addLocal(kI32),
+                  i = f.addLocal(kI32), start = f.addLocal(kI32), seqLen = f.addLocal(kI32),
                   found = f.addLocal(kI32), off = f.addLocal(kI32), clen = f.addLocal(kI32),
                   len = f.addLocal(kI32);
     arity0to1(f, kMethodStrSplit);
@@ -10277,18 +10326,11 @@ void Runtime::emitStringMethods() {
     f.lget(len);
     f.i32GeU();
     f.brIf(1);
-    f.lget(header);
-    f.i32c(8);
-    f.i32Add();
-    f.lget(i);
-    f.i32Add();
-    f.i32Load8u(0);
-    f.lset(b);
-    isSpace(f, b);
+    spaceLen(f, header, i, seqLen);
     f.i32Eqz();
     f.brIf(1);
     f.lget(i);
-    f.i32c(1);
+    f.lget(seqLen);
     f.i32Add();
     f.lset(i);
     f.br(0);
@@ -10306,14 +10348,7 @@ void Runtime::emitStringMethods() {
     f.lget(len);
     f.i32GeU();
     f.brIf(1);
-    f.lget(header);
-    f.i32c(8);
-    f.i32Add();
-    f.lget(i);
-    f.i32Add();
-    f.i32Load8u(0);
-    f.lset(b);
-    isSpace(f, b);
+    spaceLen(f, header, i, seqLen);
     f.brIf(1);
     f.lget(i);
     f.i32c(1);
@@ -13885,6 +13920,7 @@ void Runtime::emitCore() {
   utf8ByteOffset = emitUtf8ByteOffset();
   utf8SeqLen = emitUtf8SeqLen();
   decodeCodePoint = emitDecodeCodePoint();
+  unicodeSpace = emitIsUnicodeSpaceCp();
   encodeUtf8 = emitEncodeUtf8();
   caseLookup = emitCaseLookup();
   caseMap = emitCaseMap();

@@ -3556,9 +3556,9 @@ assertEq(s[::-1], "olleh");
 | --- | --- |
 | `upper()` | Applies the Unicode simple uppercase mapping. |
 | `lower()` | Applies the Unicode simple lowercase mapping. |
-| `trim()` | Removes ASCII whitespace at the start and end. |
-| `trimStart()` | Removes ASCII whitespace at the start. |
-| `trimEnd()` | Removes ASCII whitespace at the end. |
+| `trim()` | Removes Unicode whitespace at the start and end. |
+| `trimStart()` | Removes Unicode whitespace at the start. |
+| `trimEnd()` | Removes Unicode whitespace at the end. |
 | `split(separator?)` | With no argument splits on whitespace; with `""` splits into characters. |
 | `lines()` | Splits on `\n` line breaks. |
 | `replace(search, replacement)` | Replaces all non-overlapping occurrences. |
@@ -3586,8 +3586,8 @@ Details:
   expands to several code points (for example `ß` -> `SS`, `İ` -> `i` plus a
   combining dot, the `ﬁ` ligature -> `FI`) has no simple mapping and is left
   unchanged. Greek final sigma is mapped to the ordinary small sigma.
-- `trim*` considers ASCII whitespace (`std::isspace`), not every Unicode space.
-- `split` with no argument breaks on runs of that same ASCII whitespace and keeps no leading or trailing empty field (`"  a  b  ".split()` is `["a", "b"]`, `"   ".split()` is `[]`); with a separator it keeps empty fields (`"a,,b".split(",")` is `["a", "", "b"]`).
+- `trim*` and the no-argument `split` consider the Unicode White_Space property, not just ASCII: a no-break space, an em space or an ideographic space is stripped and separates fields, while a zero-width space or a byte-order mark is an ordinary character.
+- `split` with no argument breaks on runs of that same whitespace and keeps no leading or trailing empty field (`"  a  b  ".split()` is `["a", "b"]`, `"   ".split()` is `[]`); with a separator it keeps empty fields (`"a,,b".split(",")` is `["a", "", "b"]`).
 - `lines` does not add an empty trailing line if the string ends with `\n`.
 - `indexOf` searches bytes but returns the index in code points.
 - `substr` counts code points; a negative `length` produces an empty string.
@@ -4723,7 +4723,7 @@ print(map(lines, l => truncate(l.trim(), 12, "...")));  // ["a long li...", "sho
 | Function | Description |
 | --- | --- |
 | `words(s)` | The non-empty runs of non-whitespace characters. |
-| `isBlank(s)` | `true` when the string is empty or only ASCII whitespace. |
+| `isBlank(s)` | `true` when the string is empty or only whitespace. |
 | `countOf(s, needle)` | How many non-overlapping occurrences `s` contains (`0` for an empty needle). |
 | `indexOfAll(s, needle)` | The code-point index of every non-overlapping occurrence (`[]` for an empty needle). |
 | `containsAll(s, needles)` | `true` when every needle occurs (`true` for an empty array). |
@@ -4736,9 +4736,9 @@ print(map(lines, l => truncate(l.trim(), 12, "...")));  // ["a long li...", "sho
 | `trimChars(s, chars)` / `trimStartChars` / `trimEndChars` | Trims the characters of the cutset `chars`. |
 
 Every length and index is a **code-point** count, so a multi-byte character
-counts as one. `words` and `isBlank` use the ASCII whitespace family `trim()`
-uses (space, tab, newline, carriage return, vertical tab, form feed); a Unicode
-space is an ordinary character, as it is for `trim()`. Case mapping stays with
+counts as one. `words`, `isBlank` and `title` use the same Unicode White_Space
+family as `trim()`: a no-break space or an ideographic space separates words,
+while a zero-width space does not. Case mapping stays with
 the `upper`/`lower` methods, which apply the Unicode simple mapping.
 
 `countOf` and `indexOfAll` do not overlap: `countOf("aaaa", "aa")` is `2`, not

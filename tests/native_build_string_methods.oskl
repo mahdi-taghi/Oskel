@@ -104,6 +104,24 @@ print("split chars   =", "abc".split(""));
 print("split chars sp=", "a b".split(""));
 print("split chars u =", "héllo".split(""));
 
+print("--- Unicode whitespace ---");
+let nbsp = "\u00A0";
+let em = "\u2003";
+let ideo = "\u3000";
+let nel = "\u0085";
+let zwsp = "\u200B";
+print("trim unicode  = [" + (nbsp + em + "hello" + ideo + nel).trim() + "]");
+print("trimStart uni = [" + (nbsp + em + "hello").trimStart() + "]");
+print("trimEnd uni   = [" + ("hello" + ideo + nel).trimEnd() + "]");
+print("trim all uni  = [" + (nbsp + em + ideo).trim() + "]");
+print("trim inner    = [" + (" a" + nbsp + "b ").trim() + "]");
+print("trim zwsp     = [" + ("a" + zwsp + "b").trim() + "]");
+print("split ws uni  =", ("a" + nbsp + "b" + em + "c").split());
+print("split ws mix  =", (" \t" + nbsp + "x" + ideo + " \n y ").split());
+print("split ws all  =", (nbsp + ideo).split());
+print("split ws zwsp =", ("a" + zwsp + "b").split());
+print("split ws word =", ("αβ" + nbsp + "γδ").split());
+
 print("--- lines ---");
 print("lines plain   =", "a\nb".lines());
 print("lines empty   =", "".lines());

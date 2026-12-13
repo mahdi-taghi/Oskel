@@ -16,6 +16,9 @@ import std.strings as t;
 import { truncate, words } from std.strings;
 
 print("words =", words("  a  bb\tccc "));
+print("wordsUni =", words("a\u00A0b\u2003c"));
+print("wordsZwsp =", words("a\u200Bb"));
+print("isBlankUni =", isBlank("\u00A0\u3000"), isBlank("\u200B"));
 print("wordsEmpty =", words("   "));
 print("isBlank =", isBlank(" \t\n"), isBlank(" a "));
 print("countOf =", countOf("banana", "an"), countOf("aaaa", "aa"), countOf("abc", ""));
