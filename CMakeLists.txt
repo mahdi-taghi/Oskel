@@ -3266,6 +3266,19 @@ if(BUILD_TESTING)
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_loop_registers.oskl"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
 
+    # PHASE 14.2b: the same promotion over an `int` global. The loop keeps the
+    # value in a register and publishes the global table once at the exit label,
+    # so every way out of the loop -- the condition, a `break`, the loop ending
+    # -- leaves the table holding what the loop computed. A global a closure
+    # writes with a string, or one a call inside the loop reads, stays on the
+    # table and has to agree with the VM all the same.
+    add_test(NAME oskel.build_binary_loop_globals
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_TEST_NAME=oskel.build_binary_loop_globals"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_loop_globals.oskl"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
+
     # PHASE 14.7: a `for-in` over an array walks it by index inline; the fixture
     # also pins that every other iterable stays on the generic helper.
     add_test(NAME oskel.build_binary_for_in
@@ -5128,6 +5141,18 @@ endif()
         "-DOSKEL_TEST_NAME=oskel.build_wasm_math_builtins"
         "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_wasm_math_builtins.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
+    # The promoted loop over a global is an x86-64 backend decision; the module
+    # has no such promotion, and the fixture proves the two agree.
+    add_test(NAME oskel.build_wasm_loop_globals
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_loop_globals"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_loop_globals.oskl"
         "-DNODE_EXE=${OSKEL_NODE_EXE}"
         "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
         "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
