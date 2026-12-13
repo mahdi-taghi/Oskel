@@ -126,9 +126,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    same wrapping as `intPow`; a negative or variable exponent and a float base
    stay interpreted.
 
-10. **[P2]** `successors` adds `in.jump` even when it is negative or beyond the
-    end; filtered later in the fixpoint, but fragile.
-
 13. **[P2]** The 1.0 performance bar is not recorded. The measurements live in
     §6 (PHASE 14): `fib` 22 ms, `arith` 8 ms, a call ~8.4 ns fixed plus
     3.3 ns/arg. Either commit to a target (for example `fib` under 15 ms) and
