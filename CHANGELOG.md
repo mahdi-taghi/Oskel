@@ -101,22 +101,29 @@ may change between minor versions.
   answers the deepest widget under the point; the geometry is the program's
   own output, so the preview cannot disagree with the file.
 - VS Code: **Oskel: Design UI** opens a designer in a webview -- a palette of
-  thirteen leaves and the two containers, the canvas the design lays out, the
-  widget tree, a `Label` field that renames the selected widget and Export to
-  Oskel. Every edit writes the generated program, runs it with `--dump` and
-  paints the dump, so the canvas and the exported `<name>-ui.oskl` are the same
-  tree.
+  seventeen leaves and four containers (`Column`, `Row`, `Card`, `Panel`), the
+  canvas the design lays out, the widget tree, a `Label` field that renames the
+  selected widget, `Duplicate` and Export to Oskel. A `Card` and a `Panel` hold
+  one child (`Add` replaces it, `Delete` keeps it), and a click on a
+  `Checkbox`/`Switch`/`Chip` toggles it while a click on a `Slider` sets its
+  value from the pointer. Every edit writes the generated program, runs it with
+  `--dump` and paints the dump, so the canvas and the exported `<name>-ui.oskl`
+  are the same tree; the export carries the state in a `content()`/`rebuild()`
+  pair, so a window loop re-renders when a callback runs.
 - NetBeans: **Preview UI** selects and inspects as well as paints. A click on
   the canvas (or a row of the tree) answers the deepest widget under the point,
   outlines it and fills an inspector with its kind, frame, child count and the
   commands it paints -- the geometry is still the program's own display list.
-- NetBeans: **Design UI** opens a visual designer. A palette of thirteen
-  leaves and the two containers adds widgets to the selected container,
-  Delete/Up/Down edit the tree, a label field renames a text-bearing widget,
-  and **Export to Oskel** writes `<name>-ui.oskl` beside the source without
-  overwriting an existing file. Every edit writes the generated program, runs
-  it with `--dump` and paints the dump, so the canvas is the real `std.ui`
-  layout and the export builds the same tree.
+- NetBeans: **Design UI** opens a visual designer. A palette of seventeen
+  leaves and four containers (`Column`, `Row`, `Card`, `Panel`) adds widgets to
+  the selected container, Delete/Up/Down/Duplicate edit the tree, a label field
+  renames a text-bearing widget, and **Export to Oskel** writes
+  `<name>-ui.oskl` beside the source without overwriting an existing file. A
+  click on the canvas selects the widget and interacts with it (a toggle flips,
+  a slider takes the pointer's position), and the export carries that state in a
+  `content()`/`rebuild()` pair. Every edit writes the generated program, runs it
+  with `--dump` and paints the dump, so the canvas is the real `std.ui` layout
+  and the export builds the same tree.
 - NetBeans: **Preview UI** runs an Oskel file with `--dump` and paints its
   display list (`std.ui.commands`) in a tab, with the widget tree
   (`std.ui.describe`) beside it. The dump is the program's own output, so the
