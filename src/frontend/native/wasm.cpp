@@ -8851,7 +8851,7 @@ void Runtime::emitArrayMethods() {
   {
     Func f(m, methodHelpers[kMethodMapSet], {kI32, kI32, kI64, kI64});
     std::uint32_t header = f.addLocal(kI32), recvTag = f.addLocal(kI64),
-                  recvPayload = f.addLocal(kI64), keyPtr = f.addLocal(kI32);
+                  recvPayload = f.addLocal(kI64);
     f.lget(1);
     f.i32c(2);
     f.i32Ne();
