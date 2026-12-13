@@ -750,6 +750,13 @@ may change between minor versions.
 
 ### Changed
 
+- **The proven-int fast path also covers `&`, `|` and `^`.** The three are
+  int-only and never fail, so for a pair the analysis proved the inline body
+  *is* the helper: the payloads combine and the tag stays `Int`. 8 bytes per
+  site, 136 over the corpus. A shift keeps its call on purpose -- its range
+  check costs four instructions, which makes an inline two bytes longer than
+  `mov r8, selector; call`.
+
 - **The arithmetic and comparison fast paths skip the tag checks when the
   analysis proved both operands are ints.** `ADD`/`SUB`/`MUL` and the six
   comparisons already inlined the int case and jumped to the helper for

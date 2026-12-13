@@ -744,6 +744,34 @@ void callBinaryWithSelector(CodeGen& cg, CodeGen::Label helper, int lhs, int rhs
   storeValue(cg, dst, X64Reg::Rax, X64Reg::Rdx);
 }
 
+// `&`, `|` and `^` are int-only and never fail, so for a proven pair the
+// inline tier is the whole helper: the payloads combine and the tag stays
+// `Int`. A pair the analysis could not prove goes to the helper, which reports
+// the VM's two-operand message.
+void emitIntBitwise(CodeGen& cg, CodeGen::Label helper, int lhs, int rhs, int dst, AotBitwiseOp op,
+                    bool lhsInRegs, ValuePair lhsPair = kLeftPair, ValuePair rhsPair = kRightPair,
+                    bool provenInt = false) {
+  if (!provenInt) {
+    callBinaryWithSelector(cg, helper, lhs, rhs, dst, static_cast<std::int64_t>(op), lhsInRegs,
+                           lhsPair, rhsPair);
+    return;
+  }
+  if (!lhsInRegs) loadValue(cg, lhs, lhsPair.tag, lhsPair.payload);
+  loadValue(cg, rhs, rhsPair.tag, rhsPair.payload);
+  switch (op) {
+    case AotBitwiseOp::And:
+      cg.andReg(lhsPair.payload, rhsPair.payload);
+      break;
+    case AotBitwiseOp::Or:
+      cg.orReg(lhsPair.payload, rhsPair.payload);
+      break;
+    case AotBitwiseOp::Xor:
+      cg.xorReg(lhsPair.payload, rhsPair.payload);
+      break;
+  }
+  storeValue(cg, dst, lhsPair.tag, lhsPair.payload);
+}
+
 // The integer arithmetic a helper implements with a wrapping `add`/`sub`/`imul`
 // (see `emitArith`), inlined for the common `int op int` case. Both tag checks
 // run before anything is written, so a pair that is not int/int reaches the
@@ -4133,8 +4161,8 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
           instr.op == OpCode::BAND
               ? AotBitwiseOp::And
               : (instr.op == OpCode::BOR ? AotBitwiseOp::Or : AotBitwiseOp::Xor);
-      callBinaryWithSelector(cg, rt.bitwiseValues, instr.b, instr.c, instr.a,
-                             static_cast<std::int64_t>(op), lhsInRegs);
+      emitIntBitwise(cg, rt.bitwiseValues, instr.b, instr.c, instr.a, op, lhsInRegs, kLeftPair,
+                     kRightPair, provenInt(instr.b, instr.c));
       break;
     }
 
