@@ -18,6 +18,7 @@
 #include "native/messages.h"
 #include "runtime/runtime.h"
 #include "unicode_case.h"
+#include "unicode_space.h"
 
 using Args = std::vector<Value>&;
 namespace messages = native::messages;
@@ -258,6 +259,41 @@ uint32_t decodeCodePointAt(const std::string& text, size_t index, size_t& length
 uint32_t decodeFirstCodePoint(const std::string& ch) {
   size_t length = 0;
   return decodeCodePointAt(ch, 0, length);
+}
+
+// True when the code point starting at `index` is Unicode whitespace; `length`
+// receives the byte length of the sequence either way.
+bool isUnicodeSpaceAt(const std::string& text, size_t index, size_t& length) {
+  return isUnicodeSpace(decodeCodePointAt(text, index, length));
+}
+
+// Byte index of the first byte of the code point that ends at `end`
+// (exclusive). Continuation bytes are skipped backwards, so a multibyte
+// character is removed whole.
+size_t previousCodePointStart(const std::string& text, size_t end) {
+  size_t start = end - 1;
+  while (start > 0 && (static_cast<unsigned char>(text[start]) & 0xC0) == 0x80) --start;
+  return start;
+}
+
+// `trim*` over Unicode White_Space rather than the ASCII set `std::isspace`
+// covers. `side` selects which end to strip: -1 start, +1 end, 0 both.
+std::string trimUnicode(const std::string& text, int side) {
+  size_t begin = 0;
+  size_t end = text.size();
+  if (side <= 0) {
+    size_t length = 0;
+    while (begin < end && isUnicodeSpaceAt(text, begin, length)) begin += length;
+  }
+  if (side >= 0) {
+    while (end > begin) {
+      size_t start = previousCodePointStart(text, end);
+      size_t length = 0;
+      if (!isUnicodeSpaceAt(text, start, length)) break;
+      end = start;
+    }
+  }
+  return text.substr(begin, end - begin);
 }
 
 void sortItems(Runtime& in, std::vector<Value>& items, const Value* comparator,
@@ -650,25 +686,21 @@ bool bindString(Runtime& in, StringPtr receiver, const std::string& name, Value&
   if (name == "trim") {
     out = makeNative("string.trim", [text](Runtime& in, Args args) -> Value {
       need(in, "trim", args, 0);
-      return Value(trim(text));
+      return Value(trimUnicode(text, 0));
     });
     return true;
   }
   if (name == "trimStart") {
     out = makeNative("string.trimStart", [text](Runtime& in, Args args) -> Value {
       need(in, "trimStart", args, 0);
-      size_t start = 0;
-      while (start < text.size() && std::isspace(static_cast<unsigned char>(text[start]))) ++start;
-      return Value(text.substr(start));
+      return Value(trimUnicode(text, -1));
     });
     return true;
   }
   if (name == "trimEnd") {
     out = makeNative("string.trimEnd", [text](Runtime& in, Args args) -> Value {
       need(in, "trimEnd", args, 0);
-      size_t end = text.size();
-      while (end > 0 && std::isspace(static_cast<unsigned char>(text[end - 1]))) --end;
-      return Value(text.substr(0, end));
+      return Value(trimUnicode(text, 1));
     });
     return true;
   }
@@ -677,16 +709,19 @@ bool bindString(Runtime& in, StringPtr receiver, const std::string& name, Value&
       needBetween(in, "split", args, 0, 1);
       std::vector<Value> items;
       if (args.empty()) {
-        // Split on runs of ASCII whitespace, with no leading or trailing empty
-        // field. Done by hand so the separator matches `trim*` exactly, instead
-        // of `std::istringstream`, whose whitespace classification is
-        // locale-dependent and could disagree with `std::isspace`.
+        // Split on runs of Unicode whitespace, with no leading or trailing
+        // empty field, so the separator matches `trim*` exactly.
         size_t i = 0;
         while (i < text.size()) {
-          while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i]))) ++i;
+          size_t length = 0;
+          while (i < text.size() && isUnicodeSpaceAt(text, i, length)) i += length;
           if (i >= text.size()) break;
           size_t start = i;
-          while (i < text.size() && !std::isspace(static_cast<unsigned char>(text[i]))) ++i;
+          while (i < text.size()) {
+            size_t charLength = 0;
+            if (isUnicodeSpaceAt(text, i, charLength)) break;
+            i += charLength;
+          }
           items.emplace_back(text.substr(start, i - start));
         }
       } else {
