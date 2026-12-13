@@ -10,6 +10,12 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
+  render their argument exactly like `print` renders a value (a string is
+  shared, an int/bool/nil/float/double/function is formatted into a fresh
+  `AotString`), so `str(x)` and `${x}` work. `arm64_runtime_test` runs a
+  fixture over every scalar type and a function on an arm64 macOS host; the
+  images were also emulated under Unicorn and match the VM byte for byte.
 - **`x as T`: a checked downcast (BACKLOG item 43d).** `any` is the only
   dynamic type, and `as` is the checked way back out of it: the compiler tests
   `type(v) == "T"` -- the same comparison a `match` type pattern builds -- and
@@ -976,6 +982,14 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
+
+- **A callback's returned struct names the missing field in a native image.**
+  The hosted AOT backend used to stop at `the struct returned by a callback is
+  missing field`, while the VM appends the field name and, for a nested struct,
+  its whole path (`the struct returned by a callback, field 'p' is missing
+  field 'y'`). The per-field sentences are interned in the image, and the
+  callback-struct parity fixture covers the top-level, nested and shape-mismatch
+  cases on the VM and the binary.
 
 - **A parameter annotation is not a type proof.** `slotTypes` seeded every
   parameter declared `int` as provably an integer, and the promoted loop reads a
