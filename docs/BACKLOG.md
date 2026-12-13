@@ -516,6 +516,34 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     body, so sharing a local's register needs liveness and renaming, not a
     per-slot alias. That is the next step, together with the parameter prologue.
 
+    PHASE 14.5 landed the scalar entry for an all-`int` signature, so the half
+    of (b) that matters most is done and `tests/native_build_scalar_entry.oskl`
+    pins it. **The `double` half is not worth a second convention**: 10 000 000
+    calls of `fn step(x: T): T { return x * 2 + 1; }`, best of three, Release
+    image, measure 100.0 ms with the `int` scalar entry, 98.8 ms for `double`
+    (which keeps the generic window) and 104.6 ms for `int` through
+    `oskel_call` -- the three sit inside this backend's placement noise, so the
+    entry is worth at most ~0.5 ns of a ~2 ns call. Do not add a `double`
+    scalar entry on the assumption that it must help: the window copy and the
+    arity check are not what the call costs.
+
+    The cliff that *is* measurable is the one (a) leaves open, and it is not a
+    parameter at all. The same 10 000 000-iteration loop (`acc = acc * 2 + 1`
+    plus a clamp) runs in **12.3 ms when `acc` is a local and 69.8 ms when it
+    is a global** -- the identical function, only the variable's kind changed.
+    `promotedOpcode` does not accept `GETGLOBAL`/`SETGLOBAL`, so a script-style
+    loop (where a top-level `var` is a global) never reaches the promoted path:
+    a top-level loop measures 67.0 ms against 12.3 ms for the same loop in a
+    function. Promoting a global needs a proof `slotTypes` does not give,
+    because it types registers and locals only. The gate would be (i) every
+    `SETGLOBAL` of that name **anywhere in the chunk** stores a slot proven
+    `Int` at that point, (ii) a `SETGLOBAL` of it in the *same proto* before the
+    loop head, so the value at entry is an `int` and not the unset `nil`,
+    (iii) no `CALL`/closure in the loop (already true, `promotedOpcode` excludes
+    them), and (iv) publish it to the global table at the exit label. Rule (ii)
+    is why a function that reads a top-level `var` stays unpromoted; widening it
+    needs a dominance argument across protos, not a bigger whitelist.
+
     What the earlier per-local promotion measured, kept for the record: A forward dataflow over the proto proves
     each local is `int` on entry to every instruction of the body -- per program
     point, so a slot reused by sibling scopes needs no `slot -> type` table --
