@@ -17,6 +17,10 @@ may change between minor versions.
   `std.compress.deflate` exposes the raw DEFLATE stream the entries use, and
   `tests/check_zip_interop.py` checks both directions against Python's
   `zipfile`.
+- NetBeans: a Test run ends with a summary. The module reads `oskelp test`'s
+  own output back, prints `N passed, M failed` and one clickable line per
+  failure that opens the test at the line that raised -- naming the test's
+  source rather than the runner the tool generates under `target/`.
 - **`memSize()` in every native image.** The builtin was bare-metal only, so a
   freestanding or hosted `oskel build` rejected it with a message naming the
   target. Every prelude now binds `entry.memSize` from its own source --
