@@ -6605,15 +6605,24 @@ walks a frame, concatenated frames and skippable frames, verifies the XXH64
 content checksum, expands raw and RLE blocks and decodes a compressed block
 (Huffman literals with direct or FSE-compressed weights and 1 or 4 streams,
 and FSE sequences with predefined, RLE, compressed or repeated tables, the
-repeat offsets and the match execution); `encode` writes a valid frame of
-raw/RLE blocks; `checksum` is the XXH64 value and `isZstd` recognises the
-magic. A corrupt block is a dedicated `std.zstd.decode` message, never a
-guess.
+repeat offsets and the match execution); `checksum` is the XXH64 value and
+`isZstd` recognises the magic. A corrupt block is a dedicated
+`std.zstd.decode` message, never a guess.
+
+`encode` writes a valid frame whose blocks are raw, run-length when a block is
+one repeated byte, or **compressed through their literals**: the block carries
+Huffman-coded literals and `Number_of_Sequences = 0`, so it is entropy-coded
+without a match search. The tree travels as the direct weight description,
+which names at most 129 symbols, so a block holding a byte above 128 stays raw
+and the frame costs only its headers; an incompressible block is never stored
+larger than its payload plus the framing. The encoder emits no LZ matches yet
+(BACKLOG §6), so a repeated sentence shrinks to roughly three fifths rather
+than the tenth `zstd -19` reaches.
 
 | Function | Description |
 | --- | --- |
 | `decode(bytes)` | The payload of a frame, of concatenated frames, skipping skippable ones. |
-| `encode(bytes)` | A valid frame of raw/RLE blocks with the content checksum. |
+| `encode(bytes)` | A valid frame: raw, RLE or Huffman-coded literal blocks, with the content checksum. |
 | `checksum(bytes)` | The XXH64 checksum (seed 0). |
 | `isZstd(bytes)` | Whether the data starts with the zstd magic. |
 
