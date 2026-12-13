@@ -214,22 +214,22 @@ assertEq(set.size(), 2);
 assertEq(set.contains("a"), true);
 assertEq(set.contains("z"), false);
 assertEq(set.toArray(), ["a", "b"]);
-// A map key is a string, so `1` and `"1"` are one element.
+// A collection key is type-tagged, so `1` and `"1"` are distinct.
 set.add(1).add("1");
-assertEq(set.size(), 3);
-assertEq(set.toArray(), ["a", "b", 1]);
+assertEq(set.size(), 4);
+assertEq(set.toArray(), ["a", "b", 1, "1"]);
 assertEq(set.remove("a"), true);
 assertEq(set.remove("a"), false);
-assertEq(set.toArray(), ["b", 1]);
+assertEq(set.toArray(), ["b", 1, "1"]);
 set.addAll(["c", "d", "b"]);
-assertEq(set.toArray(), ["b", 1, "c", "d"]);
+assertEq(set.toArray(), ["b", 1, "1", "c", "d"]);
 
 let other = Set();
 other.add(1).add("c").add("e");
 let joined = set.union(other);
-assertEq(joined.toArray(), ["b", 1, "c", "d", "e"]);
+assertEq(joined.toArray(), ["b", 1, "1", "c", "d", "e"]);
 assertEq(set.intersection(other).toArray(), [1, "c"]);
-assertEq(set.difference(other).toArray(), ["b", "d"]);
+assertEq(set.difference(other).toArray(), ["b", "1", "d"]);
 assertEq(other.difference(set).toArray(), ["e"]);
 assertEq(set.isSubsetOf(joined), true);
 assertEq(joined.isSubsetOf(set), false);
@@ -239,7 +239,7 @@ assertEq(set.equals(other), false);
 // `each` and `toArray` are copies.
 var setSeen = [];
 set.each(x: any => setSeen[len(setSeen)] = x);
-assertEq(setSeen, ["b", 1, "c", "d"]);
+assertEq(setSeen, ["b", 1, "1", "c", "d"]);
 let setCopy = set.toArray();
 setCopy[0] = "changed";
 assertEq(set.contains("changed"), false);
@@ -266,7 +266,7 @@ assertEq(bag.count("z"), 0);
 assertEq(bag.contains("a"), true);
 assertEq(bag.toArray(), ["a", "a", "b", "c", "c", "c"]);
 assertEq(bag.unique(), ["a", "b", "c"]);
-assertEq(bag.toMap(), {"a": 2, "b": 1, "c": 3});
+assertEq(bag.toMap(), {"string:a": 2, "string:b": 1, "string:c": 3});
 assertEq(bag.addN("d", 0), bag);
 assertEq(bag.size(), 6);
 
@@ -382,6 +382,50 @@ assertEq(tiny.has("a"), false);
 
 let capacityPanic = pcall(() => LruCache(0));
 assertEq(capacityPanic.error.message, "LruCache: capacity must be at least 1");
+
+// --- type-tagged keys -------------------------------------------------------
+
+let typed = Set();
+typed.add(1).add("1").add(true).add("true").add(nil).add("nil").add(1.5).add("1.5");
+assertEq(typed.size(), 8);
+assertEq(typed.toArray(), [1, "1", true, "true", nil, "nil", 1.5, "1.5"]);
+assertEq(typed.contains(1), true);
+assertEq(typed.contains("1"), true);
+assertEq(typed.remove(1), true);
+assertEq(typed.contains(1), false);
+assertEq(typed.contains("1"), true);
+
+let numeric = Set();
+numeric.add(1).add(1.0).add(float(1.0));
+assertEq(numeric.size(), 3);
+assertEq(numeric.contains(1), true);
+assertEq(numeric.contains(1.0), true);
+assertEq(numeric.contains(float(1.0)), true);
+
+let typedBag = Bag();
+typedBag.add(1).add("1").add(1).add(true).add("true");
+assertEq(typedBag.count(1), 2);
+assertEq(typedBag.count("1"), 1);
+assertEq(typedBag.uniqueSize(), 4);
+assertEq(typedBag.toMap(), {"int:1": 2, "string:1": 1, "bool:true": 1, "string:true": 1});
+
+let typedCache = LruCache(4);
+typedCache.put(1, "int").put("1", "string").put(true, "bool");
+assertEq(typedCache.size(), 3);
+assertEq(typedCache.get(1), "int");
+assertEq(typedCache.get("1"), "string");
+assertEq(typedCache.get(true), "bool");
+assertEq(typedCache.keys(), [1, "1", true]);
+assertEq(typedCache.entries(), [[1, "int"], ["1", "string"], [true, "bool"]]);
+assertEq(typedCache.leastRecent(), 1);
+assertEq(typedCache.mostRecent(), true);
+
+let setKeyPanic = pcall(() => Set().add([1]));
+assertEq(setKeyPanic.error.message, "collection keys must be nil, bool, int, float, double or string, got 'array'");
+let bagKeyPanic = pcall(() => Bag().add({a: 1}));
+assertEq(bagKeyPanic.error.message, "collection keys must be nil, bool, int, float, double or string, got 'map'");
+let cacheKeyPanic = pcall(() => LruCache(1).put([1], 1));
+assertEq(cacheKeyPanic.error.message, "collection keys must be nil, bool, int, float, double or string, got 'array'");
 
 // --- RingBuffer -------------------------------------------------------------
 

@@ -13,15 +13,17 @@
  *   s.contains("a") // true
  *   s.toArray()    // ["a", "b"]
  *
- * A map key must be a string (§10), so membership is decided by `str(value)`,
- * the same key `groupBy`/`uniqueBy` use: `1` and `"1"` are one element. The
- * set keeps the original values in first-seen order, so `toArray()` returns
- * them unchanged.
+ * A map key must be a string (§10), so membership is decided by a private
+ * type-tagged key: `1` and `"1"` are different elements, as are `true` and
+ * `"true"` and `nil` and `"nil"`. The set keeps the original values in
+ * first-seen order, so `toArray()` returns them unchanged. Only scalar keys
+ * are accepted; a container or class instance raises a runtime error.
  */
+import std.collections.key as keycodec;
 
 /** An insertion-ordered set of unique values. */
 class Set {
-  /** The membership index: `str(value)` -> `true`. */
+  /** The membership index: `keycodec.encode(value)` -> `true`. */
   _keys: map = {};
   /** The original values, first-seen order. */
   _values: array = [];
@@ -30,14 +32,14 @@ class Set {
   fn _reindex(): void {
     let keys = {};
     for x in self._values {
-      keys[str(x)] = true;
+      keys[keycodec.encode(x)] = true;
     }
     self._keys = keys;
   }
 
   /** Adds `value` when it is not present and returns the set. */
   fn add(value: any): Set {
-    let key = str(value);
+    let key = keycodec.encode(value);
     if (self._keys[key] == nil) {
       self._keys[key] = true;
       self._values[len(self._values)] = value;
@@ -55,13 +57,13 @@ class Set {
 
   /** Removes `value`; returns whether it was present. */
   fn remove(value: any): bool {
-    let key = str(value);
+    let key = keycodec.encode(value);
     if (self._keys[key] == nil) {
       return false;
     }
     let out = [];
     for x in self._values {
-      if (str(x) != key) {
+      if (keycodec.encode(x) != key) {
         out[len(out)] = x;
       }
     }
@@ -72,7 +74,7 @@ class Set {
 
   /** True when `value` is in the set. */
   fn contains(value: any): bool {
-    return self._keys[str(value)] != nil;
+    return self._keys[keycodec.encode(value)] != nil;
   }
 
   /** Returns how many elements the set holds. */

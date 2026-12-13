@@ -3655,7 +3655,7 @@ let dyn = {[n * 10]: "twenty", ["a" + str(n)]: "a2"};
 assertEq(dyn["20"], "twenty");
 ```
 
-All map keys are strings internally: scalar and computed keys are normalized with the value's canonical string form (for example `1` becomes `"1"` and `1.5` becomes `"1.5"`), so lookups always use strings. If a key is repeated, the last value wins, but the position of its first appearance is kept.
+All map keys are strings internally: scalar and computed keys are normalized with the value's canonical string form (for example `1` becomes `"1"` and `1.5` becomes `"1.5"`), so lookups always use strings. If a key is repeated, the last value wins, but the position of its first appearance is kept. The stateful collection classes (`std.collections.Set`, `Bag` and `LruCache`) are the exception: they index with a private type-tagged key, so `1` and `"1"` are distinct there (§12.12).
 
 ### 10.2 Access and assignment
 
@@ -4686,8 +4686,15 @@ pq.push(3).push(1).push(2);
 print(pq.toArray());                          // [1, 2, 3]
 ```
 
-`Set`, `Bag` and `LruCache` normalize a value with `str` for the underlying map
-key, so `1` and `"1"` are one entry, exactly like `groupBy`/`uniqueBy`.
+The native `map` preserves insertion order (§3), so `Set`, `Bag` and
+`LruCache` iterate in first-seen/LRU order rather than an arbitrary order.
+`Set`, `Bag` and `LruCache` index with a private type-tagged key, because a map
+key is always a string (§10): `1` and `"1"` are different entries, as are
+`true` and `"true"` and `nil` and `"nil"`. The tag never reaches the program;
+`toArray()`, `keys()` and `entries()` return the original values. Only scalar
+keys (`nil`, `bool`, `int`, `float`, `double`, `string`) are accepted; a
+container or class instance raises a runtime error, because a mutable key would
+change its own index after insertion. `Bag.toMap()` exposes the tagged keys.
 `PriorityQueue.toArray()` drains a copy and returns the elements in comparator
 order without changing the queue; `RingBuffer.write` overwrites the oldest
 element when the buffer is full. A removal from `Set`/`Bag` and a recency touch

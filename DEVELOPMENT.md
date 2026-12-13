@@ -609,7 +609,10 @@ previous one.
   `RingBuffer`. Each PascalCase file is one public class, so
   `import std.collections.Stack;` binds the class itself; the `std.collections`
   facade re-exports all eight. They are plain Oskel over arrays, maps and
-  closures, so the three engines agree by construction.
+  closures, so the three engines agree by construction. The scalar-keyed
+  classes (`Set`, `Bag`, `LruCache`) index with a private type-tagged key, so
+  `1` and `"1"` are distinct; a container or class instance is rejected because
+  a mutable key would invalidate its own index.
   See `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
   `tests/153_std_collection_classes.oskl` and the AOT/WASM fixture
   `tests/native_build_collection_classes.oskl`.

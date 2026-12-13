@@ -15,7 +15,9 @@ may change between minor versions.
   `std/collections/`, so `import std.collections.Stack;` binds the class itself
   and the `std.collections` facade re-exports every one. The classes are plain
   Oskel over arrays, maps and closures, so the VM, the AOT backend and
-  WebAssembly print the same lines (`tests/153_std_collection_classes.oskl`,
+  WebAssembly print the same lines. `Set`, `Bag` and `LruCache` index with a
+  type-tagged key, so `1` and `"1"` are distinct; a container or class instance
+  is rejected as a key (`tests/153_std_collection_classes.oskl`,
   `tests/native_build_collection_classes.oskl`).
 - **`std.zip`, the ZIP archive layer.** `entries`, `names`, `has` and
   `extract` read an archive's central directory (stored and deflated entries,

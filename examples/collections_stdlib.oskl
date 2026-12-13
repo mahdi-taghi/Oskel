@@ -120,6 +120,10 @@ for region in map(sales, (s: any) => s.region) {
 }
 print("set     = ${regions.size()} regions: ${regions.toArray()}");
 
+let typed = Set();
+typed.add(1).add("1");
+print("typed   = ${typed.size()} (1 and \"1\" are distinct)");
+
 let regionBag = Bag();
 for sale in sales {
   regionBag.add(sale.region);

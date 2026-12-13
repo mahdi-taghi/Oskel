@@ -15,20 +15,24 @@
  *   cache.has("b");      // false
  *
  * `get` and `put` both count as a use; `peek` reads without touching the
- * order. The keys are normalized with `str`, because a map key is a string
- * (§10), so `1` and `"1"` name the same entry.
+ * order. The keys are normalized with a private type-tagged key, because a map
+ * key is a string (§10), so `1` and `"1"` are different entries. Only scalar
+ * keys are accepted; a container or class instance raises a runtime error.
  */
+import std.collections.key as keycodec;
 
 /** A bounded least-recently-used cache. */
 class LruCache {
   /** The maximum number of entries. */
   _capacity: int;
-  /** The keys, least recent first. */
+  /** The encoded keys, least recent first. */
   _order: array = [];
-  /** `str(key)` -> value. */
+  /** `keycodec.encode(key)` -> value. */
   _values: map = {};
-  /** `str(key)` -> `true`, so a stored `nil` is still a live entry. */
+  /** `keycodec.encode(key)` -> `true`, so a stored `nil` is a live entry. */
   _present: map = {};
+  /** `keycodec.encode(key)` -> the original key handed to `put`. */
+  _keys: map = {};
 
   /** Creates a cache that holds at most `capacity` entries. */
   fn init(capacity: int): void {
@@ -39,19 +43,23 @@ class LruCache {
     self._order = [];
     self._values = {};
     self._present = {};
+    self._keys = {};
   }
 
-  // Rebuilds the value and presence tables from the live order, dropping the
-  // entries that were evicted or removed.
+  // Rebuilds the value, presence and original-key tables from the live order,
+  // dropping the entries that were evicted or removed.
   fn _reindex(): void {
     let values = {};
     let present = {};
+    let originals = {};
     for key in self._order {
       values[key] = self._values[key];
       present[key] = true;
+      originals[key] = self._keys[key];
     }
     self._values = values;
     self._present = present;
+    self._keys = originals;
   }
 
   // Moves `key` to the most-recent end of the order.
@@ -68,7 +76,7 @@ class LruCache {
 
   /** Stores `value` under `key` and returns the cache. */
   fn put(key: any, value: any): LruCache {
-    let k = str(key);
+    let k = keycodec.encode(key);
     if (self._present[k] == nil) {
       if (len(self._order) >= self._capacity) {
         self._order = self._order[1:len(self._order)];
@@ -78,13 +86,14 @@ class LruCache {
     }
     self._values[k] = value;
     self._present[k] = true;
+    self._keys[k] = key;
     self._touch(k);
     return self;
   }
 
   /** Returns the value under `key` and marks it as used, or `nil`. */
   fn get(key: any): any {
-    let k = str(key);
+    let k = keycodec.encode(key);
     if (self._present[k] == nil) {
       return nil;
     }
@@ -94,7 +103,7 @@ class LruCache {
 
   /** Returns the value under `key` and marks it as used, or `fallback`. */
   fn getOr(key: any, fallback: any): any {
-    let k = str(key);
+    let k = keycodec.encode(key);
     if (self._present[k] == nil) {
       return fallback;
     }
@@ -104,7 +113,7 @@ class LruCache {
 
   /** Returns the value under `key` without touching the order, or `nil`. */
   fn peek(key: any): any {
-    let k = str(key);
+    let k = keycodec.encode(key);
     if (self._present[k] == nil) {
       return nil;
     }
@@ -113,12 +122,12 @@ class LruCache {
 
   /** True when `key` is in the cache. */
   fn has(key: any): bool {
-    return self._present[str(key)] != nil;
+    return self._present[keycodec.encode(key)] != nil;
   }
 
   /** Removes `key`; returns whether it was present. */
   fn remove(key: any): bool {
-    let k = str(key);
+    let k = keycodec.encode(key);
     if (self._present[k] == nil) {
       return false;
     }
@@ -153,12 +162,17 @@ class LruCache {
     self._order = [];
     self._values = {};
     self._present = {};
+    self._keys = {};
     return self;
   }
 
-  /** Returns a copy of the keys, least recent first. */
+  /** Returns a copy of the original keys, least recent first. */
   fn keys(): array {
-    return self._order[0:len(self._order)];
+    let out = [];
+    for key in self._order {
+      out[len(out)] = self._keys[key];
+    }
+    return out;
   }
 
   /** Returns the values, least recent first. */
@@ -174,7 +188,7 @@ class LruCache {
   fn entries(): array {
     let out = [];
     for key in self._order {
-      out[len(out)] = [key, self._values[key]];
+      out[len(out)] = [self._keys[key], self._values[key]];
     }
     return out;
   }
@@ -184,7 +198,7 @@ class LruCache {
     if (len(self._order) == 0) {
       return nil;
     }
-    return self._order[0];
+    return self._keys[self._order[0]];
   }
 
   /** Returns the most-recently-used key, or `nil` when empty. */
@@ -192,6 +206,6 @@ class LruCache {
     if (len(self._order) == 0) {
       return nil;
     }
-    return self._order[len(self._order) - 1];
+    return self._keys[self._order[len(self._order) - 1]];
   }
 }

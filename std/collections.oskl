@@ -42,7 +42,10 @@
  * A `groupBy`/`countBy`/`uniqueBy`/`*By` key is compared and grouped through
  * `str`, because map keys must be strings (`docs/language.md` §10); `2` and
  * `"2"` therefore land in the same bucket, which is the useful default for a
- * grouping key. `Set`, `Bag` and `LruCache` follow the same rule.
+ * grouping key. The stateful `Set`, `Bag` and `LruCache` are different: they
+ * index with a private type-tagged key, so `1` and `"1"` are distinct. Only
+ * scalar keys are accepted there; a container or class instance raises a
+ * runtime error.
  */
 import std.collections.Stack as _Stack;
 import std.collections.Queue as _Queue;

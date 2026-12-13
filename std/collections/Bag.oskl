@@ -14,15 +14,19 @@
  *   b.uniqueSize()   // 2
  *   b.toArray()      // ["a", "a", "b"]
  *
- * Membership is decided by `str(value)`, like `std.collections.Set`, so `1`
- * and `"1"` are one entry. The original values are kept in first-seen order.
+ * Membership is decided by a private type-tagged key, like
+ * `std.collections.Set`: `1` and `"1"` are different entries, as are `true` and
+ * `"true"` and `nil` and `"nil"`. The original values are kept in first-seen
+ * order. Only scalar keys are accepted; a container or class instance raises a
+ * runtime error.
  */
+import std.collections.key as keycodec;
 
 /** A multiset that counts each distinct value. */
 class Bag {
-  /** `str(value)` -> how many times it was added. */
+  /** `keycodec.encode(value)` -> how many times it was added. */
   _counts: map = {};
-  /** `str(value)` -> the original value. */
+  /** `keycodec.encode(value)` -> the original value. */
   _values: map = {};
   /** The total number of additions still live. */
   _size: int = 0;
@@ -52,7 +56,7 @@ class Bag {
     if (n <= 0) {
       return self;
     }
-    let key = str(value);
+    let key = keycodec.encode(value);
     let current = self._counts[key];
     if (current == nil) {
       self._values[key] = value;
@@ -66,7 +70,7 @@ class Bag {
 
   /** How many copies of `value` the bag holds. */
   fn count(value: any): int {
-    let n = self._counts[str(value)];
+    let n = self._counts[keycodec.encode(value)];
     return n == nil ? 0 : n;
   }
 
@@ -77,7 +81,7 @@ class Bag {
 
   /** Removes one copy of `value`; returns whether it was present. */
   fn remove(value: any): bool {
-    let key = str(value);
+    let key = keycodec.encode(value);
     let n = self._counts[key];
     if (n == nil) {
       return false;
@@ -93,7 +97,7 @@ class Bag {
 
   /** Removes every copy of `value`; returns whether it was present. */
   fn removeAll(value: any): bool {
-    let key = str(value);
+    let key = keycodec.encode(value);
     let n = self._counts[key];
     if (n == nil) {
       return false;
@@ -149,7 +153,7 @@ class Bag {
     return out;
   }
 
-  /** A map from `str(value)` to how many copies the bag holds. */
+  /** A map from the bag's type-tagged key to how many copies it holds. */
   fn toMap(): map {
     let out = {};
     for k in self._values {

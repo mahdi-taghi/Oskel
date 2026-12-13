@@ -91,6 +91,20 @@ cache.put("n", nil);
 print("lru =", cache.has("n"), cache.get("n"), cache.size(), cache.keys());
 print("lru =", cache.remove("a"), cache.remove("a"), cache.keys(), cache.clear().size());
 
+// --- type-tagged keys -------------------------------------------------------
+
+let typedSet = Set();
+typedSet.add(1).add("1").add(true).add("true");
+print("typed =", typedSet.size(), typedSet.toArray(), typedSet.contains(1), typedSet.contains("1"));
+
+let typedBag = Bag();
+typedBag.add(1).add("1").add(1);
+print("typed =", typedBag.count(1), typedBag.count("1"), typedBag.uniqueSize(), typedBag.toMap());
+
+let typedCache = LruCache(3);
+typedCache.put(1, "int").put("1", "string").put(true, "bool");
+print("typed =", typedCache.size(), typedCache.get(1), typedCache.get("1"), typedCache.keys(), typedCache.entries());
+
 // --- RingBuffer -------------------------------------------------------------
 
 let ring = RingBuffer(3);
