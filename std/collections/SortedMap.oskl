@@ -1,0 +1,210 @@
+/**
+ * `std.collections.SortedMap` is a class module: one file, one public class.
+ * The PascalCase file name is what makes `import std.collections.SortedMap;`
+ * bind the class itself instead of the module table (docs/language.md §18.6).
+ *
+ * A map kept in the order of a caller-supplied key comparator.
+ *
+ *   import std.collections.SortedMap;
+ *
+ *   let m = SortedMap((a: any, b: any) => a < b);
+ *   m.put("b", 2).put("a", 1);
+ *   m.keys()       // ["a", "b"]
+ *   m.firstKey()   // "a"
+ *
+ * The comparator defines both the order and key equality: two keys are the
+ * same entry when `less(a, b)` and `less(b, a)` are both false. It must accept
+ * every key the map can hold.
+ */
+
+/** A map kept in comparator order of its keys. */
+class SortedMap {
+  /** The keys, sorted. */
+  _keys: array = [];
+  /** The value for each key, parallel to `_keys`. */
+  _values: array = [];
+  /** True for the pair that comes first. */
+  _less: function;
+
+  /** Creates an empty map ordered by `less(a, b)`. */
+  fn init(less: function): void {
+    self._keys = [];
+    self._values = [];
+    self._less = less;
+  }
+
+  // The first position whose key is not less than `key`.
+  fn _lowerBound(key: any): int {
+    var low = 0;
+    var high = len(self._keys);
+    while (low < high) {
+      let mid = (low + high) / 2;
+      if (self._less(self._keys[mid], key)) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low;
+  }
+
+  // True when the key at `index` is comparator-equal to `key`.
+  fn _equalAt(index: int, key: any): bool {
+    if (index >= len(self._keys)) {
+      return false;
+    }
+    return !self._less(self._keys[index], key) && !self._less(key, self._keys[index]);
+  }
+
+  /** Stores `value` under `key` and returns the map, for chaining. */
+  fn put(key: any, value: any): SortedMap {
+    let at = self._lowerBound(key);
+    if (self._equalAt(at, key)) {
+      self._values[at] = value;
+      return self;
+    }
+    let keys = [];
+    let values = [];
+    var i = 0;
+    while (i < at) {
+      keys[i] = self._keys[i];
+      values[i] = self._values[i];
+      i = i + 1;
+    }
+    keys[at] = key;
+    values[at] = value;
+    while (i < len(self._keys)) {
+      keys[i + 1] = self._keys[i];
+      values[i + 1] = self._values[i];
+      i = i + 1;
+    }
+    self._keys = keys;
+    self._values = values;
+    return self;
+  }
+
+  /** Returns the value under `key`, or `nil` when absent. */
+  fn get(key: any): any {
+    let at = self._lowerBound(key);
+    if (!self._equalAt(at, key)) {
+      return nil;
+    }
+    return self._values[at];
+  }
+
+  /** Returns the value under `key`, or `fallback` when absent. */
+  fn getOr(key: any, fallback: any): any {
+    let at = self._lowerBound(key);
+    if (!self._equalAt(at, key)) {
+      return fallback;
+    }
+    return self._values[at];
+  }
+
+  /** True when `key` has an entry. */
+  fn has(key: any): bool {
+    return self._equalAt(self._lowerBound(key), key);
+  }
+
+  /** Removes `key`; returns whether it was present. */
+  fn remove(key: any): bool {
+    let at = self._lowerBound(key);
+    if (!self._equalAt(at, key)) {
+      return false;
+    }
+    let keys = [];
+    let values = [];
+    var i = 0;
+    while (i < len(self._keys)) {
+      if (i != at) {
+        keys[len(keys)] = self._keys[i];
+        values[len(values)] = self._values[i];
+      }
+      i = i + 1;
+    }
+    self._keys = keys;
+    self._values = values;
+    return true;
+  }
+
+  /** Returns the first key, or `nil` when empty. */
+  fn firstKey(): any {
+    if (len(self._keys) == 0) {
+      return nil;
+    }
+    return self._keys[0];
+  }
+
+  /** Returns the last key, or `nil` when empty. */
+  fn lastKey(): any {
+    if (len(self._keys) == 0) {
+      return nil;
+    }
+    return self._keys[len(self._keys) - 1];
+  }
+
+  /** Returns the first `[key, value]` entry, or `nil` when empty. */
+  fn firstEntry(): any {
+    if (len(self._keys) == 0) {
+      return nil;
+    }
+    return [self._keys[0], self._values[0]];
+  }
+
+  /** Returns the last `[key, value]` entry, or `nil` when empty. */
+  fn lastEntry(): any {
+    if (len(self._keys) == 0) {
+      return nil;
+    }
+    let at = len(self._keys) - 1;
+    return [self._keys[at], self._values[at]];
+  }
+
+  /** Returns a copy of the keys in comparator order. */
+  fn keys(): array {
+    return self._keys[0:len(self._keys)];
+  }
+
+  /** Returns a copy of the values in key order. */
+  fn values(): array {
+    return self._values[0:len(self._values)];
+  }
+
+  /** Returns a copy of the `[key, value]` entries in key order. */
+  fn entries(): array {
+    let out = [];
+    var i = 0;
+    while (i < len(self._keys)) {
+      out[len(out)] = [self._keys[i], self._values[i]];
+      i = i + 1;
+    }
+    return out;
+  }
+
+  /** Calls `f(key, value)` for every entry in key order. */
+  fn each(f: function): SortedMap {
+    var i = 0;
+    while (i < len(self._keys)) {
+      f(self._keys[i], self._values[i]);
+      i = i + 1;
+    }
+    return self;
+  }
+
+  /** Returns how many entries the map holds. */
+  fn size(): int {
+    return len(self._keys);
+  }
+
+  /** True when the map holds no entries. */
+  fn isEmpty(): bool {
+    return len(self._keys) == 0;
+  }
+
+  /** Empties the map and returns it. */
+  fn clear(): SortedMap {
+    self._keys = [];
+    self._values = [];
+    return self;
+  }
+}

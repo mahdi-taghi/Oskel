@@ -10,6 +10,16 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections`: seven more stateful classes.** `LinkedList` (doubly
+  linked with recycled slots), `SortedSet`/`SortedMap` (comparator-ordered),
+  `MultiMap` (key to many values), `Trie` (string prefix tree), `UnionFind`
+  (union by size with path compression) and `BitSet` (32-bit words) join the
+  existing collection classes. All are plain Oskel over arrays, maps and
+  closures, so the VM, a native binary and WebAssembly print the same lines;
+  `Set`-like keys stay type-tagged (`1` and `"1"` differ). Fixtures:
+  `tests/153_std_collection_classes.oskl`,
+  `tests/native_build_collection_classes.oskl` and
+  `examples/collections_stdlib.oskl`.
 - **`oskel fmt` walks a directory.** A directory argument now stands for every
   `.oskl` file below it, in sorted order, so `oskel-fmt --check std` is one
   command instead of a `find | xargs` pipeline. The walk skips `.git`,
@@ -151,6 +161,12 @@ may change between minor versions.
   answers the same number the VM's platform layer reports (16 767 217 664 bytes
   on the development host, identical in all three Linux engines). A failed
   query answers 0 instead of an invented value.
+- **`std.tar`, the tar archive layer.** `entries`, `names`, `has` and
+  `extract` read ustar archives (including the PAX extended header and the GNU
+  long-name records), verifying every header checksum; `create` writes files,
+  directories and symlinks, splitting a long path over the ustar prefix field
+  and falling back to a PAX `path` record. `tests/check_tar_interop.py` checks
+  both directions against Python's `tarfile`.
 - NetBeans: a project answers *Rebuild* (`clean` then `build`) and the project
   menu has **Check Project**, which runs `oskelp check` over the whole project
   -- the one project command the platform has no standard action for.

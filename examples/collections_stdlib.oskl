@@ -142,3 +142,36 @@ print("lru     = ${cache.keys()} values=${cache.values()}");
 let ring = RingBuffer(3);
 ring.write(1).write(2).write(3).write(4);
 print("ring    = ${ring.toArray()}");
+
+
+// --- more stateful collections ---------------------------------------------
+
+let list = LinkedList();
+list.pushBack(2).pushFront(1).pushBack(3);
+list.insertAt(1, 9);
+print("list    = ${list.toArray()} size=${list.size()}");
+
+let sorted = SortedSet((a: any, b: any) => a < b);
+sorted.addAll([3, 1, 2, 1]);
+print("sorted  = ${sorted.toArray()} first=${sorted.first()}");
+
+let sortedMap = SortedMap((a: any, b: any) => a < b);
+sortedMap.put("b", 2).put("a", 1).put("c", 3);
+print("smap    = ${sortedMap.keys()} ${sortedMap.values()}");
+
+let multi = MultiMap();
+multi.put("fruit", "apple").put("fruit", "pear").put("veg", "leek");
+print("mmap    = ${multi.keys()} ${multi.get("fruit")} values=${multi.size()}");
+
+let trie = Trie();
+trie.insert("car").insert("cart").insert("cat");
+print("trie    = ${trie.words()} prefix=${trie.startsWith("ca")}");
+
+let uf = UnionFind();
+uf.union("a", "b");
+uf.union("b", "c");
+print("uf      = connected=${uf.connected("a", "c")} groups=${uf.groups()}");
+
+let bits = BitSet();
+bits.add(3).add(7).add(40);
+print("bits    = ${bits.toArray()} count=${bits.count()}");
