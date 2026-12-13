@@ -10,6 +10,25 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.zip`, the ZIP archive layer.** `entries`, `names`, `has` and
+  `extract` read an archive's central directory (stored and deflated entries,
+  CRC-32 and size verified); `create` writes one from `name`/`data` maps.
+  Encrypted entries, ZIP64 archives and other methods are refused by name.
+  `std.compress.deflate` exposes the raw DEFLATE stream the entries use, and
+  `tests/check_zip_interop.py` checks both directions against Python's
+  `zipfile`.
+- NetBeans: a Test run ends with a summary. The module reads `oskelp test`'s
+  own output back, prints `N passed, M failed` and one clickable line per
+  failure that opens the test at the line that raised -- naming the test's
+  source rather than the runner the tool generates under `target/`.
+- NetBeans: a project answers *Rebuild* (`clean` then `build`) and the project
+  menu has **Check Project**, which runs `oskelp check` over the whole project
+  -- the one project command the platform has no standard action for.
+- NetBeans: *New Project -> Oskel -> Oskel Application* creates a project. The
+  wizard writes an `oskel.toml` whose entry is `src/main.oskl` and a program
+  that prints a line, and the suite builds a project through the same code,
+  compiles the entry and runs it with `oskelp`, so the manifest the IDE writes
+  is one `oskelp` reads.
 - NetBeans: the editor's own features are pinned as server-free. Only
   `OskelLanguageServerProvider` may import the IDE's LSP client; the check fails
   when any other source starts to, so completion, hover and go-to-definition

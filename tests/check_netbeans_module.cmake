@@ -1,3 +1,8 @@
+      if(NOT generated_layer MATCHES "org-netbeans-modules-oskel-CheckProject")
+        list(APPEND problems
+          "  the built module registers no Check Project action on the project"
+          "  node, so the project menu has no way to run oskelp check")
+      endif()
 # Keeps the NetBeans module in step with the language and with the VS Code
 # extension.
 #
@@ -634,6 +639,14 @@ else()
           list(APPEND problems
             "  the project type in the layer does not name OskelProject")
         endif()
+        # File > New Project only lists the folders under Templates/Project
+        # that carry an iterator, so a wizard class nobody registers is dead
+        # code and the category stays empty.
+        if(NOT jar_layer MATCHES "instantiatingIterator\" methodvalue=\"org\\.netbeans\\.modules\\.oskel\\.OskelProjectWizard\\.iterator\"")
+          list(APPEND problems
+            "  the layer registers no New Project wizard, so File > New Project"
+            "  offers no Oskel Application")
+        endif()
       endif()
       # `ProjectFactory` is discovered through `META-INF/services`, the one
       # registry the platform reads for it; a module without the file is never
@@ -685,6 +698,17 @@ else()
       file(REMOVE_RECURSE "${nbm_dir}")
     endif()
   endif()
+endif()
+
+# --- 8b. The project answers Rebuild ----------------------------------------
+# The IDE enables its Rebuild item only when the ActionProvider names the
+# command, so a provider that stops answering it leaves the item greyed out
+# with nothing in the log.
+file(READ "${module}/src/org/netbeans/modules/oskel/OskelProjectActions.java" actions)
+if(NOT actions MATCHES "COMMAND_REBUILD")
+  list(APPEND problems
+    "  the project actions do not answer Rebuild, so the IDE's Rebuild item"
+    "  stays disabled")
 endif()
 
 # --- 9. The editor's own features do not need the language server -----------
