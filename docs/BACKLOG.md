@@ -649,6 +649,15 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     pays: `xs[i] = i`, which has no name resolution at all, costs 8.7 ms against
     `xs.push(i)`'s 8.0, and the fused call is *faster* than a cached bound
     method (9.0 ms). A self-`MOVE` elision was measured at 1% and dropped. The
+    The plan itself now has a unit test (`tests/register_plan_test.cpp`): the
+    linear scan is pinned on a crossing value, two that overlap, two that do
+    not (one register, reused), a range that spans a branch, a third crossing
+    value with no register left, and the call that defines a value (which is
+    not a call that value crosses). The emitters that consume the table are
+    pinned by the fixture parity, not by an assertion on the emitted bytes: a
+    slot and a register store differ by one byte and a displacement, which a
+    test would read as noise.
+
     `classes` row is the representation, not the dispatch either: a `Point(1, 2)`
     costs 125 ns against 54 ns for the same two-entry map literal plus one read,
     and an `init` adds another 77 ns (200 000 constructions plus one method call:
