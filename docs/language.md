@@ -4673,6 +4673,13 @@ import std.collections.Bag;
 import std.collections.PriorityQueue;
 import std.collections.LruCache;
 import std.collections.RingBuffer;
+import std.collections.LinkedList;
+import std.collections.SortedSet;
+import std.collections.SortedMap;
+import std.collections.MultiMap;
+import std.collections.Trie;
+import std.collections.UnionFind;
+import std.collections.BitSet;
 ```
 
 `import std.collections;` exposes `std.collections.Stack(...)`,
@@ -4693,9 +4700,19 @@ the class but must import its class module to name the type.
 | `PriorityQueue(less)` | binary heap | `push`, `pushAll`, `pop`, `popOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
 | `LruCache(capacity)` | bounded LRU | `put`, `get`, `getOr`, `peek`, `has`, `remove`, `size`, `capacity`, `isEmpty`, `clear`, `keys`, `values`, `entries`, `leastRecent`, `mostRecent` |
 | `RingBuffer(capacity)` | fixed circular buffer | `write`, `read`, `readOr`, `peek`, `peekOr`, `size`, `capacity`, `isEmpty`, `isFull`, `contains`, `clear`, `toArray`, `each` |
+| `LinkedList()` | doubly linked list | `pushFront`, `pushBack`, `popFront`, `popBack`, `popFrontOr`, `popBackOr`, `peekFront`, `peekBack`, `peekFrontOr`, `peekBackOr`, `insertAt`, `removeAt`, `remove`, `indexOf`, `contains`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
+| `SortedSet(less)` | comparator-ordered set | `add`, `addAll`, `remove`, `contains`, `first`, `firstOr`, `last`, `lastOr`, `between`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
+| `SortedMap(less)` | comparator-ordered map | `put`, `get`, `getOr`, `has`, `remove`, `firstKey`, `lastKey`, `firstEntry`, `lastEntry`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each` |
+| `MultiMap()` | key to many values | `put`/`add`, `get`, `getOr`, `containsKey`, `containsEntry`, `remove`, `removeValue`, `keys`, `values`, `entries`, `size`, `keyCount`, `isEmpty`, `clear`, `each` |
+| `Trie()` | string prefix tree | `insert`, `contains`, `startsWith`, `remove`, `words`/`keys`, `size`, `isEmpty`, `clear`, `each` |
+| `UnionFind()` | disjoint sets | `add`, `find`, `union`, `connected`, `componentSize`, `componentCount`, `size`, `groups`, `clear` |
+| `BitSet()` | integer bit set | `add`, `addAll`, `remove`, `toggle`, `has`, `count`/`size`, `isEmpty`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `clear`, `toArray`, `each` |
 
-The mutating methods return the instance, so calls chain. `toArray()` always
-returns a copy, so mutating it never changes the collection. `pop`/`dequeue`/
+Most mutating methods return the instance, so calls chain; the predicate and
+query forms answer a value instead (`remove` on a set, list or map is a `bool`,
+`UnionFind.union` says whether it merged, `find` is a representative).
+`toArray()` always returns a copy, so mutating it never changes the collection.
+`pop`/`dequeue`/
 `read` on an empty collection, and a `PriorityQueue` without a comparator or a
 cache/buffer with a capacity below 1, raise a runtime error; the `*Or` forms and
 `isEmpty()` cover the expected-empty case.
@@ -7482,7 +7499,9 @@ A class module's module table is not part of its public surface: the class is th
 only export. The module body still runs once, like any other module. A private
 helper (`_helper`) stays reachable from the class methods but is never exported.
 The collection classes in §12.12 (`std.collections.Stack`, `Queue`, `Deque`,
-`Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`) are class modules too.
+`Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`,
+`SortedSet`, `SortedMap`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`) are class
+modules too.
 
 ### 18.7 `export fn`: an entry point for a C caller
 
