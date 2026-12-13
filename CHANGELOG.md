@@ -10,6 +10,15 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **arm64: string concatenation, indexing, iteration, `length` and ordering.**
+  `a + b` on two strings allocates a fresh `AotString` (byte concatenation,
+  valid UTF-8); `<`/`<=`/`>`/`>=` compare byte-wise lexicographically like the
+  VM; `s.length` is the code-point count, `s.byteLength` the byte count;
+  `s[i]` is the i-th code point as a one-code-point string (a negative index
+  counts back, out of range fails with exit 70) and `for c in s` walks the
+  code points. `arm64_runtime_test` runs a string fixture on an arm64 macOS
+  host; the images were also emulated under Unicorn and match the VM byte for
+  byte. Slicing and the string methods remain.
 - **`std.collections`: collection classes.** `Stack`, `Queue`, `Deque`, `Set`,
   `Bag`, `PriorityQueue`, `LruCache` and `RingBuffer` are class modules under
   `std/collections/`, so `import std.collections.Stack;` binds the class itself
