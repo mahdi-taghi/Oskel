@@ -3139,8 +3139,7 @@ corpus are clean.
   are seeded per target rather than everywhere, and each has a lowerer gate with
   its own message: the streaming file builtins on anything but bare metal,
   `args` on a bare-metal boot, which has no command line (every other prelude
-  provides one), and `memSize` which only bare metal backs. The gate matters
-  because
+  provides one). The gate matters because
   the fallback message --
   "global 'X' is read but never assigned" -- is what a *typo* produces, so a
   program that spelled a real builtin correctly must not see it. A `native fn`

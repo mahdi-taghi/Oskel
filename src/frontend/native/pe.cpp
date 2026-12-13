@@ -90,6 +90,8 @@ const char* importName(PeImport import) {
       return "Sleep";
     case PeImport::GetMainArgs:
       return "__getmainargs";
+    case PeImport::GlobalMemoryStatusEx:
+      return "GlobalMemoryStatusEx";
     case PeImport::Count:
       break;
   }

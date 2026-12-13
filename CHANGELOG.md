@@ -10,6 +10,26 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.zip`, the ZIP archive layer.** `entries`, `names`, `has` and
+  `extract` read an archive's central directory (stored and deflated entries,
+  CRC-32 and size verified); `create` writes one from `name`/`data` maps.
+  Encrypted entries, ZIP64 archives and other methods are refused by name.
+  `std.compress.deflate` exposes the raw DEFLATE stream the entries use, and
+  `tests/check_zip_interop.py` checks both directions against Python's
+  `zipfile`.
+- NetBeans: a Test run ends with a summary. The module reads `oskelp test`'s
+  own output back, prints `N passed, M failed` and one clickable line per
+  failure that opens the test at the line that raised -- naming the test's
+  source rather than the runner the tool generates under `target/`.
+- **`memSize()` in every native image.** The builtin was bare-metal only, so a
+  freestanding or hosted `oskel build` rejected it with a message naming the
+  target. Every prelude now binds `entry.memSize` from its own source --
+  `sysinfo(2)` (`totalram * mem_unit`) on Linux, `GlobalMemoryStatusEx` on
+  Windows in both modes, `sysconf(_SC_PHYS_PAGES) * sysconf(_SC_PAGE_SIZE)` in
+  the hosted POSIX mode, the multiboot map on bare metal -- so the image
+  answers the same number the VM's platform layer reports (16 767 217 664 bytes
+  on the development host, identical in all three Linux engines). A failed
+  query answers 0 instead of an invented value.
 - NetBeans: a project answers *Rebuild* (`clean` then `build`) and the project
   menu has **Check Project**, which runs `oskelp check` over the whole project
   -- the one project command the platform has no standard action for.

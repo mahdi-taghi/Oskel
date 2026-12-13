@@ -61,6 +61,7 @@ enum class PeImport : int {
   WaitForMultipleObjects,
   Sleep,
   GetMainArgs,
+  GlobalMemoryStatusEx,
   Count,
 };
 
