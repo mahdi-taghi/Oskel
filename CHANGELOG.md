@@ -10,6 +10,12 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
+  render their argument exactly like `print` renders a value (a string is
+  shared, an int/bool/nil/float/double/function is formatted into a fresh
+  `AotString`), so `str(x)` and `${x}` work. `arm64_runtime_test` runs a
+  fixture over every scalar type and a function on an arm64 macOS host; the
+  images were also emulated under Unicorn and match the VM byte for byte.
 - **`x as T`: a checked downcast (BACKLOG item 43d).** `any` is the only
   dynamic type, and `as` is the checked way back out of it: the compiler tests
   `type(v) == "T"` -- the same comparison a `match` type pattern builds -- and
