@@ -2174,9 +2174,6 @@ std::size_t emitStringIndex(Encoder& e, Encoder::Label label, const Runtime& rt,
 std::size_t emitStringStep(Encoder& e, Encoder::Label label) {
   Encoder::Label copyLoop = e.newLabel();
   Encoder::Label copyDone = e.newLabel();
-  Encoder::Label len1 = e.newLabel();
-  Encoder::Label len2 = e.newLabel();
-  Encoder::Label len3 = e.newLabel();
   Encoder::Label lenDone = e.newLabel();
   Encoder::Label done = e.newLabel();
   e.bind(label);
