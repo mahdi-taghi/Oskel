@@ -25,8 +25,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 2 | Parser (`src/frontend/parser.cpp`) | 0 | 0 | 0 | 0 | 16 | 0 |
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
-| 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 3 | 0 | 9 | 4 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 5 | 1 | 47 | 13 |
+| 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 6 | 1 | 47 | 14 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -41,7 +41,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 3 | 1 | 11 | 4 |
 | 20 | Tooling and project | 0 | 0 | 9 | 3 | 19 | 12 |
-| | **Total** | **0** | **10** | **40** | **20** | **196** | **70** |
+| | **Total** | **0** | **10** | **40** | **20** | **198** | **70** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1120,6 +1120,18 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     A native JSON scanner would only move the allocation.
 
 ---
+
+50. **[P2] Non-string literal/index map keys are not lowered by the arm64 backend.**
+    `INDEX`/`SETTABLE` on a map in `arm64_lower.cpp` still require the key's
+    tag to be `Str` and fail with `map keys must be strings`; the x86-64
+    backend and WebAssembly stringify a literal/index key, and the VM does the
+    same. A program that uses `m[1]` therefore works on those engines and
+    fails cleanly on `arm64-macos-aapcs64`. The map *method* keys (`has`,
+    `get`, `set`, `delete`) are type-tagged on x86-64 and WebAssembly and are
+    part of the same gap. Unblocked by an arm64 `oskel_map_key_literal`
+    helper (the arm64 runtime has no `str`/`concat` helper yet) or by making
+    the arm64 map lookup compare the original key value instead of a
+    canonical string.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
