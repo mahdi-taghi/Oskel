@@ -1078,6 +1078,7 @@ if(BUILD_TESTING)
   oskel_add_cpp_test(value_test)
   oskel_add_cpp_test(repl_test)
   oskel_add_cpp_test(liveness_test)
+  oskel_add_cpp_test(register_plan_test)
   oskel_add_cpp_test(codegen_test)
   oskel_add_cpp_test(parse_float_test)
   oskel_add_cpp_test(mathlib_test)
@@ -1521,6 +1522,15 @@ if(BUILD_TESTING)
       "-DOSKEL_THEIRS=${CMAKE_CURRENT_SOURCE_DIR}/tests/zstd_interop_theirs.oskl"
       "-DOSKEL_CHECK=${CMAKE_CURRENT_SOURCE_DIR}/tests/check_zstd_interop.py"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_zstd_interop.cmake")
+  # Python's `tarfile` is the reference for the archive layer: our archives
+  # must read there, and its archives must read here.
+  add_test(NAME oskel.tar_interop_python
+    COMMAND ${CMAKE_COMMAND}
+      "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+      "-DOSKEL_OURS=${CMAKE_CURRENT_SOURCE_DIR}/tests/tar_interop_ours.oskl"
+      "-DOSKEL_THEIRS=${CMAKE_CURRENT_SOURCE_DIR}/tests/tar_interop_theirs.oskl"
+      "-DOSKEL_CHECK=${CMAKE_CURRENT_SOURCE_DIR}/tests/check_tar_interop.py"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_tar_interop.cmake")
   # Python's `zipfile` is the reference for the archive layer: our archives
   # must read there, and its archives must read here.
   add_test(NAME oskel.zip_interop_python
@@ -3349,6 +3359,20 @@ if(BUILD_TESTING)
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_zstd.oskl"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
 
+    add_test(NAME oskel.build_binary_tar
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_TEST_NAME=oskel.build_binary_tar"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_tar.oskl"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
+
+    add_test(NAME oskel.build_binary_encoding
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_TEST_NAME=oskel.build_binary_encoding"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_encoding.oskl"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
+
     add_test(NAME oskel.build_binary_zip
       COMMAND ${CMAKE_COMMAND}
         "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
@@ -3810,9 +3834,11 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
 
     # The collection classes (`Stack`, `Queue`, `Deque`, `Set`, `Bag`,
-    # `PriorityQueue`, `LruCache`, `RingBuffer`) are plain Oskel over arrays,
-    # maps and closures, so the AOT backend must reproduce every line. The
-    # fixture is the guard that keeps the classes on the portable surface.
+    # `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`, `SortedSet`,
+    # `SortedMap`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`) are plain Oskel
+    # over arrays, maps and closures, so the AOT backend must reproduce every
+    # line. The fixture is the guard that keeps the classes on the portable
+    # surface.
     add_test(NAME oskel.build_binary_collection_classes
       COMMAND ${CMAKE_COMMAND}
         "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
@@ -5686,6 +5712,26 @@ endif()
         "-DOSKEL_TEST_NAME=oskel.build_wasm_zstd"
         "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_zstd.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
+    add_test(NAME oskel.build_wasm_tar
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_tar"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_tar.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
+    add_test(NAME oskel.build_wasm_encoding
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_encoding"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_encoding.oskl"
         "-DNODE_EXE=${OSKEL_NODE_EXE}"
         "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
         "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"

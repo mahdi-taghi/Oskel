@@ -17,6 +17,13 @@ import std.collections.Deque;
 import std.collections.PriorityQueue;
 import std.collections.LruCache;
 import std.collections.RingBuffer;
+import std.collections.LinkedList;
+import std.collections.SortedSet;
+import std.collections.SortedMap;
+import std.collections.MultiMap;
+import std.collections.Trie;
+import std.collections.UnionFind;
+import std.collections.BitSet;
 
 // --- import forms -----------------------------------------------------------
 
@@ -40,10 +47,22 @@ let viaSelectiveBag = Bag();
 viaSelectiveBag.add(5);
 assertEq(viaSelectiveBag.toArray(), [5]);
 
+let viaQualifiedList = std.collections.LinkedList();
+viaQualifiedList.pushBack(6);
+assertEq(viaQualifiedList.toArray(), [6]);
+
+let viaWildcardSorted = SortedSet((a: any, b: any) => a < b);
+viaWildcardSorted.add(7);
+assertEq(viaWildcardSorted.toArray(), [7]);
+
 // A direct class-module import also makes the class name a type annotation.
 let typedStack: Stack = Stack();
 typedStack.push(42);
 assertEq(typedStack.toArray(), [42]);
+
+let typedList: LinkedList = LinkedList();
+typedList.pushBack(43);
+assertEq(typedList.toArray(), [43]);
 
 // --- Stack ------------------------------------------------------------------
 
@@ -476,5 +495,360 @@ let ringReadPanic = pcall(() => RingBuffer(1).read());
 assertEq(ringReadPanic.error.message, "RingBuffer.read: the buffer is empty");
 let ringPeekPanic = pcall(() => RingBuffer(1).peek());
 assertEq(ringPeekPanic.error.message, "RingBuffer.peek: the buffer is empty");
+
+// --- LinkedList -------------------------------------------------------------
+
+let list = LinkedList();
+assertEq(list.size(), 0);
+assertEq(list.isEmpty(), true);
+assertEq(list.toArray(), []);
+assertEq(list.popFrontOr("empty"), "empty");
+assertEq(list.popBackOr("empty"), "empty");
+assertEq(list.peekFrontOr("empty"), "empty");
+assertEq(list.peekBackOr("empty"), "empty");
+assertEq(list.indexOf(1), -1);
+
+assertEq(list.pushBack(2), list);
+list.pushFront(1).pushBack(3);
+assertEq(list.toArray(), [1, 2, 3]);
+assertEq(list.size(), 3);
+assertEq(list.peekFront(), 1);
+assertEq(list.peekBack(), 3);
+assertEq(list.indexOf(2), 1);
+assertEq(list.contains(2), true);
+assertEq(list.contains(9), false);
+
+// Insert in the middle and at both ends.
+list.insertAt(1, 9);
+assertEq(list.toArray(), [1, 9, 2, 3]);
+list.insertAt(0, 0).insertAt(list.size(), 4);
+assertEq(list.toArray(), [0, 1, 9, 2, 3, 4]);
+assertEq(list.removeAt(2), 9);
+assertEq(list.removeAt(0), 0);
+assertEq(list.toArray(), [1, 2, 3, 4]);
+assertEq(list.remove(2), true);
+assertEq(list.remove(2), false);
+assertEq(list.toArray(), [1, 3, 4]);
+assertEq(list.popFront(), 1);
+assertEq(list.popBack(), 4);
+assertEq(list.toArray(), [3]);
+assertEq(list.popFrontOr("empty"), 3);
+assertEq(list.popFrontOr("empty"), "empty");
+assertEq(list.isEmpty(), true);
+
+// Removed slots are reused without disturbing the order.
+list.pushBack(10).pushBack(11).pushBack(12);
+assertEq(list.removeAt(1), 11);
+list.pushFront(9);
+list.pushBack(13);
+assertEq(list.toArray(), [9, 10, 12, 13]);
+assertEq(list.size(), 4);
+assertEq(list.remove(10), true);
+assertEq(list.toArray(), [9, 12, 13]);
+
+var listSeen = [];
+list.each(x: any => listSeen[len(listSeen)] = x);
+assertEq(listSeen, [9, 12, 13]);
+let listCopy = list.toArray();
+listCopy[0] = 99;
+assertEq(list.toArray(), [9, 12, 13]);
+assertEq(list.clear(), list);
+assertEq(list.isEmpty(), true);
+
+let listFrontPanic = pcall(() => LinkedList().popFront());
+assertEq(listFrontPanic.error.message, "LinkedList.popFront: the list is empty");
+let listBackPanic = pcall(() => LinkedList().popBack());
+assertEq(listBackPanic.error.message, "LinkedList.popBack: the list is empty");
+let listPeekFrontPanic = pcall(() => LinkedList().peekFront());
+assertEq(listPeekFrontPanic.error.message, "LinkedList.peekFront: the list is empty");
+let listPeekBackPanic = pcall(() => LinkedList().peekBack());
+assertEq(listPeekBackPanic.error.message, "LinkedList.peekBack: the list is empty");
+let listInsertPanic = pcall(() => LinkedList().insertAt(1, 1));
+assertEq(listInsertPanic.error.message, "LinkedList.insertAt: index out of range");
+let listRemovePanic = pcall(() => LinkedList().removeAt(0));
+assertEq(listRemovePanic.error.message, "LinkedList.removeAt: index out of range");
+
+// --- SortedSet --------------------------------------------------------------
+
+let sorted = SortedSet((a: any, b: any) => a < b);
+assertEq(sorted.size(), 0);
+assertEq(sorted.isEmpty(), true);
+assertEq(sorted.firstOr("empty"), "empty");
+assertEq(sorted.lastOr("empty"), "empty");
+assertEq(sorted.contains(1), false);
+
+assertEq(sorted.add(3), sorted);
+sorted.add(1).add(2).add(1).add(3);
+assertEq(sorted.toArray(), [1, 2, 3]);
+assertEq(sorted.size(), 3);
+assertEq(sorted.first(), 1);
+assertEq(sorted.last(), 3);
+assertEq(sorted.contains(2), true);
+assertEq(sorted.contains(9), false);
+assertEq(sorted.between(1, 3), [1, 2]);
+assertEq(sorted.between(2, 9), [2, 3]);
+assertEq(sorted.remove(2), true);
+assertEq(sorted.remove(2), false);
+assertEq(sorted.toArray(), [1, 3]);
+sorted.addAll([5, 4]);
+assertEq(sorted.toArray(), [1, 3, 4, 5]);
+
+let sortedOther = SortedSet((a: any, b: any) => a < b);
+sortedOther.addAll([3, 4, 6]);
+assertEq(sorted.union(sortedOther).toArray(), [1, 3, 4, 5, 6]);
+assertEq(sorted.intersection(sortedOther).toArray(), [3, 4]);
+assertEq(sorted.difference(sortedOther).toArray(), [1, 5]);
+assertEq(sorted.isSubsetOf(sorted.union(sortedOther)), true);
+assertEq(sorted.equals(sorted.intersection(sortedOther)), false);
+
+var sortedSeen = [];
+sorted.each(x: any => sortedSeen[len(sortedSeen)] = x);
+assertEq(sortedSeen, [1, 3, 4, 5]);
+assertEq(sorted.clear(), sorted);
+assertEq(sorted.isEmpty(), true);
+
+let sortedFirstPanic = pcall(() => SortedSet((a: any, b: any) => a < b).first());
+assertEq(sortedFirstPanic.error.message, "SortedSet.first: the set is empty");
+let sortedLastPanic = pcall(() => SortedSet((a: any, b: any) => a < b).last());
+assertEq(sortedLastPanic.error.message, "SortedSet.last: the set is empty");
+
+// A comparator over strings works the same way.
+let words = SortedSet((a: any, b: any) => a < b);
+words.add("pear").add("apple").add("fig");
+assertEq(words.toArray(), ["apple", "fig", "pear"]);
+
+// --- SortedMap --------------------------------------------------------------
+
+let sortedMap = SortedMap((a: any, b: any) => a < b);
+assertEq(sortedMap.size(), 0);
+assertEq(sortedMap.isEmpty(), true);
+assertEq(sortedMap.get("a"), nil);
+assertEq(sortedMap.getOr("a", 0), 0);
+assertEq(sortedMap.has("a"), false);
+assertEq(sortedMap.firstKey(), nil);
+assertEq(sortedMap.lastKey(), nil);
+assertEq(sortedMap.firstEntry(), nil);
+assertEq(sortedMap.lastEntry(), nil);
+
+assertEq(sortedMap.put("b", 2), sortedMap);
+sortedMap.put("a", 1).put("c", 3);
+assertEq(sortedMap.keys(), ["a", "b", "c"]);
+assertEq(sortedMap.values(), [1, 2, 3]);
+assertEq(sortedMap.entries(), [["a", 1], ["b", 2], ["c", 3]]);
+assertEq(sortedMap.firstKey(), "a");
+assertEq(sortedMap.lastKey(), "c");
+assertEq(sortedMap.firstEntry(), ["a", 1]);
+assertEq(sortedMap.lastEntry(), ["c", 3]);
+assertEq(sortedMap.get("b"), 2);
+assertEq(sortedMap.getOr("z", 0), 0);
+assertEq(sortedMap.has("b"), true);
+assertEq(sortedMap.remove("b"), true);
+assertEq(sortedMap.remove("b"), false);
+assertEq(sortedMap.keys(), ["a", "c"]);
+// Replacing a value keeps the key's position.
+sortedMap.put("a", 10);
+assertEq(sortedMap.entries(), [["a", 10], ["c", 3]]);
+
+var sortedPairs = [];
+sortedMap.each((k: any, v: any) => sortedPairs[len(sortedPairs)] = [k, v]);
+assertEq(sortedPairs, [["a", 10], ["c", 3]]);
+let sortedKeys = sortedMap.keys();
+sortedKeys[0] = "changed";
+assertEq(sortedMap.keys(), ["a", "c"]);
+assertEq(sortedMap.clear(), sortedMap);
+assertEq(sortedMap.isEmpty(), true);
+
+// --- MultiMap ---------------------------------------------------------------
+
+let multi = MultiMap();
+assertEq(multi.size(), 0);
+assertEq(multi.keyCount(), 0);
+assertEq(multi.isEmpty(), true);
+assertEq(multi.get("a"), []);
+assertEq(multi.getOr("a", ["fallback"]), ["fallback"]);
+assertEq(multi.containsKey("a"), false);
+
+assertEq(multi.put("fruit", "apple"), multi);
+multi.put("fruit", "pear").put("veg", "leek");
+assertEq(multi.keys(), ["fruit", "veg"]);
+assertEq(multi.get("fruit"), ["apple", "pear"]);
+assertEq(multi.values(), ["apple", "pear", "leek"]);
+assertEq(multi.entries(), [["fruit", "apple"], ["fruit", "pear"], ["veg", "leek"]]);
+assertEq(multi.size(), 3);
+assertEq(multi.keyCount(), 2);
+assertEq(multi.containsKey("fruit"), true);
+assertEq(multi.containsEntry("fruit", "pear"), true);
+assertEq(multi.containsEntry("fruit", "leek"), false);
+// `get` returns a copy.
+let fruit = multi.get("fruit");
+fruit[0] = "changed";
+assertEq(multi.get("fruit"), ["apple", "pear"]);
+assertEq(multi.removeValue("fruit", "apple"), true);
+assertEq(multi.removeValue("fruit", "apple"), false);
+assertEq(multi.get("fruit"), ["pear"]);
+assertEq(multi.removeValue("fruit", "pear"), true);
+assertEq(multi.containsKey("fruit"), false);
+assertEq(multi.keys(), ["veg"]);
+assertEq(multi.remove("veg"), true);
+assertEq(multi.remove("veg"), false);
+assertEq(multi.isEmpty(), true);
+
+// A collection key is type-tagged, so `1` and `"1"` are distinct.
+multi.put(1, "int").put("1", "string");
+assertEq(multi.keyCount(), 2);
+assertEq(multi.get(1), ["int"]);
+assertEq(multi.get("1"), ["string"]);
+
+var multiSeen = [];
+multi.each((k: any, v: any) => multiSeen[len(multiSeen)] = [k, v]);
+assertEq(multiSeen, [[1, "int"], ["1", "string"]]);
+assertEq(multi.clear(), multi);
+assertEq(multi.isEmpty(), true);
+
+let multiKeyPanic = pcall(() => MultiMap().put([1], 1));
+assertEq(multiKeyPanic.error.message, "collection keys must be nil, bool, int, float, double or string, got 'array'");
+
+// --- Trie -------------------------------------------------------------------
+
+let trie = Trie();
+assertEq(trie.size(), 0);
+assertEq(trie.isEmpty(), true);
+assertEq(trie.contains("car"), false);
+assertEq(trie.startsWith(""), true);
+assertEq(trie.words(), []);
+
+assertEq(trie.insert("car"), trie);
+trie.insert("cart").insert("cat").insert("car");
+assertEq(trie.size(), 3);
+assertEq(trie.contains("car"), true);
+assertEq(trie.contains("ca"), false);
+assertEq(trie.contains("cart"), true);
+assertEq(trie.startsWith("ca"), true);
+assertEq(trie.startsWith("car"), true);
+assertEq(trie.startsWith("dog"), false);
+assertEq(trie.words(), ["car", "cart", "cat"]);
+assertEq(trie.keys(), ["car", "cart", "cat"]);
+
+var trieSeen = [];
+trie.each((w: any) => trieSeen[len(trieSeen)] = w);
+assertEq(trieSeen, ["car", "cart", "cat"]);
+assertEq(trie.remove("cart"), true);
+assertEq(trie.remove("cart"), false);
+assertEq(trie.words(), ["car", "cat"]);
+assertEq(trie.remove("ca"), false);
+assertEq(trie.remove("car"), true);
+assertEq(trie.words(), ["cat"]);
+assertEq(trie.size(), 1);
+assertEq(trie.startsWith("ca"), true);
+assertEq(trie.remove("cat"), true);
+assertEq(trie.isEmpty(), true);
+assertEq(trie.startsWith("ca"), false);
+
+// The empty word is a word too.
+trie.insert("");
+assertEq(trie.contains(""), true);
+assertEq(trie.words(), [""]);
+assertEq(trie.remove(""), true);
+assertEq(trie.isEmpty(), true);
+assertEq(trie.clear(), trie);
+
+// --- UnionFind --------------------------------------------------------------
+
+let uf = UnionFind();
+assertEq(uf.size(), 0);
+assertEq(uf.componentCount(), 0);
+assertEq(uf.componentSize("a"), 0);
+assertEq(uf.connected("a", "b"), false);
+
+assertEq(uf.add("a"), uf);
+assertEq(uf.size(), 1);
+assertEq(uf.componentCount(), 1);
+assertEq(uf.find("a"), "a");
+assertEq(uf.union("a", "b"), true);
+assertEq(uf.union("b", "a"), false);
+assertEq(uf.union("b", "c"), true);
+assertEq(uf.connected("a", "c"), true);
+assertEq(uf.connected("a", "z"), false);
+assertEq(uf.componentSize("b"), 3);
+assertEq(uf.componentCount(), 1);
+assertEq(uf.size(), 3);
+assertEq(uf.groups(), [["a", "b", "c"]]);
+
+// `find` adds an unknown value; `connected` does not mutate.
+assertEq(uf.find("d"), "d");
+assertEq(uf.size(), 4);
+assertEq(uf.componentCount(), 2);
+assertEq(uf.connected("d", "a"), false);
+assertEq(uf.groups(), [["a", "b", "c"], ["d"]]);
+
+// Type-tagged keys keep `1` and `"1"` apart.
+assertEq(uf.union(1, "1"), true);
+assertEq(uf.connected(1, "1"), true);
+assertEq(uf.connected(1, 2), false);
+assertEq(uf.componentCount(), 3);
+assertEq(uf.clear(), uf);
+assertEq(uf.componentCount(), 0);
+
+let ufKeyPanic = pcall(() => UnionFind().union([1], 2));
+assertEq(ufKeyPanic.error.message, "collection keys must be nil, bool, int, float, double or string, got 'array'");
+
+// --- BitSet -----------------------------------------------------------------
+
+let bits = BitSet();
+assertEq(bits.count(), 0);
+assertEq(bits.size(), 0);
+assertEq(bits.isEmpty(), true);
+assertEq(bits.has(3), false);
+assertEq(bits.remove(3), false);
+assertEq(bits.toArray(), []);
+
+assertEq(bits.add(3), bits);
+bits.add(7).add(3).add(40);
+assertEq(bits.count(), 3);
+assertEq(bits.size(), 3);
+assertEq(bits.isEmpty(), false);
+assertEq(bits.has(3), true);
+assertEq(bits.has(7), true);
+assertEq(bits.has(8), false);
+assertEq(bits.toArray(), [3, 7, 40]);
+assertEq(bits.remove(7), true);
+assertEq(bits.remove(7), false);
+assertEq(bits.toArray(), [3, 40]);
+
+// Word boundaries: 31/32 and 63/64.
+bits.add(31).add(32).add(63).add(64);
+assertEq(bits.toArray(), [3, 31, 32, 40, 63, 64]);
+assertEq(bits.count(), 6);
+assertEq(bits.remove(63), true);
+assertEq(bits.has(63), false);
+assertEq(bits.has(64), true);
+
+let moreBits = BitSet();
+moreBits.add(3).add(40).add(100);
+assertEq(bits.union(moreBits).toArray(), [3, 31, 32, 40, 64, 100]);
+assertEq(bits.intersection(moreBits).toArray(), [3, 40]);
+assertEq(bits.difference(moreBits).toArray(), [31, 32, 64]);
+assertEq(moreBits.difference(bits).toArray(), [100]);
+assertEq(bits.isSubsetOf(bits.union(moreBits)), true);
+assertEq(bits.equals(bits.union(moreBits)), false);
+assertEq(bits.equals(bits.intersection(moreBits)), false);
+
+assertEq(bits.toggle(7), bits);
+assertEq(bits.has(7), true);
+assertEq(bits.toggle(7), bits);
+assertEq(bits.has(7), false);
+var bitSeen = [];
+bits.each((i: any) => bitSeen[len(bitSeen)] = i);
+assertEq(bitSeen, [3, 31, 32, 40, 64]);
+assertEq(bits.clear(), bits);
+assertEq(bits.isEmpty(), true);
+
+let extraBits = BitSet();
+extraBits.addAll([1, 2, 33]);
+assertEq(extraBits.toArray(), [1, 2, 33]);
+assertEq(extraBits.count(), 3);
+
+let bitIndexPanic = pcall(() => BitSet().add(-1));
+assertEq(bitIndexPanic.error.message, "BitSet: index must be a non-negative integer");
 
 print("collection classes ok");
