@@ -10,6 +10,16 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections`: seven more stateful classes.** `LinkedList` (doubly
+  linked with recycled slots), `SortedSet`/`SortedMap` (comparator-ordered),
+  `MultiMap` (key to many values), `Trie` (string prefix tree), `UnionFind`
+  (union by size with path compression) and `BitSet` (32-bit words) join the
+  existing collection classes. All are plain Oskel over arrays, maps and
+  closures, so the VM, a native binary and WebAssembly print the same lines;
+  `Set`-like keys stay type-tagged (`1` and `"1"` differ). Fixtures:
+  `tests/153_std_collection_classes.oskl`,
+  `tests/native_build_collection_classes.oskl` and
+  `examples/collections_stdlib.oskl`.
 - **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
   render their argument exactly like `print` renders a value (a string is
   shared, an int/bool/nil/float/double/function is formatted into a fresh
