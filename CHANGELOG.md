@@ -10,7 +10,6 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
-
 - **`std.zstd` compresses.** `encode` now writes compressed blocks: a block
   that is not one repeated byte is Huffman-coded as a literals section with
   `Number_of_Sequences = 0`, with the tree in the direct weight description
@@ -21,16 +20,6 @@ may change between minor versions.
   `tests/check_zstd_encoder_interop.py` decompresses every frame with Python's
   `zstandard`.
 
-### Fixed
-
-- **`std.zstd.decode` reads a Huffman table whose shortest code is longer than
-  one bit.** The table log was taken from the largest weight instead of the
-  smallest power of two that holds the described weights, so a frame `zstd`
-  itself writes for four equally frequent symbols (every weight 1) was
-  rejected as `corrupt huffman tree`. The regression is pinned by the
-  equal-frequency case in `tests/144_std_zstd.oskl`.
-
-### Added
 - **`std.collections`: seven more stateful classes.** `LinkedList` (doubly
   linked with recycled slots), `SortedSet`/`SortedMap` (comparator-ordered),
   `MultiMap` (key to many values), `Trie` (string prefix tree), `UnionFind`
@@ -41,24 +30,11 @@ may change between minor versions.
   `tests/153_std_collection_classes.oskl`,
   `tests/native_build_collection_classes.oskl` and
   `examples/collections_stdlib.oskl`.
-- **`std.xml`, the XML reader and writer.** A document is a tree of maps
-  (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
-  comments, processing instructions, a `DOCTYPE` and `CDATA`, decodes the
-  named and numeric entities and reports a malformed document with its line
-  and column, while `tryParse` answers it as an `error` value. `child`,
-  `children`, `findAll`, `attr`, `text` and `allText` walk the tree,
-  `escape`/`unescape` handle the entities and `toText` writes it back.
-  `tests/check_xml_interop.py` compares the tree and the serialisation with
-  Python's `xml.etree`.
-
-
 - **`std.encoding`, the text encodings.** RFC 4648 base32 (padding accepted
   or omitted on read), Ascii85 with the `z` shortcut and the `<~`/`~>`
   delimiters, and RFC 3492 punycode over one label, which is what turns a
   non-ASCII host name into its `xn--` form. Every decoder refuses a character
   outside its alphabet by name.
-
-### Added
 - **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
   render their argument exactly like `print` renders a value (a string is
   shared, an int/bool/nil/float/double/function is formatted into a fresh
@@ -1065,6 +1041,13 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
+
+- **`std.zstd.decode` reads a Huffman table whose shortest code is longer than
+  one bit.** The table log was taken from the largest weight instead of the
+  smallest power of two that holds the described weights, so a frame `zstd`
+  itself writes for four equally frequent symbols (every weight 1) was
+  rejected as `corrupt huffman tree`. The regression is pinned by the
+  equal-frequency case in `tests/144_std_zstd.oskl`.
 
 - **A callback's returned struct names the missing field in a native image.**
   The hosted AOT backend used to stop at `the struct returned by a callback is
