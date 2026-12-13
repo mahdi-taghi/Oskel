@@ -10,6 +10,12 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
+  render their argument exactly like `print` renders a value (a string is
+  shared, an int/bool/nil/float/double/function is formatted into a fresh
+  `AotString`), so `str(x)` and `${x}` work. `arm64_runtime_test` runs a
+  fixture over every scalar type and a function on an arm64 macOS host; the
+  images were also emulated under Unicorn and match the VM byte for byte.
 - **arm64: string concatenation, indexing, iteration, `length` and ordering.**
   `a + b` on two strings allocates a fresh `AotString` (byte concatenation,
   valid UTF-8); `<`/`<=`/`>`/`>=` compare byte-wise lexicographically like the
