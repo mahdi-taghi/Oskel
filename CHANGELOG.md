@@ -20,6 +20,53 @@ may change between minor versions.
   (`tests/native_build_ui_reactive.oskl`, `oskel.build_binary_ui_reactive`,
   `oskel.build_wasm_ui_reactive`); `examples/ui/reactive.oskl` is the counter
   reference.
+- **`codegen_test` executes the `ucomisd`, all-register `push`/`pop` and
+  x87 paths.** The byte-exact encodings were already pinned; the new cases run
+  the emitted code: `ucomisd` + `setp` reports a NaN through PF, `push`/`pop`
+  of `rbx`, `rdi`, `rsi` and `r12`-`r15` writes and restores every saved
+  register, and the `%` body for doubles (`fld`/`fprem`/`fnstsw`/`test ah, 4`/
+  `jne`) matches `std::fmod` across one reduction, an exact multiple, a
+  negative dividend, a multi-`fprem` pair and a 1e300 dividend (BACKLOG §19
+  #15).
+- **`oskeldoc`: the generated `docs/std` tree, HTML tables and nested lists, and
+  a `.oskc` mode (BACKLOG §20 #23).** The standard library is now documented by
+  a checked-in, generated tree: `docs/std` is rendered from the modules' own doc
+  comments, and the `std_docs` test re-renders it and compares every page, so a
+  comment edited without regenerating fails the suite and so does a page no
+  module produces any more. The HTML renderer converts a pipe table into
+  `<table>`/`<thead>`/`<tbody>` and a deeper `-` item into a nested `<ul>`
+  (a heading, a block quote or a numbered list still stays in its paragraph),
+  and the index summary is the module doc's first sentence instead of its first
+  wrapped line. `oskelc -c file.oskl --emit-docs` embeds the documentation model
+  in the image (`.oskc` version 11), so `oskeldoc`/`--docs-json` render an
+  installed `.oskc` whose source is gone; a plain image keeps the erasure
+  contract and is refused by name with exit 65 instead of printing `{}`.
+  `tests/run_oskeldoc_case.cmake` drives the blocks, the summary and the image
+  round trip.
+- **arm64: array and string slicing.** `$slice` lowers for both receivers: an
+  array answers a fresh `AotArray` of the selected items and a string a fresh
+  `AotString` of the selected code points, following Python's slice rule (a
+  nil bound is absent, a negative bound counts from the end, the step defaults
+  to 1 and a negative step reverses). A positive step walks the string's code
+  points once; a negative step indexes with the existing `oskel_string_index`.
+  The receiver, bound and zero-step errors carry the VM's wording
+  (`cannot slice a value of type 'int'`, `slice start must be an integer`,
+  `slice step must not be zero`). `arm64_runtime_test` runs the fixture on an
+  arm64 macOS host; the image was also emulated under Unicorn and matches the
+  VM byte for byte.
+- **Annotation processing runs in rounds (BACKLOG §20 #24).** A processor may
+  now consume another processor's output: each round re-collects the model, so
+  a module generated in one round is an ordinary module of the next, and a
+  processor never reads back its *own* output. The model carries a `generated`
+  list (`{module, processor}`) naming who wrote each generated module, which is
+  both what removes a processor's own output from the document it reads and how
+  a processor can see that a module is generated. A round whose processors leave
+  the output directory byte for byte unchanged ends the pass; a processor that
+  keeps generating new modules is stopped after eight rounds with
+  `annotation processing did not settle after 8 rounds: a processor keeps
+  generating new modules` and exit 1 instead of looping forever.
+  `tests/run_oskelp_case.cmake` drives a two-stage chain (a generated module's
+  own annotation feeds a second processor) and the runaway case.
 - **`std.collections`: seven more stateful classes.** `LinkedList` (doubly
   linked with recycled slots), `SortedSet`/`SortedMap` (comparator-ordered),
   `MultiMap` (key to many values), `Trie` (string prefix tree), `UnionFind`
@@ -35,6 +82,15 @@ may change between minor versions.
   delimiters, and RFC 3492 punycode over one label, which is what turns a
   non-ASCII host name into its `xn--` form. Every decoder refuses a character
   outside its alphabet by name.
+- **`oskel fmt` walks a directory.** A directory argument now stands for every
+  `.oskl` file below it, in sorted order, so `oskel-fmt --check std` is one
+  command instead of a `find | xargs` pipeline. The walk skips `.git`,
+  `.oskel`, `build`, `node_modules` and `target`: those hold generated or
+  materialised trees, and rewriting a copy the next build discards is never
+  what a caller wants. A directory with no `.oskl` file reports nothing and
+  exits `0`; a path that does not exist is a usage error (exit `2`).
+  `tests/run_fmt_case.cmake` covers the nested file, the skipped `build/`, the
+  empty directory and the missing path.
 - **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
   render their argument exactly like `print` renders a value (a string is
   shared, an int/bool/nil/float/double/function is formatted into a fresh
@@ -504,7 +560,6 @@ may change between minor versions.
   (`feed`/`hasNext`/`next`/`close`) yields `{name, table}` per section block,
   so a large document is read one section at a time.
 
-
 - **`std.io` text helpers.** `splitOnce` (`{found, head, tail}`),
   `indent`/`dedent` and `copy(reader, writer)`, plus
   `StringReader.readUntil(delimiter)`; all pure Oskel, so the VM, the AOT
@@ -934,6 +989,8 @@ may change between minor versions.
 
 ### Changed
 
+- **`pe_test` prints nothing when it passes.** `check()` printed `ok: <name>` for every passing assertion, so a green run buried a failure among forty-four lines of noise; it now prints only the failure and still names the check it broke. `vm_test.cpp`'s `testRegisterCount` and `compiler_test.cpp`'s `testLeftAssociativePrecedence` had already lost their debug output (BACKLOG §19 #16).
+
 - **The loop register promotion covers an `int` global.** A loop whose body
   keeps its accumulator in a top-level `var` -- the shape every script has --
   now holds the value in a register for the whole body and publishes the global
@@ -1041,7 +1098,33 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
+- **The Windows CI job no longer fails on line endings.** Every text file is
+  checked out with LF (`.gitattributes`), because `oskel fmt --check` treats a
+  CRLF file as one it would rewrite and `std_docs` compares the committed
+  `docs/std` pages byte for byte; `.bat`/`.cmd` keep CRLF for cmd.exe.
+- **The NetBeans self test accepts `oskelp.exe` and the engine's startup
+  advisory**, and the NetBeans CI job builds `oskelp` beside `oskel`, so the
+  project cases run instead of falling back to a bare `oskelp` on `PATH`.
+- **`oskel-fmt <directory>` aborted instead of reporting an error.** An
+  `ifstream` on a directory opens on Linux and throws
+  `std::ios_base::failure` on the first read, which reached `main` as an
+  uncaught exception: `terminate called ... basic_filebuf::underflow error
+  reading the file: Is a directory`. The reader catches it and answers the
+  ordinary `cannot read '<path>'` message with exit `2`.
 
+- **`len(s)` and `s[i]` are linear again.** Both rescanned the whole string on
+  every call -- `len` through `utf8Chars`/`utf8Len`, an index through
+  `utf8Chars` rebuilt per access -- so every scanner written as
+  `while (i < len(s))` was O(n^2): `oskeldoc` took 44 s on one standard-library
+  module and over three minutes to parse its own 43 KB JSON model. The string
+  body is immutable, so it now caches the code-point count and, on the first
+  index, the byte offset of every code point
+  (`StringObj::length`/`charAt`, published with a compare-and-swap because
+  `std.thread` workers share a string). The same 43 KB parse is 0.14 s and the
+  whole `std` tree renders in 8.6 s. `tests/json_large.oskl` parses a ~17 KB
+  document under a 30 s cap, and `tests/22_slicing.oskl` pins multibyte `len`
+  and indexing on the VM and in a compiled image; the AOT and WebAssembly
+  backends still rescan (BACKLOG §6 #51).
 - **A callback's returned struct names the missing field in a native image.**
   The hosted AOT backend used to stop at `the struct returned by a callback is
   missing field`, while the VM appends the field name and, for a nested struct,
@@ -1890,7 +1973,6 @@ may change between minor versions.
   the messages and the `INT64_MIN / -1` guards. `classes` 1219 ms -> 1047 ms,
   `arrays` 142 ms -> 122 ms, `strings` 27 ms -> 24 ms, and a 20M-iteration `%`
   loop, which the JIT rejects, 4573 ms -> 2429 ms.
-
 
 - **`CALL` no longer allocates an argument vector per call.** The arguments
   travel as the caller's own register window `R[a+1 .. a+argc]`:

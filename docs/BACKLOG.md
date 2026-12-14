@@ -26,7 +26,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 6 | 1 | 47 | 14 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 8 | 7 | 1 | 47 | 16 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -39,9 +39,9 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 16 | ELF and PE emitters (`src/frontend/native/elf.cpp`, `src/frontend/native/pe.cpp`) | 0 | 0 | 0 | 2 | 4 | 2 |
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
-| 19 | Tests | 0 | 0 | 3 | 1 | 11 | 4 |
-| 20 | Tooling and project | 0 | 0 | 9 | 3 | 19 | 12 |
-| | **Total** | **0** | **10** | **40** | **20** | **198** | **70** |
+| 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
+| 20 | Tooling and project | 0 | 0 | 8 | 2 | 21 | 10 |
+| | **Total** | **0** | **11** | **39** | **18** | **202** | **68** |
 
 <!-- backlog-dashboard:end -->
 
@@ -367,10 +367,14 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     (dynamic or constant) and `ITER` yields the key and value. Strings lower
     for concatenation (`+`), ordering (`<`/`<=`/`>`/`>=`), `length`/
     `byteLength`, indexing (`s[i]`) and iteration (`for c in s`), and the
-    `str`/`$str` builtins render a value into a string. Still open: slicing
-    (`s[a:b]`) and the string methods, so the `aarch64-macos-aapcs64` target is
-    still not exposed on the CLI and fails with a dedicated message (exit 65,
-    no output).
+    `str`/`$str` builtins render a value into a string. Slicing (`a[a:b:c]`)
+    lowers for both arrays (a fresh `AotArray` of the selected items) and
+    strings (a fresh `AotString` of the selected code points), following
+    Python's rule (a nil bound is absent, a negative bound counts from the end,
+    the step defaults to 1, a negative step reverses), with the receiver, bound
+    and zero-step errors worded like the VM. Still open: the string methods, so
+    the `aarch64-macos-aapcs64` target is still not exposed on the CLI and fails
+    with a dedicated message (exit 65, no output).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
@@ -661,9 +665,21 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `classes` row is the representation, not the dispatch either: a `Point(1, 2)`
     costs 125 ns against 54 ns for the same two-entry map literal plus one read,
     and an `init` adds another 77 ns (200 000 constructions plus one method call:
-    42.4 ms with `init`, 27.0 without), because the instance pays ~4 calls and
-    four map inserts per construction while C writes two stack words. So the
-    next step is one of two multi-session pieces, not a fast path:
+    42.4 ms with `init`, 27.0 without), because the instance pays four calls per
+    construction (`$class$fields$`, `$class$methods$`, `$setClass`, `init`)
+    while C writes two stack words. The method table is **not** rebuilt per
+    instance, `init` or not: the builder is a separate proto whose shape does
+    not mention `init`, and the AOT caches its result in a hidden global
+    (`frame.sharedCacheSlot`). Measured with `callgrind` on the freestanding
+    image, 200 000 iterations: 787.3 M instructions for `classes`, 689.1 M for
+    `classes-shared`, and 848.9 M for the same program with a 20-method class --
+    +19 instructions per extra method per iteration, which is the linear name
+    scan of the dispatch, not a construction. 200 000 instances of that
+    20-method class run inside a 16 MiB address-space ceiling, so the table is
+    built once. The difference between the two rows is the `init` call itself
+    (~490 instructions per construction): what remains is the call shape, not
+    the table. So the next step is one of two multi-session pieces, not a fast
+    path:
     (i) the whole-body register allocator (liveness + spill around every `CALL`)
     for the call/append rows, or (ii) a typed instance layout for `classes`,
     which is item 42's type system applied to objects. Both are PHASE 14.9+.
@@ -1147,6 +1163,32 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     the arm64 map lookup compare the original key value instead of a
     canonical string.
 
+51. **[P2] A string's code-point index is cached by the VM only.**
+    `len(s)` and `s[i]` rescan the text on every access in the x86-64 runtime
+    (`oskel_utf8_len`, `oskel_utf8_char_at`) and in the WebAssembly string
+    helpers, so a scanner built on them is O(n^2) in the document length: the
+    VM parsed a 43 KB JSON model in minutes before `StringObj::length`/
+    `charAt` cached the count and the byte offsets, and a compiled image still
+    does. The AOT layout has no place for the cache -- `AotString` is one
+    `length` word followed by the bytes (`include/native/value.h`, the layout
+    owner) and every string allocation and both backends address that header.
+    Unblocked by an optional lazily-built offset table in the header (filled by
+    `oskel_index_get` on x86-64 and by the WebAssembly string helpers), which
+    also lets `tests/json_large.oskl` join the parity fixtures instead of
+    staying VM-only.
+
+52. **[P1]** `oskel.build_library_shared_windows` dies with an access violation
+    on the Windows runner. The DLL and the C caller link and the process exits
+    before printing a line (`tests/build_library_shared.cmake:123`, "the
+    shared-library caller exited Access violation"; job 152101650067, and the
+    same test was already red at `6949f02e`), while the Linux and macOS halves
+    of `--emit-shared` pass. It is not a line-ending artefact: the caller is C
+    and the object is emitted, so the Windows half -- `cl /LD`, the `/EXPORT:`
+    names and the 48-byte state block the module publishes in `.data` -- is
+    where to look. Unblocked by a Windows host, or by a root-capable image with
+    `mingw-w64` and `wine64` so the cross build the AGENTS notes describe can
+    run the image locally (this sandbox has neither and cannot install them).
+
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
 1. **[P2]** `Value::equals` for `Array`/`Map` uses a `visited` vector with a
@@ -1258,13 +1300,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 13. **[P2]** Add `elf_test.cpp` for non-empty `rodata`, `entryOffset != 0` and
     the error paths.
 
-15. **[P2]** Add `codegen_test.cpp` for `callRel`, `emitBytes`, `ucomisd`,
-    all-register `push`/`pop`, and execution of the x87 ops.
-
-16. **[P3]** Remove the debug `printf`s in `vm_test.cpp`
-    (`testRegisterCount`), `pe_test.cpp` and `compiler_test.cpp`
-    (`testLeftAssociativePrecedence`).
-
 ---
 
 ## 20. Tooling and project
@@ -1310,16 +1345,20 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     reports a discarded call, and a second copy could disagree with it.
 
 17. **[P2]** `oskel fmt` is the highest-ROI tooling gap before 1.0. The
-    formatter core landed as the `oskel-fmt` executable: it consumes the
-    compiler's own token stream (`lexWithTrivia`), changes whitespace only, is
-    idempotent and preserves the ambiguous spellings (`<`/`>` generics against
+    formatter core landed as the `oskel-fmt` executable and `oskel fmt` hands it
+    the same command line, so the two cannot drift. It consumes the compiler's
+    own token stream (`lexWithTrivia`), changes whitespace only, is idempotent
+    and preserves the ambiguous spellings (`<`/`>` generics against
     comparisons, `?`/`:` ternary against optional type, inline `{`/`}` map
-    against block). Remaining: forward `oskel fmt` to it (or make `oskel-fmt`
-    the documented entry point), add `oskel fmt --check` to CI over `std`,
-    `examples` and `tools/oskelp/src`, and reformat the tree once. The
-    corpus was formatted and recompiled with zero divergences, so the gate is
-    a policy decision, not a correctness one.
-
+    against block). A directory argument now stands for every `.oskl` below it,
+    so `oskel-fmt --check std` is one command. Remaining: add that `--check` to
+    CI over `std`, `examples` and `tools/oskelp/src`, which first needs the tree
+    reformatted once -- **364 of 999 files would change today** (`std` 136/163,
+    `examples` 54/76, `tools/oskelp/src` 9/13, `tests` 165/747), so the gate is
+    a policy decision, not a correctness one: the corpus was formatted and
+    recompiled with zero divergences when the formatter was written, but it has
+    drifted since and the one-time rewrite would touch most of the tree in a
+    single commit.
 18. **[P2]** `oskel check --json` for editors. Emit
     `{file, line, column, severity, code, message}` once `CompileError` and
     `Warning` carry a stable code (§10 #3/#4). The VS Code extension already
@@ -1381,21 +1420,3 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `initializationOptions`/`workspace/didChangeConfiguration` set the
     `OSKEL_MODULE_ROOT` and `OSKEL_PACKAGES` roots through the ABI.
 
-23. **[P2]** `oskeldoc` renders Markdown, a semantic HTML page and the JSON
-    model. Remaining: a generated `docs/std/` tree checked in by a test, so the
-    standard library stays documented; the HTML renderer's Markdown subset
-    (tables and nested lists are left as text); and a `.oskc` mode, which needs
-    the model serialized in the image -- doc comments are compile-time metadata
-    and the bytecode contract deliberately does not carry them.
-
-24. **[P3]** Annotation processing is **one round per invocation**: `oskelp`
-    collects the model of the sources that exist when the command starts, runs
-    the processors once, and compiles. A processor therefore cannot generate a
-    module whose own annotations feed a later processor in the same run; the
-    generated module's uses are read on the next command, and a processor that
-    needs two passes has to say so in its own output. Multi-round processing
-    (Java's model) needs a re-collect after each round plus a termination rule
-    that a processor's own output cannot restart it -- neither exists yet, and
-    the single round is what keeps a processor from seeing a module it is about
-    to rewrite. Unblocked by a `rounds` cap and a "generated by this processor"
-    marker in the model, so a second round can skip its own output.

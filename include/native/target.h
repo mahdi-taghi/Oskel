@@ -16,12 +16,26 @@
 // the targets the backend is expected to grow into, not a promise that they
 // exist.
 
+/**
+ * The instruction set a target emits.
+ *
+ * Only `X86_64` has a full backend today. `Aarch64` has an encoder, an object
+ * writer and a scalar lowering (PHASE 10.3f), and `Wasm32` has its own module
+ * backend (`native/wasm.h`). The enumerator is the axis the CLI dispatches on,
+ * not a promise that every OS/ABI pair exists for it.
+ */
 enum class Arch : std::uint8_t {
   X86_64,
   Aarch64,
   Wasm32,
 };
 
+/**
+ * The operating system a target runs on.
+ *
+ * `Freestanding` covers bare metal and WebAssembly: both reach the outside
+ * world through a prelude or through imports rather than through an OS.
+ */
 enum class Os : std::uint8_t {
   Linux,
   Windows,
@@ -29,6 +43,14 @@ enum class Os : std::uint8_t {
   Freestanding,
 };
 
+/**
+ * The C calling convention a target uses at the extern boundary.
+ *
+ * `SysV` is Linux and macOS x86-64, `Win64` is the Microsoft x64 convention,
+ * `Aapcs64` is the arm64 macOS convention and `Wasm` is the module's own
+ * convention. The ABI decides how an extern thunk marshals arguments and how a
+ * struct crosses `extern "C"`.
+ */
 enum class Abi : std::uint8_t {
   SysV,
   Win64,
@@ -36,9 +58,20 @@ enum class Abi : std::uint8_t {
   Wasm,
 };
 
+/**
+ * One destination the backend can emit for: architecture, OS and ABI.
+ *
+ * The three components are independent on purpose: Linux and macOS share
+ * `SysV`, Windows uses `Win64`, and the same `X86_64` lowering serves all
+ * three. A target is a value, not a singleton, so a test can build one and pass
+ * it to the emitter without touching a global.
+ */
 struct Target {
+  /** The instruction set the emitter targets. */
   Arch arch = Arch::X86_64;
+  /** The operating system whose entry prelude and container the image uses. */
   Os os = Os::Linux;
+  /** The C calling convention the extern boundary follows. */
   Abi abi = Abi::SysV;
 
   /**
@@ -50,6 +83,12 @@ struct Target {
    * differently.
    */
   static constexpr Target linuxX64() { return Target{}; }
+  /**
+   * Windows x86-64: kernel32 through the Microsoft x64 ABI.
+   *
+   * The image is a PE and the runtime calls kernel32; the extern thunks use
+   * `Win64`, not System V.
+   */
   static constexpr Target winX64() {
     return Target{Arch::X86_64, Os::Windows, Abi::Win64};
   }
@@ -92,6 +131,13 @@ struct Target {
   }
 };
 
+/**
+ * The spelling of an architecture in a target name.
+ *
+ * @param arch the architecture to name.
+ * @return a static string (`x86_64`, `aarch64`, `wasm32`), or `"unknown"` for
+ *         an enumerator added without a case.
+ */
 inline const char* archName(Arch arch) {
   switch (arch) {
     case Arch::X86_64:
@@ -104,6 +150,13 @@ inline const char* archName(Arch arch) {
   return "unknown";
 }
 
+/**
+ * The spelling of an operating system in a target name.
+ *
+ * @param os the OS to name.
+ * @return a static string (`linux`, `windows`, `macos`, `freestanding`), or
+ *         `"unknown"` for an enumerator added without a case.
+ */
 inline const char* osName(Os os) {
   switch (os) {
     case Os::Linux:
@@ -118,6 +171,13 @@ inline const char* osName(Os os) {
   return "unknown";
 }
 
+/**
+ * The spelling of a calling convention in a target name.
+ *
+ * @param abi the ABI to name.
+ * @return a static string (`sysv`, `win64`, `aapcs64`, `wasm`), or `"unknown"`
+ *         for an enumerator added without a case.
+ */
 inline const char* abiName(Abi abi) {
   switch (abi) {
     case Abi::SysV:
@@ -133,14 +193,30 @@ inline const char* abiName(Abi abi) {
 }
 
 /**
- * Canonical backend name, e.g. "x86_64-linux-sysv". This is deliberately not
- * a GNU triple: the backend cares about the three components it can emit for.
+ * Canonical backend name, e.g. `x86_64-linux-sysv`.
+ *
+ * This is deliberately not a GNU triple: the backend cares about the three
+ * components it can emit for.
+ *
+ * @param target the destination to name.
+ * @return the three components joined by hyphens.
  */
 inline std::string targetName(const Target& target) {
   return std::string(archName(target.arch)) + "-" + osName(target.os) + "-" +
          abiName(target.abi);
 }
 
+/**
+ * Whether the x86-64 emitter has a backend for this target.
+ *
+ * WebAssembly is deliberately excluded: it has its own lowering, and
+ * `requireSupportedTarget` guards the x86-64 emitter, so accepting a wasm
+ * target there would emit x86 bytes into a `.wasm` file. The CLI checks
+ * `isWasmTarget` before choosing the backend.
+ *
+ * @param target the destination to check.
+ * @return true for the four supported x86-64 targets.
+ */
 inline bool isSupportedTarget(const Target& target) {
   if (target.arch != Arch::X86_64) return false;
   if (target.os == Os::Linux && target.abi == Abi::SysV) return true;
@@ -151,11 +227,16 @@ inline bool isSupportedTarget(const Target& target) {
 }
 
 /**
- * The WebAssembly target has its own lowering (`native/wasm.h`) and is kept
- * out of `isSupportedTarget` on purpose: `requireSupportedTarget` guards the
- * x86-64 emitter, and accepting a wasm target there would emit x86 bytes into
- * a `.wasm` file. The CLI dispatches on this predicate before choosing the
+ * Whether this is the WebAssembly target.
+ *
+ * It has its own lowering (`native/wasm.h`) and is kept out of
+ * `isSupportedTarget` on purpose: `requireSupportedTarget` guards the x86-64
+ * emitter, and accepting a wasm target there would emit x86 bytes into a
+ * `.wasm` file. The CLI dispatches on this predicate before choosing the
  * backend.
+ *
+ * @param target the destination to check.
+ * @return true for `wasm32-freestanding-wasm` only.
  */
 inline bool isWasmTarget(const Target& target) {
   return target.arch == Arch::Wasm32 && target.os == Os::Freestanding &&
@@ -164,8 +245,12 @@ inline bool isWasmTarget(const Target& target) {
 
 /**
  * Fails loudly instead of emitting bytes for an ABI the encoder does not know.
+ *
  * Callers construct their backend with a Target; a missing target is a
  * configuration error, not a reason to silently fall back to Linux.
+ *
+ * @param target the destination to validate.
+ * @raises std::invalid_argument when no x86-64 backend exists for it.
  */
 inline void requireSupportedTarget(const Target& target) {
   if (!isSupportedTarget(target)) {
@@ -203,6 +288,13 @@ enum class LinkMode : std::uint8_t {
   Hosted,
 };
 
+/**
+ * The spelling of a link mode in a message.
+ *
+ * @param mode the mode to name.
+ * @return `freestanding` or `hosted`; `"unknown"` for an enumerator added
+ *         without a case.
+ */
 inline const char* linkModeName(LinkMode mode) {
   switch (mode) {
     case LinkMode::Freestanding:
@@ -214,12 +306,17 @@ inline const char* linkModeName(LinkMode mode) {
 }
 
 /**
- * Whether the (target, mode) pair has a backend today. Freestanding is
- * implemented for Linux, Windows and bare metal; macOS has no freestanding
- * image (its container would be Mach-O and the runtime reaches the system
- * through libSystem anyway). Hosted needs a C toolchain to link against and is
- * implemented for Linux, Windows and macOS x86-64. The CLI reports an
+ * Whether the (target, mode) pair has a backend today.
+ *
+ * Freestanding is implemented for Linux, Windows and bare metal; macOS has no
+ * freestanding image (its container would be Mach-O and the runtime reaches the
+ * system through libSystem anyway). Hosted needs a C toolchain to link against
+ * and is implemented for Linux, Windows and macOS x86-64. The CLI reports an
  * unsupported pair instead of emitting bytes it cannot close.
+ *
+ * @param target the destination to check.
+ * @param mode the link mode to check.
+ * @return true when the pair has a backend.
  */
 inline bool isSupportedLinkMode(const Target& target, LinkMode mode) {
   if (isWasmTarget(target)) return mode == LinkMode::Freestanding;
@@ -237,8 +334,14 @@ inline bool isSupportedLinkMode(const Target& target, LinkMode mode) {
 
 /**
  * Fails loudly instead of emitting bytes for a (target, mode) pair the backend
- * cannot close. A caller that reaches here with an unsupported pair is a
- * configuration error, not a reason to silently pick another mode.
+ * cannot close.
+ *
+ * A caller that reaches here with an unsupported pair is a configuration error,
+ * not a reason to silently pick another mode.
+ *
+ * @param target the destination to validate.
+ * @param mode the link mode to validate.
+ * @raises std::invalid_argument when the pair has no backend.
  */
 inline void requireSupportedLinkMode(const Target& target, LinkMode mode) {
   if (!isSupportedLinkMode(target, mode)) {

@@ -4,9 +4,10 @@
 // accumulated; every iteration allocates one instance and makes three method
 // calls. This is the row that measures what a class costs: the construction,
 // the dispatch and the field access, none of which the other rows exercise.
-// The AOT backend represents a class as a map plus a method table (PHASE 6.8),
-// so an instance with an `init` keeps a per-instance table; the sizes stay
-// small enough that allocation is not the whole measurement.
+// The AOT backend represents a class as a map plus a method table (PHASE 6.8).
+// The table is built once and cached, `init` or not: what this row adds over
+// `classes-shared` is the call to `init`, not a per-instance table. The sizes
+// stay small enough that allocation is not the whole measurement.
 class Point {
   x: int;
   y: int;

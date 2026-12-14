@@ -37,6 +37,7 @@
 #include "core/util.h"
 #include "frontend/ast.h"
 #include "frontend/diagnostic.h"
+#include "frontend/docs.h"
 #include "frontend/lexer.h"
 #include "frontend/module_resolver.h"
 #include "frontend/parser.h"
@@ -1001,7 +1002,8 @@ int buildBinaryFromBytecode(const std::string& path, const std::string& output,
 //
 // Returns 0 on success, 65 for a compile error and 74 for a write failure.
 int emitBytecodeFile(const std::string& source, const std::string& name, const std::string& output,
-                     const std::string& argv0, const std::string& tool, TypeRule typeRule) {
+                     const std::string& argv0, const std::string& tool, TypeRule typeRule,
+                     bool emitDocs) {
   std::vector<Token> tokens;
   try {
     tokens = lex(source);
@@ -1012,6 +1014,7 @@ int emitBytecodeFile(const std::string& source, const std::string& name, const s
 
   StmtPtr program;
   std::vector<Warning> warnings;
+  std::string docsModel;
   ModuleResolver resolver = resolverFor(name, argv0);
   auto scanners = makeModuleScanners(resolver);
   try {
@@ -1019,6 +1022,12 @@ int emitBytecodeFile(const std::string& source, const std::string& name, const s
     installModuleProbes(parser, scanners);
     program = parser.parseProgram();
     warnings = parser.warnings();
+    if (emitDocs) {
+      // The model is the same one `--docs-json` writes, so a rendered image and
+      // a rendered source cannot disagree. Built here because the parser (and
+      // its interface and module-doc metadata) lives only in this scope.
+      docsModel = docsJson(name, *program, parser.declaredInterfaces(), parser.moduleDoc());
+    }
   } catch (const CompileError& error) {
     printCompileError(name, source, error, platformPosix());
     return 65;
@@ -1042,6 +1051,7 @@ int emitBytecodeFile(const std::string& source, const std::string& name, const s
     // binary names this path, and the `.oskc` image carries it so building from
     // the image reproduces the same binary (PHASE 7g.3).
     bytecode.sourcePath = name;
+    bytecode.docs = std::move(docsModel);
   } catch (const CompileError& error) {
     printCompileError(name, source, error, platformPosix());
     return 65;
@@ -1076,6 +1086,7 @@ int runBytecodeCommand(const std::vector<std::string>& arguments, const std::str
   std::string file;
   std::string output;
   TypeRule typeRule = TypeRule::Auto;
+  bool emitDocs = false;
   for (size_t i = 0; i < arguments.size(); ++i) {
     const std::string& arg = arguments[i];
     if (arg == "--strict-types") {
@@ -1084,6 +1095,10 @@ int runBytecodeCommand(const std::vector<std::string>& arguments, const std::str
     }
     if (arg == "--loose-types") {
       typeRule = TypeRule::Loose;
+      continue;
+    }
+    if (arg == "--emit-docs") {
+      emitDocs = true;
       continue;
     }
     if (arg == "-o" || arg == "--output") {
@@ -1117,7 +1132,7 @@ int runBytecodeCommand(const std::vector<std::string>& arguments, const std::str
     std::cerr << tool << ": cannot read file '" << file << "'\n";
     return 66;
   }
-  return emitBytecodeFile(source, file, output, argv0, tool, typeRule);
+  return emitBytecodeFile(source, file, output, argv0, tool, typeRule, emitDocs);
 }
 
 // Writes the list `--deps-file` asks for: one absolute path per line, the root

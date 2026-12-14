@@ -25,12 +25,12 @@
 
 static int g_failures = 0;
 
+// Silent when the check passes: a green run prints nothing, like the other
+// test binaries, and a failure still names the check it broke.
 static void check(bool condition, const char* what) {
   if (!condition) {
     std::printf("FAIL: %s\n", what);
     ++g_failures;
-  } else {
-    std::printf("ok: %s\n", what);
   }
 }
 
