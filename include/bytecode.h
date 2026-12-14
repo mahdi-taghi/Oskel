@@ -439,6 +439,19 @@ struct Bytecode {
   std::string sourcePath;
 
   /**
+   * The documentation model of the source, as the JSON `--docs-json` writes.
+   *
+   * Empty unless the source was compiled with `--emit-docs`: doc comments are
+   * compile-time metadata, and the bytecode contract does not carry them by
+   * default (`tests/docs_erasure.cmake` pins that two sources with different
+   * doc text compile to the same image). When it is present the image is
+   * self-documenting, so `oskeldoc` can render an installed `.oskc` whose
+   * source is gone. Only the root chunk carries it; the serializer writes it
+   * once, after the chunk.
+   */
+  std::string docs;
+
+  /**
    * The types the source declared for the parameters and the return value.
    *
    * The annotations are still erased from the code -- the bytecode is identical

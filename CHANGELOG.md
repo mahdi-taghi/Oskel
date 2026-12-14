@@ -10,6 +10,21 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`oskeldoc`: the generated `docs/std` tree, HTML tables and nested lists, and
+  a `.oskc` mode (BACKLOG §20 #23).** The standard library is now documented by
+  a checked-in, generated tree: `docs/std` is rendered from the modules' own doc
+  comments, and the `std_docs` test re-renders it and compares every page, so a
+  comment edited without regenerating fails the suite and so does a page no
+  module produces any more. The HTML renderer converts a pipe table into
+  `<table>`/`<thead>`/`<tbody>` and a deeper `-` item into a nested `<ul>`
+  (a heading, a block quote or a numbered list still stays in its paragraph),
+  and the index summary is the module doc's first sentence instead of its first
+  wrapped line. `oskelc -c file.oskl --emit-docs` embeds the documentation model
+  in the image (`.oskc` version 11), so `oskeldoc`/`--docs-json` render an
+  installed `.oskc` whose source is gone; a plain image keeps the erasure
+  contract and is refused by name with exit 65 instead of printing `{}`.
+  `tests/run_oskeldoc_case.cmake` drives the blocks, the summary and the image
+  round trip.
 - **arm64: array and string slicing.** `$slice` lowers for both receivers: an
   array answers a fresh `AotArray` of the selected items and a string a fresh
   `AotString` of the selected code points, following Python's slice rule (a

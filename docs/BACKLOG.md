@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 3 | 1 | 11 | 4 |
-| 20 | Tooling and project | 0 | 0 | 9 | 3 | 19 | 12 |
-| | **Total** | **0** | **10** | **41** | **20** | **198** | **71** |
+| 20 | Tooling and project | 0 | 0 | 8 | 3 | 20 | 11 |
+| | **Total** | **0** | **10** | **40** | **20** | **199** | **70** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1414,13 +1414,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     sync (`change: 2`) is implemented, including UTF-16 range application, and
     `initializationOptions`/`workspace/didChangeConfiguration` set the
     `OSKEL_MODULE_ROOT` and `OSKEL_PACKAGES` roots through the ABI.
-
-23. **[P2]** `oskeldoc` renders Markdown, a semantic HTML page and the JSON
-    model. Remaining: a generated `docs/std/` tree checked in by a test, so the
-    standard library stays documented; the HTML renderer's Markdown subset
-    (tables and nested lists are left as text); and a `.oskc` mode, which needs
-    the model serialized in the image -- doc comments are compile-time metadata
-    and the bytecode contract deliberately does not carry them.
 
 24. **[P3]** Annotation processing is **one round per invocation**: `oskelp`
     collects the model of the sources that exist when the command starts, runs
