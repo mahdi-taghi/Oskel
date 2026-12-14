@@ -6,6 +6,13 @@ if(NOT Python3_Interpreter_FOUND)
   return()
 endif()
 execute_process(
+  COMMAND "${Python3_EXECUTABLE}" -c "import zstandard"
+  RESULT_VARIABLE have_module OUTPUT_QUIET ERROR_QUIET)
+if(NOT have_module EQUAL 0)
+  message(STATUS "check_zstd_encoder_interop: Python's 'zstandard' is absent; skipping")
+  return()
+endif()
+execute_process(
   COMMAND "${Python3_EXECUTABLE}" "${OSKEL_CHECK}" "${OSKEL_EXE}" "${OSKEL_SCRIPT}"
   RESULT_VARIABLE status)
 if(NOT status EQUAL 0)
