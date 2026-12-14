@@ -665,9 +665,21 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `classes` row is the representation, not the dispatch either: a `Point(1, 2)`
     costs 125 ns against 54 ns for the same two-entry map literal plus one read,
     and an `init` adds another 77 ns (200 000 constructions plus one method call:
-    42.4 ms with `init`, 27.0 without), because the instance pays ~4 calls and
-    four map inserts per construction while C writes two stack words. So the
-    next step is one of two multi-session pieces, not a fast path:
+    42.4 ms with `init`, 27.0 without), because the instance pays four calls per
+    construction (`$class$fields$`, `$class$methods$`, `$setClass`, `init`)
+    while C writes two stack words. The method table is **not** rebuilt per
+    instance, `init` or not: the builder is a separate proto whose shape does
+    not mention `init`, and the AOT caches its result in a hidden global
+    (`frame.sharedCacheSlot`). Measured with `callgrind` on the freestanding
+    image, 200 000 iterations: 787.3 M instructions for `classes`, 689.1 M for
+    `classes-shared`, and 848.9 M for the same program with a 20-method class --
+    +19 instructions per extra method per iteration, which is the linear name
+    scan of the dispatch, not a construction. 200 000 instances of that
+    20-method class run inside a 16 MiB address-space ceiling, so the table is
+    built once. The difference between the two rows is the `init` call itself
+    (~490 instructions per construction): what remains is the call shape, not
+    the table. So the next step is one of two multi-session pieces, not a fast
+    path:
     (i) the whole-body register allocator (liveness + spill around every `CALL`)
     for the call/append rows, or (ii) a typed instance layout for `classes`,
     which is item 42's type system applied to objects. Both are PHASE 14.9+.
