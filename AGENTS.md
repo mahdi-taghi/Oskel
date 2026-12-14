@@ -149,6 +149,14 @@ what is not true rather than reporting it as a caveat:
   1, and the same command without `--diff` applies it. A hand-wrapped call that
   clang-format would join onto one line is exactly how this fails while every
   build is green.
+- **Every text file is LF, and `.gitattributes` is what enforces it.** A CRLF
+  working tree turns two tests red for reasons that look unrelated:
+  `oskel fmt --check` reports the file as one it would rewrite
+  (`filecheck.format_check`) and `std_docs` sees every committed `docs/std`
+  page as stale, because the checked-out bytes carry a carriage return and the
+  freshly rendered ones do not. Windows runners check out with
+  `core.autocrlf` on, so `* text=auto eol=lf` is what keeps the tree
+  byte-identical; `.bat`/`.cmd` are the exception and keep CRLF.
 
 ## Build and tests
 
