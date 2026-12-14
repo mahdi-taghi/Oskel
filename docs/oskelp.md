@@ -354,10 +354,12 @@ Before every command that compiles (`build`, `run`, `check`, `test`, `bench`)
    model per file into `target/annotations/` (`src/app/routes.oskl` becomes
    `target/annotations/app/routes.json`);
 3. merges them into `target/annotations/annotations.json`, a document with
-   `formatVersion`, `package` and `modules` (each module's own model, verbatim);
+   `formatVersion`, `package`, `modules` (each module's own model, verbatim)
+   and `generated` (`{module, processor}` for every module a processor wrote);
 4. runs each processor in order, with the same `OSKEL_MODULE_ROOT` and
    `OSKEL_PACKAGES` the compiler gets, and fails the command if one exits
-   non-zero.
+   non-zero;
+5. repeats from step 2 while the round changed `output`, up to eight rounds.
 
 A processor is an ordinary Oskel program -- top-level code, not a `main`
 function -- that receives two arguments:
@@ -390,13 +392,28 @@ oskelp annotations --output m.json
 oskelp annotations --package beta
 ```
 
+It reports the **sources**: it runs no processor, leaves a previous run's
+generated modules out of `modules`, and therefore prints an empty `generated`
+list. The model of a build, under `target/annotations/annotations.json`, is the
+one that carries the rounds' generated modules and their `generated` entries.
+
 Nothing is generated when the section is absent, so a project that does not use
 annotations behaves exactly as before. The output directory must be strictly
 inside `src/`: it is the only module root, so a generated module anywhere else
 could not be imported, and a value naming `src/` itself would be deleted
-wholesale by the refresh. There is one processing round per invocation: a
-generated module's own annotations are visible on the next command, not during
-the same one.
+wholesale by the refresh.
+
+The pass runs in **rounds**, so a processor may consume another processor's
+output: a module generated in one round is an ordinary module of the model the
+next round collects. A processor never reads back its *own* output -- the
+document it receives leaves out the modules it wrote, which the `generated`
+list names -- so one pass cannot feed itself. A round whose processors leave
+`output` byte for byte unchanged ends the pass; a processor that keeps
+generating new modules is stopped after eight rounds with
+`annotation processing did not settle after 8 rounds: a processor keeps
+generating new modules` and exit 1, rather than looping forever. A chain of
+processors therefore settles after one more round than its longest chain of
+generated-module dependencies.
 
 ## Commands
 

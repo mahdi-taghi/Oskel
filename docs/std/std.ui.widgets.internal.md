@@ -1,0 +1,77 @@
+# std.ui.widgets.internal
+
+Shared primitives and tree traversal for `std.ui`.
+
+A class module exports only its class, so the helpers a widget and the
+public entry points share live here. The names are public because a module
+cannot import a `_`-prefixed name; this module is internal to `std.ui` and
+the facade never re-exports it.
+
+## Functions
+
+### `setDefaultFont(family: string, file: string): void`
+
+### `defaultFontFamily(): string`
+
+### `defaultFontFile(): string`
+
+### `isTextInput(node: any): bool`
+
+### `max(a: any, b: any): any`
+
+### `fixedAdvance(text: string, size: int): int`
+
+### `wrapText(content: string, size: int, maxWidth: int, measure: function): array`
+
+### `contains(node: any, x: int, y: int): bool`
+
+### `push(out: array, kind: string, x: int, y: int, w: int, h: int, color: int, content: string, size: int): void`
+
+### `pushRound(out: array, kind: string, x: int, y: int, w: int, h: int, color: int, content: string, size: int, radius: int): void`
+
+### `isColumnLike(kind: string): bool`
+
+### `isSingleChild(kind: string): bool`
+
+### `visibleChild(node: any): any`
+
+### `walk(node: any, visit: function): void`
+
+### `visibleModal(node: any): any`
+
+### `collectFocusable(node: any, out: array): void`
+
+### `focusAt(list: array, index: int): any`
+
+### `focusedIndex(list: array): int`
+
+### `focusHit(root: any, x: int, y: int): bool`
+
+### `scrollHit(node: any, x: int, y: int): any`
+
+### `draggingControl(node: any): any`
+
+### `containsNode(node: any, target: any): bool`
+
+### `scrollAncestor(node: any, target: any): any`
+
+### `focusedNode(root: any): any`
+
+### `dismissPopups(node: any): bool`
+
+### `commandBounds(cmd: map): array`
+
+### `unionDamage(state: array, bounds: array): void`
+
+### `clearFocus(root: any): bool`
+
+## Constants and variables
+
+### `defaultFamily`
+
+var · `string`
+
+### `defaultFile`
+
+var · `string`
+

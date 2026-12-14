@@ -20,7 +20,10 @@ fn load(path: string, target: string): any {
   let engine = process.envOr("OSKEL", "oskel");
   let status = process.execArgs(engine, ["--docs-json", path, "-o", target]);
   if (status != 0) {
-    panic("oskeldoc: '${engine} --docs-json ${path}' failed (${status})");
+    // The compiler has already said why on stderr (a parse error, or an image
+    // that was not compiled with `--emit-docs`), so its status is the tool's:
+    // a caller reads the same code it would read from `oskel --docs-json`.
+    exit(status);
   }
   return json.parse(fs.readText(target));
 }

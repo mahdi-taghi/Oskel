@@ -217,6 +217,38 @@ Ref<T> makeRef(Args&&... args) {
 struct StringObj : RefCounted {
   std::string value;
   explicit StringObj(std::string s) : value(std::move(s)) {}
+  ~StringObj();
+
+  /**
+   * Number of code points in `value`, computed once and then cached.
+   *
+   * `len(s)` used to rescan the text on every call, which made `while (i <
+   * len(s))` quadratic -- the shape every scanner is written in.
+   */
+  std::size_t length() const;
+
+  /**
+   * The code point at `index`, which must be in range.
+   *
+   * The byte offset table is built on the first call and then reused, so a loop
+   * that walks a string is linear. It used to rebuild `utf8Chars` per access,
+   * which made parsing a 43 KB JSON document take minutes. The body is
+   * immutable, so the table never goes stale; it is published with a
+   * compare-and-swap because `std.thread` workers share one string.
+   *
+   * @param index the code-point index, already normalized by the caller
+   * @return the code point as its own string
+   */
+  std::string charAt(std::int64_t index) const;
+
+ private:
+  const std::vector<std::size_t>& codePointStarts() const;
+
+  // Both are caches written through a `const` method, so they are `mutable`.
+  /** Code-point count, or -1 until the first `length()` computes it. */
+  mutable std::atomic<std::int64_t> codePointCount{-1};
+  /** Byte offset of each code point, or null until the first `charAt`. */
+  mutable std::atomic<const std::vector<std::size_t>*> starts_{nullptr};
 };
 
 /**
@@ -455,6 +487,7 @@ struct Value {
    */
   FuncPtr& funcRef() { return data.function; }
 
+  StringObj& str() const;
   Array& arr() const;
   Map& map() const;
   Function& func() const;
@@ -818,6 +851,7 @@ struct Range : RefCounted {
   int64_t length() const;
 };
 
+inline StringObj& Value::str() const { return *data.string; }
 inline Array& Value::arr() const { return *data.array; }
 inline Map& Value::map() const { return *data.map; }
 inline Function& Value::func() const { return *data.function; }
