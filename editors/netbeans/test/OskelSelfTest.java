@@ -617,6 +617,16 @@ public final class OskelSelfTest {
         return node.getChildren();
     }
 
+    /**
+     * The project tool is the {@code oskelp} beside the compiler, which on
+     * Windows carries the {@code .exe} suffix -- the name is what the assertion
+     * is about, not the spelling of the executable.
+     */
+    private static boolean isProjectTool(String path) {
+        String name = new File(path).getName();
+        return name.equals(OskelRunner.PROJECT_TOOL) || name.equals(OskelRunner.PROJECT_TOOL + ".exe");
+    }
+
     private static void projectCheck(File compiler) throws IOException {
         File dir = Files.createTempDirectory("oskel-check").toFile();
         String manifest = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n"
@@ -677,10 +687,10 @@ public final class OskelSelfTest {
             check(!OskelRunner.isProjectDirectory(new File(project, "src")),
                     "a subdirectory with no manifest is not a project of its own");
             List<String> build = OskelRunner.projectCommand(compiler, project, "build");
-            check(build.size() == 2 && build.get(0).endsWith("oskelp") && build.get(1).equals("build"),
+            check(build.size() == 2 && isProjectTool(build.get(0)) && build.get(1).equals("build"),
                     "Build on a project is `oskelp build`, got " + build);
             List<String> command = OskelRunner.command(compiler, inProject);
-            check(command.size() == 2 && command.get(0).endsWith("oskelp") && command.get(1).equals("run"),
+            check(command.size() == 2 && isProjectTool(command.get(0)) && command.get(1).equals("run"),
                     "a file in a project runs through `oskelp run`, got " + command);
             check(project.getCanonicalFile().equals(canonical(OskelRunner.workingDirectory(inProject))),
                     "a project run starts in the project root");
@@ -707,8 +717,11 @@ public final class OskelSelfTest {
                 OskelRunner.Result hello = OskelRunner.run(compiler, loose);
                 check(hello.started(), "the program started: " + hello.getOutput());
                 check(hello.getExitCode() == 0, "a program that returns exits 0, got " + hello.getExitCode());
-                check(hello.getOutput().equals("hello" + System.lineSeparator())
-                                || hello.getOutput().equals("hello\n"),
+                // A host without the JIT makes the engine print an advisory
+                // before the program runs, and the runner merges stderr into the
+                // same stream, so the program's own line is the last one.
+                check(hello.getOutput().endsWith("hello" + System.lineSeparator())
+                                || hello.getOutput().endsWith("hello\n"),
                         "the program's output comes back, got [" + hello.getOutput() + "]");
 
                 Files.write(loose.toPath(), "fn main(): void {\n  let x: int = \"no\";\n}\n"
