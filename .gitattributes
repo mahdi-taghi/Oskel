@@ -1,0 +1,3 @@
+# `oskel-fmt` writes LF and `oskel fmt --check` compares bytes, so a checkout
+# that materialises CRLF would report every Oskel source as unformatted.
+*.oskl text eol=lf

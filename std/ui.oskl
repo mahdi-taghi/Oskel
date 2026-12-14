@@ -234,9 +234,9 @@ let clamp01 = animationModule.clamp01;
 // overflows, so the renderer clips it. Any other mode returns the box.
 /** Fits an image of `naturalWidth` x `naturalHeight` into `x, y, w, h` (`contain` or `cover`) and returns the drawn rectangle. */
 fn imageRect(x: int, y: int, w: int, h: int,
-             naturalWidth: int, naturalHeight: int, fit: string): array {
+naturalWidth: int, naturalHeight: int, fit: string): array {
   if ((fit != "contain" && fit != "cover") || w <= 0 || h <= 0 ||
-      naturalWidth <= 0 || naturalHeight <= 0) {
+  naturalWidth <= 0 || naturalHeight <= 0) {
     return [x, y, w, h];
   }
   let scaleX = float(w) / float(naturalWidth);
@@ -252,7 +252,7 @@ fn imageRect(x: int, y: int, w: int, h: int,
   let fittedWidth = int(float(naturalWidth) * scale + 0.5);
   let fittedHeight = int(float(naturalHeight) * scale + 0.5);
   return [x + (w - fittedWidth) / 2, y + (h - fittedHeight) / 2,
-          fittedWidth, fittedHeight];
+  fittedWidth, fittedHeight];
 }
 
 // A Dialog with Cancel and a labelled confirm action. The confirm handler runs
@@ -260,7 +260,7 @@ fn imageRect(x: int, y: int, w: int, h: int,
 // about.
 /** Builds a dialog with `title`, `message` and a confirm button. */
 fn ConfirmDialog(title: string, message: string, confirmLabel: string,
-                 onConfirm: function, onClose: any): any {
+onConfirm: function, onClose: any): any {
   let dialog = Dialog(title, message, 380, 210, onClose);
   let cancel = Button("Cancel", () => { _ = dialog.close(); });
   let confirm = Button(confirmLabel, () => {
@@ -289,7 +289,7 @@ fn _themeRadius(node: any, radius: int): void {
 fn _themeAlert(node: any, t: any): void {
   let background = node.background;
   if (background != 0xFFEFF6FF && background != 0xFFECFDF5 &&
-      background != 0xFFFFFBEB && background != 0xFFFEF2F2) {
+  background != 0xFFFFFBEB && background != 0xFFFEF2F2) {
     return;
   }
   if (node.kind == "success") {
@@ -412,7 +412,7 @@ fn _applyThemeNode(node: any, t: any): void {
       node.color = t.muted;
     }
   } else if (kind == "Button" || kind == "IconButton" ||
-             kind == "ToggleButton" || kind == "SplitButton") {
+  kind == "ToggleButton" || kind == "SplitButton") {
     if (node.background == 0xFF2563EB) {
       node.background = t.accent;
     }
@@ -575,7 +575,7 @@ fn _applyThemeNode(node: any, t: any): void {
     }
     _themeRadius(node, t.radiusSmall);
   } else if (kind == "TextField" || kind == "Input" || kind == "OtpInput" || kind == "SearchField" || kind == "PasswordField" || kind == "NumberField" || kind == "TimePicker" ||
-             kind == "Combobox" || kind == "CodeEditor") {
+  kind == "Combobox" || kind == "CodeEditor") {
     if (node.background == 0xFFFFFFFF) {
       node.background = t.surface;
     }
@@ -847,7 +847,7 @@ fn _applyThemeNode(node: any, t: any): void {
   } else if (kind == "Select") {
     _themeSelect(node, t);
   } else if (kind == "List" || kind == "Table" || kind == "TreeView" ||
-             kind == "Menu" || kind == "ContextMenu") {
+  kind == "Menu" || kind == "ContextMenu") {
     _themeList(node, t);
     if (kind == "Table") {
       if (node.headerBackground == 0xFFE5E7EB) {
@@ -1325,19 +1325,19 @@ fn damage(previous: any, current: array, width: int, height: int): array {
     if (before == nil || after == nil) {
       changed = true;
     } else if (before.kind != after.kind || before.x != after.x ||
-               before.y != after.y || before.w != after.w ||
-               before.h != after.h || before.color != after.color ||
-               before.text != after.text || before.size != after.size ||
-               before.radius != after.radius ||
-               before.family != after.family ||
-               before.fontFile != after.fontFile) {
+    before.y != after.y || before.w != after.w ||
+    before.h != after.h || before.color != after.color ||
+    before.text != after.text || before.size != after.size ||
+    before.radius != after.radius ||
+    before.family != after.family ||
+    before.fontFile != after.fontFile) {
       changed = true;
     }
     if (!changed) {
       continue;
     }
     if (before != nil &&
-        (before.kind == "clip" || before.kind == "clipEnd")) {
+    (before.kind == "clip" || before.kind == "clipEnd")) {
       return [0, 0, width, height];
     }
     if (after != nil && (after.kind == "clip" || after.kind == "clipEnd")) {
@@ -1611,13 +1611,13 @@ fn homeFocused(root: any): bool {
     return node.home();
   }
   if (kind == "List" || kind == "Table" || kind == "TreeView" ||
-      kind == "Breadcrumb" || kind == "Menu" ||
-      kind == "ContextMenu" || kind == "Tabs" ||
-      kind == "SegmentedControl" ||
-      kind == "Rating" || kind == "Pagination" || kind == "Stepper" ||
-      kind == "Select" || kind == "Calendar" || kind == "DatePicker" ||
-      kind == "ColorPicker" || kind == "FilePicker" ||
-      kind == "Accordion") {
+  kind == "Breadcrumb" || kind == "Menu" ||
+  kind == "ContextMenu" || kind == "Tabs" ||
+  kind == "SegmentedControl" ||
+  kind == "Rating" || kind == "Pagination" || kind == "Stepper" ||
+  kind == "Select" || kind == "Calendar" || kind == "DatePicker" ||
+  kind == "ColorPicker" || kind == "FilePicker" ||
+  kind == "Accordion") {
     return node.selectFirst();
   }
   return false;
@@ -1635,13 +1635,13 @@ fn endFocused(root: any): bool {
     return node.end();
   }
   if (kind == "List" || kind == "Table" || kind == "TreeView" ||
-      kind == "Breadcrumb" || kind == "Menu" ||
-      kind == "ContextMenu" || kind == "Tabs" ||
-      kind == "SegmentedControl" ||
-      kind == "Rating" || kind == "Pagination" || kind == "Stepper" ||
-      kind == "Select" || kind == "Calendar" || kind == "DatePicker" ||
-      kind == "ColorPicker" || kind == "FilePicker" ||
-      kind == "Accordion") {
+  kind == "Breadcrumb" || kind == "Menu" ||
+  kind == "ContextMenu" || kind == "Tabs" ||
+  kind == "SegmentedControl" ||
+  kind == "Rating" || kind == "Pagination" || kind == "Stepper" ||
+  kind == "Select" || kind == "Calendar" || kind == "DatePicker" ||
+  kind == "ColorPicker" || kind == "FilePicker" ||
+  kind == "Accordion") {
     return node.selectLast();
   }
   return false;
@@ -1850,7 +1850,7 @@ fn pageFocused(root: any, delta: int): bool {
   }
   let kind = type(node);
   if (kind == "List" || kind == "Table" || kind == "TreeView" ||
-      kind == "Menu" || kind == "ContextMenu") {
+  kind == "Menu" || kind == "ContextMenu") {
     if (node.page(delta)) {
       return true;
     }
@@ -1904,16 +1904,16 @@ fn adjustFocused(root: any, delta: int): bool {
   }
   let kind = type(node);
   if (kind != "Slider" && kind != "DoubleSlider" && kind != "List" &&
-      kind != "Table" && kind != "TreeView" && kind != "Breadcrumb" &&
-      kind != "Menu" && kind != "Input" && kind != "TimePicker" && kind != "ContextMenu" &&
-      kind != "MenuBar" &&
-      kind != "Switch" && kind != "Radio" && kind != "Tabs" &&
-      kind != "SegmentedControl" &&
-      kind != "Rating" && kind != "Pagination" && kind != "Stepper" &&
-      kind != "Select" && kind != "Combobox" && kind != "Calendar" &&
-      kind != "DatePicker" && kind != "ColorPicker" &&
-      kind != "FilePicker" && kind != "CodeEditor" &&
-      kind != "Accordion" && kind != "CommandPalette") {
+  kind != "Table" && kind != "TreeView" && kind != "Breadcrumb" &&
+  kind != "Menu" && kind != "Input" && kind != "TimePicker" && kind != "ContextMenu" &&
+  kind != "MenuBar" &&
+  kind != "Switch" && kind != "Radio" && kind != "Tabs" &&
+  kind != "SegmentedControl" &&
+  kind != "Rating" && kind != "Pagination" && kind != "Stepper" &&
+  kind != "Select" && kind != "Combobox" && kind != "Calendar" &&
+  kind != "DatePicker" && kind != "ColorPicker" &&
+  kind != "FilePicker" && kind != "CodeEditor" &&
+  kind != "Accordion" && kind != "CommandPalette") {
     return false;
   }
   return node.adjust(delta);
@@ -2105,7 +2105,7 @@ fn click(root: any, x: int, y: int): bool {
 fn tickAnimations(node: any): bool {
   let kind = type(node);
   if (kind == "Spinner" || kind == "Toast" || kind == "Tooltip" ||
-      kind == "ProgressBar") {
+  kind == "ProgressBar") {
     return node.tick();
   }
   if (kind == "Animated") {

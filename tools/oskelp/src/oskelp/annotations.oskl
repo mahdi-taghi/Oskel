@@ -64,7 +64,7 @@ fn modelFile(modelDir: string, sourceDir: string, file: string): string {
 fn _isInside(directory: string, file: string): bool {
   let relative = path.relative(directory, file);
   return relative != "" && !path.isAbsolute(relative) && relative != ".." &&
-         !relative.startsWith("../") && !relative.startsWith("..\\");
+  !relative.startsWith("../") && !relative.startsWith("..\\");
 }
 
 /**
@@ -73,7 +73,7 @@ fn _isInside(directory: string, file: string): bool {
  */
 fn document(packageName: string, modules: array): string {
   return "{\"formatVersion\": ${kModelVersion}, \"package\": \"${packageName}\", " +
-         "\"modules\": [" + modules.join(", ") + "]}\n";
+  "\"modules\": [" + modules.join(", ") + "]}\n";
 }
 
 /**
@@ -106,12 +106,12 @@ fn collect(member: map, depsDir: string, modelDir: string): map {
     let target = modelFile(modelDir, sourceDir, file);
     files.makeDirs(path.dirname(target));
     let code = project.run(tool.program, ["--annotations-json", file, "-o", target],
-                           project.environment(member, depsDir), member.dir);
+    project.environment(member, depsDir), member.dir);
     if (code != 0) {
       return {
         ok: false,
         error: "cannot read the annotations of '${file}' " +
-               "(the compiler exited with status ${code})",
+        "(the compiler exited with status ${code})",
         exit: code,
         value: ""
       };
@@ -139,7 +139,7 @@ fn outputDirectory(member: map): map {
     return {
       ok: false,
       error: "[annotations] 'output' must be a directory inside 'src/' so the " +
-             "generated modules can be imported: '${declared}'"
+      "generated modules can be imported: '${declared}'"
     };
   }
   return {ok: true, error: "", value: output};
@@ -186,7 +186,7 @@ fn prepareMember(member: map, depsDir: string): map {
   let modelPath = path.join(modelDir, "annotations.json");
   for processor in programs {
     let code = project.run(engine, [processor.program, modelPath, output.value],
-                           project.environment(member, depsDir), member.dir);
+    project.environment(member, depsDir), member.dir);
     if (code != 0) {
       return {
         ok: false,
