@@ -35,6 +35,7 @@
 #include "compiler.h"
 #include "core/errors.h"
 #include "core/util.h"
+#include "bytecode_io.h"
 #include "frontend/ast.h"
 #include "frontend/diagnostic.h"
 #include "frontend/docs.h"
@@ -1185,6 +1186,30 @@ int runDocsCommand(const std::vector<std::string>& arguments, const std::string&
   std::string output;
   int code = parseJsonQueryArguments(arguments, tool, usage, file, output);
   if (code != 0) return code;
+  // An image is a self-documenting input when it was compiled with
+  // `--emit-docs`: the model travels in the file, so an installed `.oskc` whose
+  // source is gone still renders. A plain image carries no doc text by
+  // contract, so the refusal names the flag instead of printing `{}`.
+  if (isBytecodeImagePath(file)) {
+    std::string bytes;
+    if (!readSourceFile(file, bytes)) {
+      std::cerr << tool << ": cannot read file '" << file << "'\n";
+      return 66;
+    }
+    Bytecode chunk;
+    try {
+      chunk = readBytecodeImage(std::vector<std::uint8_t>(bytes.begin(), bytes.end()));
+    } catch (const BytecodeIoError& error) {
+      std::cerr << tool << ": " << file << ": " << error.what() << '\n';
+      return 65;
+    }
+    if (chunk.docs.empty()) {
+      std::cerr << tool << ": " << file
+                << ": the image carries no documentation model; compile it with --emit-docs\n";
+      return 65;
+    }
+    return writeJsonQueryResult(chunk.docs, output, tool);
+  }
   std::unique_ptr<Parser> parser;
   StmtPtr program;
   code = parseJsonQueryProgram(file, argv0, tool, parser, program);
