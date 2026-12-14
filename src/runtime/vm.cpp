@@ -74,7 +74,18 @@ void VM::raise(const std::string& message, int line, int col) const {
   error.message = message;
   error.line = line > 0 ? line : currentLine;
   error.col = col > 0 ? col : currentCol;
-  error.stack = stack;
+  error.stackDepth = stack.size();
+  if (stack.size() <= RuntimeError::kHead + RuntimeError::kTail) {
+    error.stack = stack;
+  } else {
+    error.stack.reserve(RuntimeError::kHead + RuntimeError::kTail);
+    for (std::size_t i = 0; i < RuntimeError::kHead; ++i) {
+      error.stack.push_back(stack[stack.size() - 1 - i]);
+    }
+    for (std::size_t i = 0; i < RuntimeError::kTail; ++i) {
+      error.stack.push_back(stack[RuntimeError::kTail - 1 - i]);
+    }
+  }
   throw error;
 }
 
