@@ -8,6 +8,7 @@
 #include <new>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -78,6 +79,22 @@ struct RefCounted {
  * @param object the object whose strong count just reached zero
  */
 void destroyRefCounted(RefCounted* object) noexcept;
+
+/**
+ * The `(container, container)` pairs `Value::equalsImpl` has already compared.
+ * An unordered set keeps the cycle check O(1) instead of the O(n) linear scan a
+ * vector needs, so comparing heavily nested arrays or maps is linear in the
+ * number of containers rather than quadratic.
+ */
+struct EqualityPairHash {
+  std::size_t operator()(const std::pair<const RefCounted*, const RefCounted*>& pair) const {
+    const std::size_t first = std::hash<const void*>()(pair.first);
+    const std::size_t second = std::hash<const void*>()(pair.second);
+    return first ^ (second + 0x9e3779b97f4a7c15ULL + (first << 6) + (first >> 2));
+  }
+};
+using EqualityVisited =
+    std::unordered_set<std::pair<const RefCounted*, const RefCounted*>, EqualityPairHash>;
 
 /**
  * Strong reference handle to a `RefCounted` object.
@@ -486,8 +503,7 @@ struct Value {
    * stack are assumed equal, which terminates on cyclic (self-referential)
    * arrays and maps and yields the expected result on them.
    */
-  bool equalsImpl(const Value& other,
-                  std::vector<std::pair<const RefCounted*, const RefCounted*>>& visited) const;
+  bool equalsImpl(const Value& other, EqualityVisited& visited) const;
 
   static StringPtr makeString(std::string s) {
     return makeRef<StringObj>(std::move(s));
