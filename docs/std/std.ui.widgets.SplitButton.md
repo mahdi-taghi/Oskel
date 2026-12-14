@@ -1,0 +1,136 @@
+# std.ui.widgets.SplitButton
+
+`std.ui.widgets.SplitButton` is a class module: one file, one public class.
+
+## Classes
+
+### `SplitButton`
+
+A primary button with a chevron that opens an action menu. The left side
+runs `onClick`; the right side toggles `menu`. Selecting a row closes it.
+
+**Fields**
+
+- `x: int`
+- `y: int`
+- `w: int`
+- `h: int`
+- `hover: bool`
+- `pressed: bool`
+- `focus: bool`
+- `disabled: bool`
+- `flexGrow: int`
+- `flexShrink: int`
+- `flexBasis: int`
+- `viewX: int`
+- `viewY: int`
+- `viewW: int`
+- `viewH: int`
+- `radius: int`
+- `label: string`
+- `onClick: function`
+- `size: int`
+- `background: int`
+- `hoverBackground: int`
+- `pressedBackground: int`
+- `color: int`
+- `disabledBackground: int`
+- `disabledColor: int`
+- `focusColor: int`
+- `focusWidth: int`
+- `items: array`
+- `onSelect: function`
+- `menu: any`
+- `open: bool`
+- `arrowWidth: int`
+- `arrowBackground: int`
+- `arrowHoverBackground: int`
+- `menuWidth: int`
+- `pressedArrow: bool`
+- `pressedOutside: bool`
+- `pendingArrow: bool`
+- `pendingOutside: bool`
+- `hoverArrow: bool`
+
+**Methods**
+
+#### `init(label: string, onClick: function, items: array, onSelect: function)`
+
+Creates the widget.
+
+#### `withViewport(x: int, y: int, w: int, h: int)`
+
+Returns the component with the rectangle a floating child must stay inside.
+
+#### `withDisabled(enabled: bool)`
+
+Returns the component with its `disabled` flag set from `enabled`.
+
+#### `withFlex(grow: int, shrink: int, basis: int)`
+
+Returns the component with its flex grow, shrink and basis factors set.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
+
+#### `contains(x: int, y: int): bool`
+
+True when `x, y` lies inside the component's frame.
+
+#### `measure(maxWidth: int, measure: function): array`
+
+Measures the widget within `maxWidth` using `measure` for text.
+
+#### `place(x: int, y: int, w: int, h: int, measure: function)`
+
+Places the widget at `x, y` with size `w, h`.
+
+#### `collect(out: array)`
+
+Appends the widget's display-list commands to `out`.
+
+#### `hitTest(x: int, y: int)`
+
+Returns the deepest interactive widget at `x, y`, or `nil`.
+
+#### `setHover(x: int, y: int): bool`
+
+Updates the hover state for `x, y`; true when it changed.
+
+#### `setPressed(x: int, y: int): bool`
+
+Updates the pressed state for `x, y`; true when it changed.
+
+#### `clearPressed(): bool`
+
+Clears the pressed state; true when it was set.
+
+#### `withStyle(background: int, color: int)`
+
+Returns the widget with its colours set.
+
+#### `withStates(background: int, hoverBackground: int, pressedBackground: int, color: int)`
+
+Returns the widget with its state colours set.
+
+#### `activate(): bool`
+
+Activates the widget; true when it handled the activation.
+
+#### `withMenuWidth(width: int)`
+
+Returns the widget with `width` menu width.
+
+#### `withArrowStyle(background: int, hoverBackground: int)`
+
+Returns the dropdown with its arrow colours.
+
+#### `close(): bool`
+
+Closes the widget.
+
+#### `dismissPopups(): bool`
+
+Closes any open popup; true when one was open.
+
