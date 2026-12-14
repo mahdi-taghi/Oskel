@@ -1,0 +1,111 @@
+# std.ui.widgets.Spinner
+
+`std.ui.widgets.Spinner` is a class module: one file, one public class.
+
+## Classes
+
+### `Spinner`
+
+A compact indeterminate loading indicator: three dots with the active dot
+advancing on every `tick()`. It is display-only and never takes focus. The
+window loop calls `ui.tickAnimations(root)` so a spinner animates without
+user input; a headless test can call `tick()` directly.
+
+**Fields**
+
+- `x: int`
+- `y: int`
+- `w: int`
+- `h: int`
+- `hover: bool`
+- `pressed: bool`
+- `focus: bool`
+- `disabled: bool`
+- `flexGrow: int`
+- `flexShrink: int`
+- `flexBasis: int`
+- `viewX: int`
+- `viewY: int`
+- `viewW: int`
+- `viewH: int`
+- `radius: int`
+- `size: int`
+- `gap: int`
+- `frame: int`
+- `color: int`
+- `trackColor: int`
+
+**Methods**
+
+#### `init()`
+
+Creates the widget.
+
+#### `withViewport(x: int, y: int, w: int, h: int)`
+
+Returns the component with the rectangle a floating child must stay inside.
+
+#### `withDisabled(enabled: bool)`
+
+Returns the component with its `disabled` flag set from `enabled`.
+
+#### `withFlex(grow: int, shrink: int, basis: int)`
+
+Returns the component with its flex grow, shrink and basis factors set.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
+
+#### `contains(x: int, y: int): bool`
+
+True when `x, y` lies inside the component's frame.
+
+#### `measure(maxWidth: int, measure: function): array`
+
+Measures the widget within `maxWidth` using `measure` for text.
+
+#### `place(x: int, y: int, w: int, h: int, measure: function)`
+
+Places the widget at `x, y` with size `w, h`.
+
+#### `collect(out: array)`
+
+Appends the widget's display-list commands to `out`.
+
+#### `hitTest(x: int, y: int)`
+
+Returns the deepest interactive widget at `x, y`, or `nil`.
+
+#### `setHover(x: int, y: int): bool`
+
+Updates the hover state for `x, y`; true when it changed.
+
+#### `setPressed(x: int, y: int): bool`
+
+Updates the pressed state for `x, y`; true when it changed.
+
+#### `clearPressed(): bool`
+
+Clears the pressed state; true when it was set.
+
+#### `withSize(size: int)`
+
+Returns the widget with its padding and font size set.
+
+#### `withGap(gap: int)`
+
+Returns the widget with `gap` pixels between children.
+
+#### `withStyle(color: int, trackColor: int)`
+
+Returns the widget with its colours set.
+
+#### `withFrame(frame: int)`
+
+Returns the widget with `frame` milliseconds per frame.
+
+#### `tick(): bool`
+
+Advances the widget's animation; true when another frame is needed.
+

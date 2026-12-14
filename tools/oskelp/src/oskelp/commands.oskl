@@ -1247,7 +1247,7 @@ fn commandAnnotations(manifestPath: string, packageName: string, output: string)
   }
   let member = selected.value;
   let modelDir = path.join(path.join(member.dir, "target"), "annotations");
-  let collected = annotations.collect(member, prepared.depsDir, modelDir);
+  let collected = annotations.collect(member, prepared.depsDir, modelDir, {}, false);
   if (!collected.ok) {
     report(collected.error);
     return collected.exit;
