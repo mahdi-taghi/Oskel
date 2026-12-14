@@ -10,7 +10,6 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
-<<<<<<< HEAD
 - **`std.zstd` compresses.** `encode` now writes compressed blocks: a block
   that is not one repeated byte is Huffman-coded as a literals section with
   `Number_of_Sequences = 0`, with the tree in the direct weight description
@@ -21,8 +20,6 @@ may change between minor versions.
   `tests/check_zstd_encoder_interop.py` decompresses every frame with Python's
   `zstandard`.
 
-=======
-<<<<<<< HEAD
 - **`codegen_test` executes the `ucomisd`, all-register `push`/`pop` and
   x87 paths.** The byte-exact encodings were already pinned; the new cases run
   the emitted code: `ucomisd` + `setp` reports a NaN through PF, `push`/`pop`
@@ -31,7 +28,6 @@ may change between minor versions.
   `jne`) matches `std::fmod` across one reduction, an exact multiple, a
   negative dividend, a multi-`fprem` pair and a 1e300 dividend (BACKLOG §19
   #15).
-=======
 - **`oskeldoc`: the generated `docs/std` tree, HTML tables and nested lists, and
   a `.oskc` mode (BACKLOG §20 #23).** The standard library is now documented by
   a checked-in, generated tree: `docs/std` is rendered from the modules' own doc
@@ -47,8 +43,6 @@ may change between minor versions.
   contract and is refused by name with exit 65 instead of printing `{}`.
   `tests/run_oskeldoc_case.cmake` drives the blocks, the summary and the image
   round trip.
->>>>>>> origin/main
->>>>>>> origin/main
 - **arm64: array and string slicing.** `$slice` lowers for both receivers: an
   array answers a fresh `AotArray` of the selected items and a string a fresh
   `AotString` of the selected code points, following Python's slice rule (a
@@ -565,7 +559,6 @@ may change between minor versions.
   quoted fields split across chunks and quoted newlines; `TomlReader`
   (`feed`/`hasNext`/`next`/`close`) yields `{name, table}` per section block,
   so a large document is read one section at a time.
-
 
 - **`std.io` text helpers.** `splitOnce` (`{found, head, tail}`),
   `indent`/`dedent` and `copy(reader, writer)`, plus
@@ -1105,7 +1098,6 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
-<<<<<<< HEAD
 - **`std.zstd.decode` reads a Huffman table whose shortest code is longer than
   one bit.** The table log was taken from the largest weight instead of the
   smallest power of two that holds the described weights, so a frame `zstd`
@@ -1113,7 +1105,6 @@ may change between minor versions.
   rejected as `corrupt huffman tree`. The regression is pinned by the
   equal-frequency case in `tests/144_std_zstd.oskl`.
 
-=======
 - **The Windows CI job no longer fails on line endings.** Every text file is
   checked out with LF (`.gitattributes`), because `oskel fmt --check` treats a
   CRLF file as one it would rewrite and `std_docs` compares the committed
@@ -1121,7 +1112,6 @@ may change between minor versions.
 - **The NetBeans self test accepts `oskelp.exe` and the engine's startup
   advisory**, and the NetBeans CI job builds `oskelp` beside `oskel`, so the
   project cases run instead of falling back to a bare `oskelp` on `PATH`.
->>>>>>> origin/main
 - **`oskel-fmt <directory>` aborted instead of reporting an error.** An
   `ifstream` on a directory opens on Linux and throws
   `std::ios_base::failure` on the first read, which reached `main` as an
@@ -1990,7 +1980,6 @@ may change between minor versions.
   the messages and the `INT64_MIN / -1` guards. `classes` 1219 ms -> 1047 ms,
   `arrays` 142 ms -> 122 ms, `strings` 27 ms -> 24 ms, and a 20M-iteration `%`
   loop, which the JIT rejects, 4573 ms -> 2429 ms.
-
 
 - **`CALL` no longer allocates an argument vector per call.** The arguments
   travel as the caller's own register window `R[a+1 .. a+argc]`:
