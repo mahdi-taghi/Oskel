@@ -367,10 +367,14 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     (dynamic or constant) and `ITER` yields the key and value. Strings lower
     for concatenation (`+`), ordering (`<`/`<=`/`>`/`>=`), `length`/
     `byteLength`, indexing (`s[i]`) and iteration (`for c in s`), and the
-    `str`/`$str` builtins render a value into a string. Still open: slicing
-    (`s[a:b]`) and the string methods, so the `aarch64-macos-aapcs64` target is
-    still not exposed on the CLI and fails with a dedicated message (exit 65,
-    no output).
+    `str`/`$str` builtins render a value into a string. Slicing (`a[a:b:c]`)
+    lowers for both arrays (a fresh `AotArray` of the selected items) and
+    strings (a fresh `AotString` of the selected code points), following
+    Python's rule (a nil bound is absent, a negative bound counts from the end,
+    the step defaults to 1, a negative step reverses), with the receiver, bound
+    and zero-step errors worded like the VM. Still open: the string methods, so
+    the `aarch64-macos-aapcs64` target is still not exposed on the CLI and fails
+    with a dedicated message (exit 65, no output).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
@@ -661,9 +665,21 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `classes` row is the representation, not the dispatch either: a `Point(1, 2)`
     costs 125 ns against 54 ns for the same two-entry map literal plus one read,
     and an `init` adds another 77 ns (200 000 constructions plus one method call:
-    42.4 ms with `init`, 27.0 without), because the instance pays ~4 calls and
-    four map inserts per construction while C writes two stack words. So the
-    next step is one of two multi-session pieces, not a fast path:
+    42.4 ms with `init`, 27.0 without), because the instance pays four calls per
+    construction (`$class$fields$`, `$class$methods$`, `$setClass`, `init`)
+    while C writes two stack words. The method table is **not** rebuilt per
+    instance, `init` or not: the builder is a separate proto whose shape does
+    not mention `init`, and the AOT caches its result in a hidden global
+    (`frame.sharedCacheSlot`). Measured with `callgrind` on the freestanding
+    image, 200 000 iterations: 787.3 M instructions for `classes`, 689.1 M for
+    `classes-shared`, and 848.9 M for the same program with a 20-method class --
+    +19 instructions per extra method per iteration, which is the linear name
+    scan of the dispatch, not a construction. 200 000 instances of that
+    20-method class run inside a 16 MiB address-space ceiling, so the table is
+    built once. The difference between the two rows is the `init` call itself
+    (~490 instructions per construction): what remains is the call shape, not
+    the table. So the next step is one of two multi-session pieces, not a fast
+    path:
     (i) the whole-body register allocator (liveness + spill around every `CALL`)
     for the call/append rows, or (ii) a typed instance layout for `classes`,
     which is item 42's type system applied to objects. Both are PHASE 14.9+.
@@ -1344,16 +1360,20 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     reports a discarded call, and a second copy could disagree with it.
 
 17. **[P2]** `oskel fmt` is the highest-ROI tooling gap before 1.0. The
-    formatter core landed as the `oskel-fmt` executable: it consumes the
-    compiler's own token stream (`lexWithTrivia`), changes whitespace only, is
-    idempotent and preserves the ambiguous spellings (`<`/`>` generics against
+    formatter core landed as the `oskel-fmt` executable and `oskel fmt` hands it
+    the same command line, so the two cannot drift. It consumes the compiler's
+    own token stream (`lexWithTrivia`), changes whitespace only, is idempotent
+    and preserves the ambiguous spellings (`<`/`>` generics against
     comparisons, `?`/`:` ternary against optional type, inline `{`/`}` map
-    against block). Remaining: forward `oskel fmt` to it (or make `oskel-fmt`
-    the documented entry point), add `oskel fmt --check` to CI over `std`,
-    `examples` and `tools/oskelp/src`, and reformat the tree once. The
-    corpus was formatted and recompiled with zero divergences, so the gate is
-    a policy decision, not a correctness one.
-
+    against block). A directory argument now stands for every `.oskl` below it,
+    so `oskel-fmt --check std` is one command. Remaining: add that `--check` to
+    CI over `std`, `examples` and `tools/oskelp/src`, which first needs the tree
+    reformatted once -- **364 of 999 files would change today** (`std` 136/163,
+    `examples` 54/76, `tools/oskelp/src` 9/13, `tests` 165/747), so the gate is
+    a policy decision, not a correctness one: the corpus was formatted and
+    recompiled with zero divergences when the formatter was written, but it has
+    drifted since and the one-time rewrite would touch most of the tree in a
+    single commit.
 18. **[P2]** `oskel check --json` for editors. Emit
     `{file, line, column, severity, code, message}` once `CompileError` and
     `Warning` carry a stable code (§10 #3/#4). The VS Code extension already

@@ -189,6 +189,19 @@ struct AotError {
 constexpr std::size_t kAotErrorHeaderSize = 2 * sizeof(std::uint64_t);
 
 /**
+ * The kind of handle a `Ptr` value owns.
+ *
+ * `Void` is an opaque token (a `void *`), `CString` owns NUL-terminated text
+ * and `Buffer` owns a writable byte buffer. The kind decides what `type()`,
+ * `str`, `repr` and the byte accessors report.
+ */
+enum class AotPtrKind : std::uint64_t {
+  Void = 0,     // `ptr`: opaque, not dereferenceable
+  CString = 1,  // `cstring`: `length` bytes, the last one the NUL
+  Buffer = 2,   // owned, writable byte buffer
+};
+
+/**
  * On-image layout of a pointer handle (PHASE 7g.2): the kind of handle, the
  * address of the bytes it owns, how many bytes those are, and a released flag.
  * A `Ptr` payload points at the header. The layout mirrors the hosted `PtrObj`
@@ -198,12 +211,6 @@ constexpr std::size_t kAotErrorHeaderSize = 2 * sizeof(std::uint64_t);
  * sets `released`, so a use afterwards is a reported error rather than a read
  * of freed bytes; the arena never reclaims, exactly like the hosted handle.
  */
-enum class AotPtrKind : std::uint64_t {
-  Void = 0,     // `ptr`: opaque, not dereferenceable
-  CString = 1,  // `cstring`: `length` bytes, the last one the NUL
-  Buffer = 2,   // owned, writable byte buffer
-};
-
 struct AotPtr {
   std::uint64_t kind;      // an `AotPtrKind`
   std::uint64_t data;      // the bytes (Void: the opaque integer token)
@@ -229,28 +236,37 @@ struct AotStringBuilder {
 
 constexpr std::size_t kAotSbHeaderSize = 3 * sizeof(std::uint64_t);
 
+/**
+ * One boxed runtime value: a 64-bit tag and a 64-bit payload.
+ *
+ * `tag` is an `AotTag`; `payload` is an integer, the bit pattern of a
+ * float/double, or the address of the structure the tag names. Sixteen bytes is
+ * the smallest size the System V AMD64 ABI passes and returns in two registers,
+ * so a register file of values costs two loads or stores per value and every
+ * runtime helper takes and returns one without touching memory.
+ */
 struct AotValue {
+  /** An `AotTag` that says how to read `payload`. */
   std::uint64_t tag;
+  /** The value itself: an integer, a bit pattern or a structure address. */
   std::uint64_t payload;
 };
 
-/**
- * --- The layout as offsets -------------------------------------------------
- *
- * Every offset and size machine code addresses is derived here, from the
- * structs above, so a backend never writes the number itself: the x86-64
- * runtime (`native/runtime.cpp`), the x86-64 lowering (`native/lower.cpp`), the
- * arm64 lowering (`native/arm64_lower.cpp`) and the WebAssembly backend
- * (`native/wasm.cpp`) all read these. A backend that spelled `24` or `40` by
- * hand is how the WebAssembly map header silently grew a different shape from
- * the x86-64 one (five words instead of seven) while both called themselves
- * "shared with native/value.h".
- *
- * The static_asserts at the end pin the numbers. They are an ABI: a deliberate
- * layout change updates them in one place and every backend follows; an
- * accidental one fails to compile in every translation unit that includes this
- * header, which is both engines and their unit tests.
- */
+// --- The layout as offsets -------------------------------------------------
+//
+// Every offset and size machine code addresses is derived here, from the
+// structs above, so a backend never writes the number itself: the x86-64
+// runtime (`native/runtime.cpp`), the x86-64 lowering (`native/lower.cpp`), the
+// arm64 lowering (`native/arm64_lower.cpp`) and the WebAssembly backend
+// (`native/wasm.cpp`) all read these. A backend that spelled `24` or `40` by
+// hand is how the WebAssembly map header silently grew a different shape from
+// the x86-64 one (five words instead of seven) while both called themselves
+// "shared with native/value.h".
+//
+// The static_asserts at the end pin the numbers. They are an ABI: a deliberate
+// layout change updates them in one place and every backend follows; an
+// accidental one fails to compile in every translation unit that includes this
+// header, which is both engines and their unit tests.
 constexpr std::size_t kAotValueSize = sizeof(AotValue);
 constexpr std::size_t kAotValueTagOffset = offsetof(AotValue, tag);
 constexpr std::size_t kAotValuePayloadOffset = offsetof(AotValue, payload);
@@ -340,33 +356,68 @@ static_assert(kAotSbHeaderSize == 24 && kAotSbLengthOffset == 0 && kAotSbCapacit
                   kAotSbDataOffset == 16,
               "a string builder is length, capacity and the bytes block");
 
-/**
- * Builders used by the tests and by the runtime prelude. They are `constexpr`
- * so a caller can name a constant value without a constructor call.
- */
+// Builders used by the tests and by the runtime prelude. They are `constexpr`
+// so a caller can name a constant value without a constructor call.
+
+/** The `nil` value. */
 constexpr AotValue aotNil() { return AotValue{static_cast<std::uint64_t>(AotTag::Nil), 0}; }
+
+/**
+ * A boolean value.
+ *
+ * @param value the truth value; the payload is 0 or 1.
+ * @return a `Bool`-tagged value.
+ */
 constexpr AotValue aotBool(bool value) {
   return AotValue{static_cast<std::uint64_t>(AotTag::Bool), value ? 1u : 0u};
 }
+
+/**
+ * An integer value.
+ *
+ * @param value the signed 64-bit integer, stored two's-complement in the
+ *              payload.
+ * @return an `Int`-tagged value.
+ */
 constexpr AotValue aotInt(std::int64_t value) {
   return AotValue{static_cast<std::uint64_t>(AotTag::Int), static_cast<std::uint64_t>(value)};
 }
 
 /**
- * The payload of a float/double is the IEEE-754 bit pattern, not the numeric
- * value: a runtime helper moves it into an xmm register with `movq` and never
+ * Reinterprets a double as its IEEE-754 bit pattern.
+ *
+ * The payload of a float/double is the bit pattern, not the numeric value: a
+ * runtime helper moves it into an xmm register with `movq` and never
  * reinterprets it through an integer ALU, so a signalling NaN or a negative
  * zero survives the round trip unchanged. `memcpy` is the portable way to
  * reinterpret the bits and is a no-op at `-O2`.
+ *
+ * @param value the double to reinterpret.
+ * @return its 64-bit IEEE-754 representation.
  */
 inline std::uint64_t doubleBits(double value) {
   std::uint64_t bits = 0;
   std::memcpy(&bits, &value, sizeof bits);
   return bits;
 }
+
+/**
+ * A double value.
+ *
+ * @param value the double; its bits are stored in the payload.
+ * @return a `Double`-tagged value.
+ */
 inline AotValue aotDouble(double value) {
   return AotValue{static_cast<std::uint64_t>(AotTag::Double), doubleBits(value)};
 }
+
+/**
+ * A float value, widened to binary64.
+ *
+ * @param value the value; the hosted engine widens binary32 to binary64 the
+ *              same way, so the two agree.
+ * @return a `Float`-tagged value whose payload is the binary64 bit pattern.
+ */
 inline AotValue aotFloat(double value) {
   return AotValue{static_cast<std::uint64_t>(AotTag::Float), doubleBits(value)};
 }
