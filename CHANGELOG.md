@@ -1064,6 +1064,13 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
+- **The Windows CI job no longer fails on line endings.** Every text file is
+  checked out with LF (`.gitattributes`), because `oskel fmt --check` treats a
+  CRLF file as one it would rewrite and `std_docs` compares the committed
+  `docs/std` pages byte for byte; `.bat`/`.cmd` keep CRLF for cmd.exe.
+- **The NetBeans self test accepts `oskelp.exe` and the engine's startup
+  advisory**, and the NetBeans CI job builds `oskelp` beside `oskel`, so the
+  project cases run instead of falling back to a bare `oskelp` on `PATH`.
 - **`oskel-fmt <directory>` aborted instead of reporting an error.** An
   `ifstream` on a directory opens on Linux and throws
   `std::ios_base::failure` on the first read, which reached `main` as an
