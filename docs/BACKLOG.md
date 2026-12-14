@@ -39,9 +39,9 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 16 | ELF and PE emitters (`src/frontend/native/elf.cpp`, `src/frontend/native/pe.cpp`) | 0 | 0 | 0 | 2 | 4 | 2 |
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
-| 19 | Tests | 0 | 0 | 3 | 1 | 11 | 4 |
+| 19 | Tests | 0 | 0 | 3 | 0 | 12 | 3 |
 | 20 | Tooling and project | 0 | 0 | 8 | 2 | 21 | 10 |
-| | **Total** | **0** | **10** | **40** | **19** | **200** | **69** |
+| | **Total** | **0** | **10** | **40** | **18** | **201** | **68** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1290,10 +1290,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 
 15. **[P2]** Add `codegen_test.cpp` for `callRel`, `emitBytes`, `ucomisd`,
     all-register `push`/`pop`, and execution of the x87 ops.
-
-16. **[P3]** Remove the debug `printf`s in `vm_test.cpp`
-    (`testRegisterCount`), `pe_test.cpp` and `compiler_test.cpp`
-    (`testLeftAssociativePrecedence`).
 
 ---
 

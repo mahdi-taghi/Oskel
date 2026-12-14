@@ -910,6 +910,7 @@ numbers are stable and never reused.
 - #10 — Add `compiler_test.cpp` cases for a `Point` alias plus a `struct Point`, `try` inside a block with a `defer`, and `catch` with a fallback block... (closed).
 - #11 — Add `module_test.cpp` cases for two `extern "C"` of the same name in different modules and for `import` with `from` as a user variable. (closed).
 - #14 — Add `pe_test.cpp` error-path tests. (closed).
+- #16 — Remove the debug `printf`s from the C++ test binaries. `testRegisterCount` (`vm_test.cpp`) and `testLeftAssociativePrecedence` (`compiler_test.cpp`) had already lost theirs; the one left was `pe_test.cpp`'s `check()`, which printed `ok: <name>` for every passing assertion. It now prints only the failure, so a green run says nothing beyond the skip line and `all pe tests passed`, and a failure still names the check it broke. (closed).
 
 ### 20. Tooling and project
 
