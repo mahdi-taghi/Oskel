@@ -253,11 +253,20 @@ what is not true rather than reporting it as a caveat:
   `annotations.oskl` imports `project` for `run`/`findTool` and a reverse import
   would be a cycle. The model is the compiler's: one `--annotations-json` per
   module under `src/` into `target/annotations/`, merged by **string
-  concatenation** into `{"formatVersion", "package", "modules": [<doc>, ...]}`
-  (no second JSON writer), which is also what `oskelp annotations` prints. A
+  concatenation** into `{"formatVersion", "package", "modules": [<doc>, ...],
+  "generated": [{"module", "processor"}, ...]}` (no second JSON writer), which
+  is also what `oskelp annotations` prints. A
   processor is an ordinary Oskel *program* (top-level code, not `fn main`,
   which never runs) receiving `args()[0]` = the model and `args()[1]` = the
   output directory, and it needs `$OSKEL` (the engine), not just `oskelc`. The
+  processors run in **rounds** (`kMaxRounds = 8`): each round re-collects the
+  model, so a module one processor generated is an ordinary module of the next
+  round; a processor's own output is removed from the document it reads (the
+  `generated` list is how the runner knows whose it is, and how a processor can
+  see that a module is generated); and a round whose processors leave `output`
+  byte for byte unchanged ends the pass. A processor that keeps generating new
+  modules fails with `annotation processing did not settle after 8 rounds: a
+  processor keeps generating new modules` (exit 1) instead of looping. The
   output directory must be strictly inside `src/` -- the one module root, and a
   value naming `src/` itself would be deleted by the refresh -- and is cleared
   on every run, so a stale generated module cannot survive. A generated module

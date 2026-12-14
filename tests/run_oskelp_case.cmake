@@ -1313,6 +1313,9 @@ run_oskelp("${annotated}" build)
 require_success("building a project with an annotation processor")
 require_contains("building a project with an annotation processor" "${run_out}"
                  "built target/annotated")
+# The model of the build records which processor wrote each generated module.
+require_file_contains("${annotated}/target/annotations/annotations.json"
+                      [["module": "src/generated/routes.oskl", "processor": "processors/routes.oskl"]])
 require_file_contains("${annotated}/src/generated/routes.oskl"
                       [=[fn handlerRoute(): string { return "/users"; }]=])
 run_oskelp("${annotated}" run)
@@ -1381,6 +1384,154 @@ require_failure("a failing annotation processor" "70")
 require_contains("a failing annotation processor" "${run_err}"
                  "annotation processor 'processors/fail.oskl' exited with status 70")
 file(WRITE "${annotated}/oskel.toml" "${annotated_manifest}")
+
+# A processor may consume another processor's output: the pass runs in rounds,
+# and a processor never reads back its own output. `first.oskl` is generated in
+# the first round and carries a `@Next` use that `second.oskl` turns into a
+# module in the second round.
+set(staged "${WORK_DIR}/staged")
+file(MAKE_DIRECTORY "${staged}/src/staged")
+file(MAKE_DIRECTORY "${staged}/processors")
+file(WRITE "${staged}/oskel.toml" [=[[package]
+name = "staged"
+version = "0.1.0"
+entry = "src/staged/main.oskl"
+
+[annotations]
+processors = ["processors/first.oskl", "processors/second.oskl"]
+]=])
+file(WRITE "${staged}/src/staged/step.oskl" [=[@interface Step {
+  n: int;
+}
+
+@interface Next {
+  v: int;
+}
+]=])
+file(WRITE "${staged}/src/staged/main.oskl" [=[import { Step } from staged.step;
+import generated.first;
+import generated.second;
+
+@Step(n = 1)
+fn handler(): void {}
+
+fn main(): void {
+  print(first.value() + second.value());
+}
+
+main();
+]=])
+file(WRITE "${staged}/processors/first.oskl" [=[import std.fs;
+import std.json;
+import std.path as path;
+
+fn generate(modelPath: string, output: string): void {
+  let model = json.parse(fs.readText(modelPath));
+  var n = 0;
+  var found = false;
+  for module in model["modules"] {
+    for use in module["uses"] {
+      if (use["annotation"] != "Step") {
+        continue;
+      }
+      for argument in use["arguments"] {
+        if (argument["name"] == "n" && type(argument["value"]) == "int") {
+          n = argument["value"];
+        }
+      }
+      found = true;
+    }
+  }
+  if (!found) {
+    return;
+  }
+  fs.writeText(path.join(output, "first.oskl"),
+               "import { Next } from staged.step;\n\n@Next(v = " + str(n + 1) +
+               ")\nfn value(): int { return " + str(n) + "; }\n");
+}
+
+let argv = args();
+if (len(argv) < 2) {
+  panic("the processor expects a model file and an output directory");
+}
+generate(argv[0], argv[1]);
+]=])
+file(WRITE "${staged}/processors/second.oskl" [=[import std.fs;
+import std.json;
+import std.path as path;
+
+let argv = args();
+if (len(argv) < 2) {
+  panic("the processor expects a model file and an output directory");
+}
+let model = json.parse(fs.readText(argv[0]));
+var v = 0;
+var found = false;
+for module in model["modules"] {
+  for use in module["uses"] {
+    if (use["annotation"] != "Next") {
+      continue;
+    }
+    for argument in use["arguments"] {
+      if (argument["name"] == "v" && type(argument["value"]) == "int") {
+        v = argument["value"];
+      }
+    }
+    found = true;
+  }
+}
+if (found) {
+  fs.writeText(path.join(argv[1], "second.oskl"),
+               "fn value(): int { return " + str(v) + "; }\n");
+}
+]=])
+
+run_oskelp("${staged}" build)
+require_success("a processor consuming another processor's output")
+run_oskelp("${staged}" run)
+require_success("running a project with two processor rounds")
+require_contains("running a project with two processor rounds" "${run_out}" "3")
+require_file_contains("${staged}/src/generated/second.oskl" "fn value(): int { return 2; }")
+require_file_contains("${staged}/target/annotations/annotations.json"
+                      [["module": "src/generated/first.oskl", "processor": "processors/first.oskl"]])
+
+# A processor that keeps generating a new module hits the round cap instead of
+# looping forever.
+set(runaway "${WORK_DIR}/runaway")
+file(MAKE_DIRECTORY "${runaway}/src/runaway")
+file(MAKE_DIRECTORY "${runaway}/processors")
+file(WRITE "${runaway}/oskel.toml" [=[[package]
+name = "runaway"
+version = "0.1.0"
+entry = "src/runaway/main.oskl"
+
+[annotations]
+processors = ["processors/spawn.oskl"]
+]=])
+file(WRITE "${runaway}/src/runaway/main.oskl" [=[fn main(): void {
+  print("hi");
+}
+
+main();
+]=])
+file(WRITE "${runaway}/processors/spawn.oskl" [=[import std.fs;
+import std.fs.dir as dirs;
+import std.path as path;
+
+let argv = args();
+var count = 0;
+for entry in dirs.walk(argv[1]) {
+  if (!dirs.isDir(entry) && path.extension(entry) == ".oskl") {
+    count = count + 1;
+  }
+}
+fs.writeText(path.join(argv[1], "gen" + str(count) + ".oskl"),
+             "fn g" + str(count) + "(): int { return " + str(count) + "; }\n");
+]=])
+run_oskelp("${runaway}" build)
+require_failure("a processor that never settles" "1")
+require_contains("a processor that never settles" "${run_err}"
+                 "did not settle after 8 rounds")
 
 # A published package carries its processors and its generated sources, and a
 # package whose modules a consumer imports must generate inside `src/<name>/`:
