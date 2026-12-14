@@ -8,12 +8,19 @@ line, so they cannot drift. The formatter links no VM.
 ## Usage
 
 ```sh
-oskel-fmt [--check] <file.oskl>...
-oskel fmt [--check] <file.oskl>...
+oskel-fmt [--check] <file.oskl|dir>...
+oskel fmt [--check] <file.oskl|dir>...
 oskel-fmt -                 # read standard input, write standard output
 oskel fmt -                 # the same, through the engine
-oskel-fmt --check src/      # not yet: directories are not walked
+oskel-fmt --check std/      # every .oskl below std/, recursively
 ```
+
+A directory argument stands for every `.oskl` file below it, in sorted order.
+The walk does not enter `.git`, `.oskel`, `build`, `node_modules` or `target`:
+those hold generated or materialised trees, and rewriting a copy the next build
+discards is never what a caller wants. A directory with no `.oskl` file is not
+an error -- `--check` simply reports nothing -- while a path that does not exist
+is one (exit `2`).
 
 | Option | Meaning |
 | --- | --- |

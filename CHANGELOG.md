@@ -10,6 +10,17 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **arm64: array and string slicing.** `$slice` lowers for both receivers: an
+  array answers a fresh `AotArray` of the selected items and a string a fresh
+  `AotString` of the selected code points, following Python's slice rule (a
+  nil bound is absent, a negative bound counts from the end, the step defaults
+  to 1 and a negative step reverses). A positive step walks the string's code
+  points once; a negative step indexes with the existing `oskel_string_index`.
+  The receiver, bound and zero-step errors carry the VM's wording
+  (`cannot slice a value of type 'int'`, `slice start must be an integer`,
+  `slice step must not be zero`). `arm64_runtime_test` runs the fixture on an
+  arm64 macOS host; the image was also emulated under Unicorn and matches the
+  VM byte for byte.
 - **Annotation processing runs in rounds (BACKLOG §20 #24).** A processor may
   now consume another processor's output: each round re-collects the model, so
   a module generated in one round is an ordinary module of the next, and a
@@ -38,6 +49,15 @@ may change between minor versions.
   delimiters, and RFC 3492 punycode over one label, which is what turns a
   non-ASCII host name into its `xn--` form. Every decoder refuses a character
   outside its alphabet by name.
+- **`oskel fmt` walks a directory.** A directory argument now stands for every
+  `.oskl` file below it, in sorted order, so `oskel-fmt --check std` is one
+  command instead of a `find | xargs` pipeline. The walk skips `.git`,
+  `.oskel`, `build`, `node_modules` and `target`: those hold generated or
+  materialised trees, and rewriting a copy the next build discards is never
+  what a caller wants. A directory with no `.oskl` file reports nothing and
+  exits `0`; a path that does not exist is a usage error (exit `2`).
+  `tests/run_fmt_case.cmake` covers the nested file, the skipped `build/`, the
+  empty directory and the missing path.
 - **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
   render their argument exactly like `print` renders a value (a string is
   shared, an int/bool/nil/float/double/function is formatted into a fresh
@@ -1044,6 +1064,12 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
+- **`oskel-fmt <directory>` aborted instead of reporting an error.** An
+  `ifstream` on a directory opens on Linux and throws
+  `std::ios_base::failure` on the first read, which reached `main` as an
+  uncaught exception: `terminate called ... basic_filebuf::underflow error
+  reading the file: Is a directory`. The reader catches it and answers the
+  ordinary `cannot read '<path>'` message with exit `2`.
 
 - **A callback's returned struct names the missing field in a native image.**
   The hosted AOT backend used to stop at `the struct returned by a callback is
