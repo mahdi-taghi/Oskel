@@ -957,6 +957,8 @@ may change between minor versions.
 
 ### Changed
 
+- **`pe_test` prints nothing when it passes.** `check()` printed `ok: <name>` for every passing assertion, so a green run buried a failure among forty-four lines of noise; it now prints only the failure and still names the check it broke. `vm_test.cpp`'s `testRegisterCount` and `compiler_test.cpp`'s `testLeftAssociativePrecedence` had already lost their debug output (BACKLOG §19 #16).
+
 - **The loop register promotion covers an `int` global.** A loop whose body
   keeps its accumulator in a top-level `var` -- the shape every script has --
   now holds the value in a register for the whole body and publishes the global

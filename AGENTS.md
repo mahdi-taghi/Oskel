@@ -1308,6 +1308,11 @@ what is not true rather than reporting it as a caveat:
   bit pattern in the low 32 bits of an xmm register, so a fixture must also keep
   a value that would differ under a naive cast (`0.0` instead of the real
   number); otherwise the regression the test exists to catch goes unnoticed.
+- A C++ test binary prints **nothing** when it passes: a failure names the
+  check it broke, and the run says nothing else. `pe_test`'s `check()` printed
+  `ok: <name>` per assertion, so a green run buried a real failure among
+  forty-four lines of noise (BACKLOG §19 #16). A new test binary follows the
+  same rule and prints a summary or nothing, never a line per assertion.
 
 ## Classes in the AOT backend (shared method tables)
 
