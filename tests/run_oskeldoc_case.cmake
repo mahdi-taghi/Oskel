@@ -111,6 +111,93 @@ if(pos EQUAL -1)
   message(FATAL_ERROR "html output did not escape the prose")
 endif()
 
+# The HTML body renders the two block constructs a longer doc comment uses: a
+# pipe table and a list nested by indentation. Both used to stay plain text.
+file(WRITE "${WORK_DIR}/blocks.oskl"
+  "/// Steps.\n///\n/// | Name | Kind |\n/// | --- | --- |\n/// | `a` | int |\n///\n/// - first\n///   - nested\n/// - second\nfn f(): void {}\n")
+execute_process(COMMAND "${OSKELDOC_EXE}" --format html "${WORK_DIR}/blocks.oskl"
+  RESULT_VARIABLE rc_blocks OUTPUT_VARIABLE out_blocks ERROR_VARIABLE err_blocks)
+if(NOT rc_blocks EQUAL 0)
+  message(FATAL_ERROR "oskeldoc on the blocks fixture failed (${rc_blocks}): ${err_blocks}")
+endif()
+foreach(needle
+    "<table>"
+    "<th>Name</th>"
+    "<td><code>a</code></td>"
+    "<li>first"
+    "<li>nested</li>"
+    "<li>second</li>")
+  string(FIND "${out_blocks}" "${needle}" pos)
+  if(pos EQUAL -1)
+    message(FATAL_ERROR "html output is missing ${needle}")
+  endif()
+endforeach()
+string(REGEX MATCHALL "<ul>" lists "${out_blocks}")
+list(LENGTH lists list_count)
+if(NOT list_count EQUAL 2)
+  message(FATAL_ERROR "a nested list should emit two <ul>, got ${list_count}")
+endif()
+
+# The index summary is the module doc's first sentence: a doc comment is
+# wrapped, so taking the first line would cut it mid-sentence.
+file(WRITE "${WORK_DIR}/summary.oskl"
+  "/// First sentence ends here. The rest of the paragraph\n/// continues on the second line.\n\nfn g(): void {}\n")
+execute_process(COMMAND "${OSKELDOC_EXE}" --out "${WORK_DIR}/summary-out"
+    "${WORK_DIR}/summary.oskl" "${WORK_DIR}/escape.oskl"
+  RESULT_VARIABLE rc_summary ERROR_VARIABLE err_summary)
+if(NOT rc_summary EQUAL 0)
+  message(FATAL_ERROR "oskeldoc --out for the summary failed (${rc_summary}): ${err_summary}")
+endif()
+file(READ "${WORK_DIR}/summary-out/index.md" summary_index)
+string(FIND "${summary_index}" "— First sentence ends here." pos_summary)
+if(pos_summary EQUAL -1)
+  message(FATAL_ERROR "the index summary is not the first sentence: ${summary_index}")
+endif()
+string(FIND "${summary_index}" "continues on the second line" pos_rest)
+if(NOT pos_rest EQUAL -1)
+  message(FATAL_ERROR "the index summary should stop at the first sentence")
+endif()
+
+# An image compiled with `--emit-docs` carries the model, so the tool renders it
+# without the source; a plain image carries none and the compiler says so.
+if(DEFINED OSKELC_EXE)
+  execute_process(COMMAND "${OSKELC_EXE}" -c "${WORK_DIR}/escape.oskl" --emit-docs
+      -o "${WORK_DIR}/escape.oskc"
+    RESULT_VARIABLE rc_image ERROR_VARIABLE err_image)
+  if(NOT rc_image EQUAL 0)
+    message(FATAL_ERROR "oskelc --emit-docs failed (${rc_image}): ${err_image}")
+  endif()
+  execute_process(COMMAND "${OSKELDOC_EXE}" --format json "${WORK_DIR}/escape.oskc"
+    RESULT_VARIABLE rc_image_json OUTPUT_VARIABLE image_json ERROR_VARIABLE err_image_json)
+  if(NOT rc_image_json EQUAL 0)
+    message(FATAL_ERROR "oskeldoc on an image failed (${rc_image_json}): ${err_image_json}")
+  endif()
+  execute_process(COMMAND "${OSKELDOC_EXE}" --format json "${WORK_DIR}/escape.oskl"
+    RESULT_VARIABLE rc_source_json OUTPUT_VARIABLE source_json ERROR_VARIABLE err_source_json)
+  if(NOT rc_source_json EQUAL 0)
+    message(FATAL_ERROR "oskeldoc on the source failed (${rc_source_json}): ${err_source_json}")
+  endif()
+  if(NOT image_json STREQUAL source_json)
+    message(FATAL_ERROR "the image model differs from the source model")
+  endif()
+
+  execute_process(COMMAND "${OSKELC_EXE}" -c "${WORK_DIR}/escape.oskl"
+      -o "${WORK_DIR}/plain.oskc"
+    RESULT_VARIABLE rc_plain_image ERROR_VARIABLE err_plain_image)
+  if(NOT rc_plain_image EQUAL 0)
+    message(FATAL_ERROR "oskelc -c failed (${rc_plain_image}): ${err_plain_image}")
+  endif()
+  execute_process(COMMAND "${OSKELDOC_EXE}" "${WORK_DIR}/plain.oskc"
+    RESULT_VARIABLE rc_plain OUTPUT_QUIET ERROR_VARIABLE err_plain)
+  if(NOT rc_plain EQUAL 65)
+    message(FATAL_ERROR "a plain image should exit 65, got ${rc_plain}")
+  endif()
+  string(FIND "${err_plain}" "compile it with --emit-docs" pos_plain)
+  if(pos_plain EQUAL -1)
+    message(FATAL_ERROR "the plain-image refusal does not name --emit-docs: ${err_plain}")
+  endif()
+endif()
+
 # `--out <dir>` writes one page per module; a single input gets no index.
 execute_process(COMMAND "${OSKELDOC_EXE}" --out "${WORK_DIR}/out" "${FIXTURE}"
   RESULT_VARIABLE rc_out ERROR_VARIABLE err_out)

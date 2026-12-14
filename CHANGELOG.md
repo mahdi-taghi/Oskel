@@ -10,6 +10,7 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+<<<<<<< HEAD
 - **`codegen_test` executes the `ucomisd`, all-register `push`/`pop` and
   x87 paths.** The byte-exact encodings were already pinned; the new cases run
   the emitted code: `ucomisd` + `setp` reports a NaN through PF, `push`/`pop`
@@ -18,6 +19,23 @@ may change between minor versions.
   `jne`) matches `std::fmod` across one reduction, an exact multiple, a
   negative dividend, a multi-`fprem` pair and a 1e300 dividend (BACKLOG §19
   #15).
+=======
+- **`oskeldoc`: the generated `docs/std` tree, HTML tables and nested lists, and
+  a `.oskc` mode (BACKLOG §20 #23).** The standard library is now documented by
+  a checked-in, generated tree: `docs/std` is rendered from the modules' own doc
+  comments, and the `std_docs` test re-renders it and compares every page, so a
+  comment edited without regenerating fails the suite and so does a page no
+  module produces any more. The HTML renderer converts a pipe table into
+  `<table>`/`<thead>`/`<tbody>` and a deeper `-` item into a nested `<ul>`
+  (a heading, a block quote or a numbered list still stays in its paragraph),
+  and the index summary is the module doc's first sentence instead of its first
+  wrapped line. `oskelc -c file.oskl --emit-docs` embeds the documentation model
+  in the image (`.oskc` version 11), so `oskeldoc`/`--docs-json` render an
+  installed `.oskc` whose source is gone; a plain image keeps the erasure
+  contract and is refused by name with exit 65 instead of printing `{}`.
+  `tests/run_oskeldoc_case.cmake` drives the blocks, the summary and the image
+  round trip.
+>>>>>>> origin/main
 - **arm64: array and string slicing.** `$slice` lowers for both receivers: an
   array answers a fresh `AotArray` of the selected items and a string a fresh
   `AotString` of the selected code points, following Python's slice rule (a
@@ -965,6 +983,8 @@ may change between minor versions.
 
 ### Changed
 
+- **`pe_test` prints nothing when it passes.** `check()` printed `ok: <name>` for every passing assertion, so a green run buried a failure among forty-four lines of noise; it now prints only the failure and still names the check it broke. `vm_test.cpp`'s `testRegisterCount` and `compiler_test.cpp`'s `testLeftAssociativePrecedence` had already lost their debug output (BACKLOG §19 #16).
+
 - **The loop register promotion covers an `int` global.** A loop whose body
   keeps its accumulator in a top-level `var` -- the shape every script has --
   now holds the value in a register for the whole body and publishes the global
@@ -1079,6 +1099,19 @@ may change between minor versions.
   reading the file: Is a directory`. The reader catches it and answers the
   ordinary `cannot read '<path>'` message with exit `2`.
 
+- **`len(s)` and `s[i]` are linear again.** Both rescanned the whole string on
+  every call -- `len` through `utf8Chars`/`utf8Len`, an index through
+  `utf8Chars` rebuilt per access -- so every scanner written as
+  `while (i < len(s))` was O(n^2): `oskeldoc` took 44 s on one standard-library
+  module and over three minutes to parse its own 43 KB JSON model. The string
+  body is immutable, so it now caches the code-point count and, on the first
+  index, the byte offset of every code point
+  (`StringObj::length`/`charAt`, published with a compare-and-swap because
+  `std.thread` workers share a string). The same 43 KB parse is 0.14 s and the
+  whole `std` tree renders in 8.6 s. `tests/json_large.oskl` parses a ~17 KB
+  document under a 30 s cap, and `tests/22_slicing.oskl` pins multibyte `len`
+  and indexing on the VM and in a compiled image; the AOT and WebAssembly
+  backends still rescan (BACKLOG §6 #51).
 - **A callback's returned struct names the missing field in a native image.**
   The hosted AOT backend used to stop at `the struct returned by a callback is
   missing field`, while the VM appends the field name and, for a nested struct,

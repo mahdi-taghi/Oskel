@@ -325,11 +325,9 @@ Value indexGet(Runtime &rt, const Value &object, const Value &index, int line,
   }
   if (object.isStr()) {
     if (!index.isInt()) rt.fail(messages::kStringIndexMustBeAnInteger, line, col);
-    auto chars = utf8Chars(object.asStr());
-    int64_t i =
-        normalizeIndex(rt, index.asInt(), static_cast<int64_t>(chars.size()),
-                       "string", line, col);
-    return Value(chars[static_cast<size_t>(i)]);
+    int64_t i = normalizeIndex(rt, index.asInt(), static_cast<int64_t>(object.str().length()),
+                               "string", line, col);
+    return Value(object.str().charAt(i));
   }
   if (object.isMap()) {
     if (!object.map().className.empty())

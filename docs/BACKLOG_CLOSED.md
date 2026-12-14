@@ -584,6 +584,35 @@ the ones that only ever had a one-line record.
 
 ### 20. Tooling and project
 
+23. **[P2]** `oskeldoc` renders Markdown, a semantic HTML page and the JSON
+    model. Remaining: a generated `docs/std/` tree checked in by a test, so the
+    standard library stays documented; the HTML renderer's Markdown subset
+    (tables and nested lists are left as text); and a `.oskc` mode, which needs
+    the model serialized in the image -- doc comments are compile-time metadata
+    and the bytecode contract deliberately does not carry them.
+
+    All three landed. `docs/std` is generated from the modules' own doc comments
+    and checked in; the `std_docs` test re-renders the tree and compares it page
+    by page, so an edited comment that was not regenerated fails, and so does a
+    page no module produces any more. The HTML renderer now turns a pipe table
+    into `<table>`/`<thead>`/`<tbody>` and a deeper `-` item into a nested
+    `<ul>` inside the item above it; a construct outside the subset (a heading,
+    a block quote, a numbered list) still stays in its paragraph. The image mode
+    is opt-in on the *writer*: `oskelc -c file.oskl --emit-docs` embeds the model
+    after the chunk (`.oskc` version 11) and `--docs-json`/`oskeldoc` read it
+    back without the source, while a plain image keeps the erasure contract
+    (`docs_erasure`) and is refused by name, with exit 65, instead of printing
+    `{}`. Generating the tree exposed a real defect on the way: `len(s)` and
+    `s[i]` rescanned the text per access, so `oskeldoc`'s own JSON path took
+    minutes on one module. The VM now caches the code-point count and the
+    byte-offset table on the immutable string body
+    (`StringObj::length`/`charAt`), which took a 43 KB model from 3m13s to
+    0.14 s; the AOT and WebAssembly backends still rescan (§6 #51), and
+    `tests/json_large.oskl` is the fixture that fails when the VM regresses.
+    `tests/run_oskeldoc_case.cmake` drives the table, the nested list, the
+    first-sentence index summary and the image round trip;
+    `bytecode_io_test` pins that a plain image carries no model.
+
 24. **[P3]** Annotation processing was **one round per invocation**: `oskelp`
     collected the model of the sources that exist when the command starts, ran
     the processors once, and compiled. A processor therefore could not generate
@@ -882,6 +911,7 @@ numbers are stable and never reused.
 - #11 — Add `module_test.cpp` cases for two `extern "C"` of the same name in different modules and for `import` with `from` as a user variable. (closed).
 - #14 — Add `pe_test.cpp` error-path tests. (closed).
 - #15 — Add `codegen_test.cpp` coverage for `callRel`, `emitBytes`, `ucomisd`, all-register `push`/`pop` and the x87 ops. The byte-exact halves already existed (`test_callrel_bytes`, `test_emitbytes_bytes`, `test_ucomisd_bytes`, `test_push_pop_all_registers`, `test_x87`); what was missing is execution, and the three added cases run the emitted code: `ucomisd` + `setp` reports a NaN through PF and clears it for an ordered value and for negative zero, `push`/`pop` of `rbx`, `rdi`, `rsi` and `r12`-`r15` writes and restores every saved register (127, and an unbalanced stack would fault on the `ret`), and the `%` body for doubles -- `fld`/`fprem`/`fnstsw ax`/`test ah, 4`/`jne` -- is compared against `std::fmod` over one reduction, an exact multiple, a negative dividend, pairs that need several `fprem`s and a 1e300 dividend. The last one is what pins `finalize()`: emitting without it leaves the backward `jcc` unpatched, so the loop runs once and returns the partial remainder. (closed).
+- #16 — Remove the debug `printf`s from the C++ test binaries. `testRegisterCount` (`vm_test.cpp`) and `testLeftAssociativePrecedence` (`compiler_test.cpp`) had already lost theirs; the one left was `pe_test.cpp`'s `check()`, which printed `ok: <name>` for every passing assertion. It now prints only the failure, so a green run says nothing beyond the skip line and `all pe tests passed`, and a failure still names the check it broke. (closed).
 
 ### 20. Tooling and project
 
