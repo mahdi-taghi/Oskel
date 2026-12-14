@@ -1166,6 +1166,21 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `tests/check_zstd_encoder_interop.py`; each asserts a *fallback* for the
     high-byte case, so it has to change with the alphabet, not before it.
 
+    **The FSE weight encoder is written and blocked on the decoder's tail.**
+    A prototype (normalized counts, `FSE_writeNCount`, the inverse of
+    `_buildFse` and two interleaved chains) round-trips through this
+    repository's own `_readHuffman`, and the reference rejects the frame with
+    "Data corruption detected". The difference is the termination rule: our
+    branch decodes a symbol and *then* tests `br.byte < br.start`, so it emits
+    one or two symbols more than the encoder wrote unless the encoder tunes
+    the tail to that test, while `zstd` tests `BIT_reloadDStream` *before* it
+    decodes and therefore stops on the count the stream really carries. A
+    stream tuned to one rule is malformed for the other, so the order is:
+    correct the decoder's FSE tail (check before the symbol, and re-run the
+    interop fixtures against real frames), then write the encoder against that
+    single rule. Doing it the other way round is what produced the
+    reference-rejected frame.
+
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
 1. **[P2]** `Value::equals` for `Array`/`Map` uses a `visited` vector with a
