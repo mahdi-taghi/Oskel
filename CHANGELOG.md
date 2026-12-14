@@ -10,6 +10,14 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`codegen_test` executes the `ucomisd`, all-register `push`/`pop` and
+  x87 paths.** The byte-exact encodings were already pinned; the new cases run
+  the emitted code: `ucomisd` + `setp` reports a NaN through PF, `push`/`pop`
+  of `rbx`, `rdi`, `rsi` and `r12`-`r15` writes and restores every saved
+  register, and the `%` body for doubles (`fld`/`fprem`/`fnstsw`/`test ah, 4`/
+  `jne`) matches `std::fmod` across one reduction, an exact multiple, a
+  negative dividend, a multi-`fprem` pair and a 1e300 dividend (BACKLOG §19
+  #15).
 - **arm64: array and string slicing.** `$slice` lowers for both receivers: an
   array answers a fresh `AotArray` of the selected items and a string a fresh
   `AotString` of the selected code points, following Python's slice rule (a
