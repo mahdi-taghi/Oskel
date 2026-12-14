@@ -76,4 +76,54 @@ if(DEFINED OSKEL)
   endif()
 endif()
 
+# A directory stands for every .oskl below it, and the walk must skip the
+# generated trees: `build` inside the fixture is the one that proves it, because
+# formatting it would rewrite a file the next build discards.
+set(tree "${WORK_DIR}/tree")
+file(MAKE_DIRECTORY "${tree}/nested" "${tree}/build")
+configure_file("${SOURCE_DIR}/messy.oskl" "${tree}/a.oskl" COPYONLY)
+configure_file("${SOURCE_DIR}/messy.oskl" "${tree}/nested/b.oskl" COPYONLY)
+configure_file("${SOURCE_DIR}/messy.oskl" "${tree}/build/skipped.oskl" COPYONLY)
+file(WRITE "${tree}/notes.txt" "not an Oskel source\n")
+
+execute_process(COMMAND "${OSKEL_FMT}" --check "${tree}"
+                RESULT_VARIABLE tree_before OUTPUT_VARIABLE tree_list)
+if(NOT tree_before EQUAL 1)
+  message(FATAL_ERROR "oskel-fmt --check on a directory exited ${tree_before}, expected 1")
+endif()
+string(FIND "${tree_list}" "nested" nested_found)
+if(nested_found EQUAL -1)
+  message(FATAL_ERROR "oskel-fmt --check on a directory missed a nested file:\n${tree_list}")
+endif()
+string(FIND "${tree_list}" "skipped.oskl" skipped_found)
+if(NOT skipped_found EQUAL -1)
+  message(FATAL_ERROR "oskel-fmt walked a build/ directory:\n${tree_list}")
+endif()
+
+execute_process(COMMAND "${OSKEL_FMT}" "${tree}" RESULT_VARIABLE tree_format)
+if(NOT tree_format EQUAL 0)
+  message(FATAL_ERROR "oskel-fmt on a directory exited ${tree_format}, expected 0")
+endif()
+execute_process(COMMAND "${OSKEL_FMT}" --check "${tree}" RESULT_VARIABLE tree_after)
+if(NOT tree_after EQUAL 0)
+  message(FATAL_ERROR "oskel-fmt --check on a formatted directory exited ${tree_after}, expected 0")
+endif()
+
+# A directory with no .oskl file has nothing to report, while a path that does
+# not exist is a usage error -- and must never reach an uncaught exception.
+file(MAKE_DIRECTORY "${WORK_DIR}/empty")
+execute_process(COMMAND "${OSKEL_FMT}" --check "${WORK_DIR}/empty" RESULT_VARIABLE empty_check)
+if(NOT empty_check EQUAL 0)
+  message(FATAL_ERROR "oskel-fmt --check on an empty directory exited ${empty_check}, expected 0")
+endif()
+execute_process(COMMAND "${OSKEL_FMT}" --check "${WORK_DIR}/missing"
+                RESULT_VARIABLE missing_check ERROR_VARIABLE missing_error)
+if(NOT missing_check EQUAL 2)
+  message(FATAL_ERROR "oskel-fmt on a missing path exited ${missing_check}, expected 2")
+endif()
+string(FIND "${missing_error}" "cannot read" missing_message)
+if(missing_message EQUAL -1)
+  message(FATAL_ERROR "oskel-fmt did not explain the missing path:\n${missing_error}")
+endif()
+
 message(STATUS "oskel-fmt: --check, rewrite and idempotence are correct")

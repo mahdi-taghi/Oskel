@@ -52,9 +52,19 @@ struct RuntimeError : std::exception {
   RuntimeError() = default;
   explicit RuntimeError(std::string errorMessage) : message(std::move(errorMessage)) {}
 
+  // The trace is captured at raise time (the stack unwinds before it is
+  // printed) but bounded: `stackDepth` is the real depth, and `stack` holds
+  // every frame when the depth is at most `kHead + kTail`, otherwise the
+  // outermost `kHead` frames (outermost first) followed by the innermost
+  // `kTail` (innermost first). Copying the whole vector on every raise was
+  // O(depth) for a trace the printer only ever shows as a bounded head and tail.
+  static constexpr std::size_t kHead = 10;
+  static constexpr std::size_t kTail = 10;
+
   std::string message;
   int line = 1;
   int col = 1;
+  std::size_t stackDepth = 0;
   std::vector<Frame> stack;
 
   const char* what() const noexcept override { return message.c_str(); }

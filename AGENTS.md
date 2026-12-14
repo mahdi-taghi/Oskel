@@ -1308,14 +1308,24 @@ what is not true rather than reporting it as a caveat:
   `NEWTABLE` methods, one `SETTABLE self.<name> = CLOSURE` per method, return),
   every method body's only upvalue is `self`, and no method name is read as a
   **value**
-  (`let f = obj.name`) or reached through `super`. A class with `init`,
-  inheritance or such a read keeps the per-instance table. The full rules and the measurement are in DEVELOPMENT.md.
+  (`let f = obj.name`) or reached through `super`. Inheritance or such a read
+  keeps the per-instance table; `init` does **not** -- the builder is a
+  separate proto and its shape is the same with or without one, so the table is
+  built once and cached in both cases. The full rules and the measurement are
+  in DEVELOPMENT.md.
 - The shared table stores the method bodies tagged `AotTag::Unbound`, not
   `Func`. `bound_call` that finds one appends the receiver to a fresh argument
   window and calls the body directly (no closure, no cell, no `oskel_call`);
   the body reads its receiver from a hidden local slot. The tag must never
   reach a program value: the sharing analysis is what guarantees it, so a
   change to the detection that lets an `Unbound` escape is a mis-compile.
+- The cache slot and the unbound marker are one decision, not two: the same
+  `sharedCacheSlot` gate makes the builder's `CLOSURE`s store `Unbound` bodies
+  and makes the builder cache its table. Disabling the cache alone (an
+  experiment that measured the construction cost) leaves `unboundSelfSlots`
+  rewriting every body to take `self` as a trailing argument while the builder
+  hands out bound closures, and every construction dies with the nonsensical
+  `P.init() expects 2 arguments, got 2`. A change to one must keep the other.
 - Do **not** mark an unbound body by tagging its code pointer. Code addresses
   are not aligned: bit 0 is set on roughly half of ordinary closures, so every
   per-instance method was called with an extra receiver argument and a method
