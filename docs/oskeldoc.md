@@ -16,10 +16,10 @@ compiler and another to the tool. There is no second grammar to keep in step.
 oskeldoc [options] <file-or-directory>...
 ```
 
-A directory is expanded recursively to the `.oskl` files below it. Without
-`--out` the pages go to stdout; with `--out` the tool writes one file per
-module into that directory and, for more than one module, an `index.md`
-landing page.
+A directory is expanded recursively to the `.oskl` files and `.oskc` images
+below it. Without `--out` the pages go to stdout; with `--out` the tool writes
+one file per module into that directory and, for more than one module, an
+`index.md` landing page whose summary is the module doc's first sentence.
 
 | Option | Meaning |
 | --- | --- |
@@ -46,6 +46,10 @@ oskeldoc --out docs/std std
 
 # A semantic HTML tree, readable without a stylesheet.
 oskeldoc --format html --out docs/std std
+
+# An installed image, whose source is gone: it carries the model when it was
+# compiled with `--emit-docs`.
+oskeldoc app.oskc
 
 # The data, for a site generator or a diff.
 oskeldoc --format json std/math.oskl
@@ -131,10 +135,12 @@ a `<dl>` definition list. There are no frames, no layout tables and no script,
 so the page is readable as it is and a site can restyle it.
 
 The comment body is Markdown. The HTML renderer converts the subset a doc
-comment uses -- paragraphs, `-` lists, fenced code, inline code, bold, italic
-and links -- and escapes everything else, including a `<script>` written in a
-comment. A comment that needs a table or a nested list belongs in the Markdown
-output.
+comment uses -- paragraphs, `-` lists (nested by indentation), fenced code,
+pipe tables, inline code, bold, italic and links -- and escapes everything
+else, including a `<script>` written in a comment. A table becomes
+`<table>`/`<thead>`/`<tbody>` and a deeper `-` item opens a nested `<ul>` inside
+the item above it. A construct outside that list (a heading, a block quote, a
+numbered list) stays the paragraph it appeared in.
 
 A name that starts with `_` is private, so the Markdown and HTML pages leave it
 out; the JSON keeps it, because a tool may want the whole module.
@@ -149,8 +155,15 @@ shape; the `///` line form stays supported for a program that prefers it.
 
 ```sh
 oskeldoc std/collections.oskl
-oskeldoc --out docs/std $(find std -name '*.oskl' | sort)
+oskeldoc --out docs/std std
 ```
+
+`docs/std` is checked in and generated, never hand-written: the `std_docs` test
+re-renders the tree from the modules' own doc comments and compares it page by
+page, so a doc comment edited in `std/` cannot leave the reference behind and a
+page that no module produces any more cannot survive. Change the comment, then
+regenerate with `oskeldoc --out docs/std std` from the repository root (the
+input is relative there because the module name comes from the path).
 
 ## Warnings and `--strict`
 
@@ -203,11 +216,33 @@ It is a front-end query: the file is parsed and the model is written, with no
 lowering and no binary. The text is compile-time metadata, so a program with or
 without doc comments produces the same `.oskc` image.
 
+## Documenting an image
+
+Doc comments stay out of `.oskc` by default, which keeps the erasure contract:
+two sources that differ only in doc text compile to the same bytes. A library
+that ships an image without its sources opts in:
+
+```sh
+oskelc -c std/math.oskl --emit-docs -o math.oskc
+oskeldoc math.oskc            # same page as oskeldoc std/math.oskl
+oskelc --docs-json math.oskc  # the model, without the source
+```
+
+The model travels after the chunk (`.oskc` version 11) and only when
+`--emit-docs` asked for it. A plain image is refused by name, with exit 65, so
+a missing model is never mistaken for a module that documents nothing.
+
+A failed input -- a parse error, an image without the model -- exits with the
+compiler's own status and leaves its message on stderr: `oskeldoc` forwards the
+answer instead of re-wording it, so a script reads the same code it would read
+from `oskel --docs-json`.
+
 ## Limits
 
-- Doc comments are not stored in `.oskc`, so `oskeldoc` reads `.oskl` sources.
+- A `.oskc` image carries the model only when it was compiled with
+  `--emit-docs`; the default stays erasure, and the refusal names the flag.
 - The HTML renderer handles the Markdown subset a doc comment uses, not all of
-  Markdown: a table or a nested list is left as text there. The Markdown output
-  is the complete form.
+  Markdown: a heading, a block quote, a numbered list or an image is left in the
+  paragraph it appeared in. The Markdown output is the complete form.
 - `@throws` is documentation only: Oskel has no checked exceptions, so the tool
   cannot verify that a function raises what it claims.

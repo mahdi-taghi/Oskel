@@ -39,6 +39,9 @@
 //   abi      u32                          AbiCapabilities bitset
 //   needs    u32                          Requirements bitset
 //   chunk    <chunk>                      the root proto
+//   docs     string                       documentation model, empty unless
+//                                         the source was compiled with
+//                                         `--emit-docs`
 //
 //   <chunk>  name          string
 //            numParams     i32
@@ -101,11 +104,14 @@
 // operand, so `mov dword [rax], 1` survives the round trip. Version 10 adds the
 // two arena-scope opcodes (`ARENA_MARK`/`ARENA_RELEASE`, PHASE 14.1): they are
 // ordinary instructions, so the section layout is unchanged and only the opcode
-// numbering moved.
+// numbering moved. Version 11 adds the optional documentation model after the
+// chunk, so `oskeldoc` can render an image whose source is gone; it is empty
+// unless the source was compiled with `--emit-docs`, which keeps the erasure
+// contract of a plain compile (`tests/docs_erasure.cmake`).
 // A reader rejects any other version, so an older image does not silently
 // decode with a trailing section missing.
 /** The `.oskc` format version this build writes and accepts. */
-constexpr std::uint32_t kOskcVersion = 10;
+constexpr std::uint32_t kOskcVersion = 11;
 
 /**
  * The fixed-width header: magic, version, reserved flags, ABI bits and

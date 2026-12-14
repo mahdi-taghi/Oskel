@@ -1316,6 +1316,11 @@ what is not true rather than reporting it as a caveat:
   bit pattern in the low 32 bits of an xmm register, so a fixture must also keep
   a value that would differ under a naive cast (`0.0` instead of the real
   number); otherwise the regression the test exists to catch goes unnoticed.
+- A C++ test binary prints **nothing** when it passes: a failure names the
+  check it broke, and the run says nothing else. `pe_test`'s `check()` printed
+  `ok: <name>` per assertion, so a green run buried a real failure among
+  forty-four lines of noise (BACKLOG §19 #16). A new test binary follows the
+  same rule and prints a summary or nothing, never a line per assertion.
 
 ## Classes in the AOT backend (shared method tables)
 
@@ -1513,6 +1518,18 @@ corpus are clean.
   reintroduce a hash insert on the small path: a record, a config table and a
   class instance are what a program builds most, and the index cost more than
   the scan for every one of them.
+- `len(s)` and `s[i]` are **O(1) after the first call**: the immutable string
+  body caches its code-point count and, on the first index, the byte offset of
+  every code point (`StringObj::length`/`charAt`, published with a
+  compare-and-swap because `std.thread` workers share a string). Every scanner
+  is written `while (i < len(s))`, so a per-access rescan (`utf8Chars`,
+  `utf8Len`) makes it O(n^2): that is what took `oskeldoc` 44 s on one module
+  and 3m13s on a 43 KB JSON model before the cache, and 0.14 s after. Never
+  reintroduce the rescan on the VM path; `tests/json_large.oskl` (registered
+  with `TIMEOUT 30`) fails when it comes back. The AOT and WebAssembly backends
+  still rescan -- `AotString` has no room for the table (BACKLOG §6 #51), so a
+  compiled image of the same scanner is quadratic, which is why that fixture is
+  VM-only.
 - A member access that is only a call callee (`xs.push(i)`) is marked by the
   compiler (`Instruction::e` on the `GETTABLE`) and the VM answers it from
   `VM::boundMethods_`, a 32-slot cache keyed by receiver identity and method
@@ -2667,11 +2684,13 @@ corpus are clean.
   unused declaration is harmless. The WebAssembly backend rejects a *used* one
   with `asm function '<name>' is only available for x86-64 native targets` and
   exit 65; an unused one binds `nil` and builds.
-- `.oskc` is version 9: version 9 added the asm explicit memory width, version
-  8 the asm scaled index register and scale, version 7 the asm label
-  definitions and the label operand kind, version 6 the channel/thread runtime
-  tables, version 5 the resolved callback parameter shapes, version 4 the proto
-  parameter/return types, version 3 the bodies and version 2 `sourcePath`.
+- `.oskc` is version 11: version 11 adds the optional documentation model after
+  the chunk, version 10 the two arena-scope opcodes, version 9 the asm explicit
+  memory width, version 8 the asm scaled index register and scale, version 7
+  the asm label definitions and the label operand kind, version 6 the
+  channel/thread runtime tables, version 5 the resolved callback parameter
+  shapes, version 4 the proto parameter/return types, version 3 the bodies and
+  version 2 `sourcePath`.
   `oskelc -c` writes them and
   `oskelc <image>` assembles them, so a change to `AsmFunction`/`AsmOperand`
   must update `writeChunk`/`readChunk` and the layout comment in
@@ -3046,7 +3065,12 @@ corpus are clean.
   front-end queries (`runDocsCommand` in `cli.cpp`). They lex, parse with the
   module probes, and call `docsJson` (`src/frontend/docs.cpp`), which is the
   one model writer; `docs.h` documents the schema. Nothing lowers and nothing
-  writes a binary.
+  writes a binary. They also take a **`.oskc` image**: `oskelc -c --emit-docs`
+  embeds the model after the chunk (one string, root only) and the query reads
+  it back, so an installed image whose source is gone still renders. A plain
+  image is refused by name with exit 65, never `{}`; the model is opt-in on the
+  writer so a normal compile keeps the erasure contract
+  (`tests/docs_erasure.cmake`, `bytecode_io_test`).
 - `oskeldoc` is written in Oskel (`tools/oskeldoc/src/oskeldoc/*.oskl`) and the
   executable is the same bootstrap `oskelp` uses (`tools/tool_launcher.h`,
   configured by `tools/oskeldoc_launcher.cpp`): it finds `oskel` and the source
@@ -3068,10 +3092,18 @@ corpus are clean.
   separated from the first declaration by a blank line, documents the module;
   rendered pages hide `_`-prefixed private names.
   `--out <dir>` writes one page per module and an `index.md` when there is more
-  than one. Every packaging format ships `oskeldoc` and `share/oskeldoc/src`,
-  beside `oskelp`; the launcher resolves the source tree the same way, and the
-  CMake configure step refuses a version drift between
-  `tools/oskeldoc/src/oskeldoc/main.oskl` and `include/version.h`.
+  than one; the `index.md` summary is the module doc's first *sentence* (a doc
+  comment is wrapped at the source margin, so its first line is a fragment),
+  and the HTML body converts a pipe table and an indentation-nested `-` list --
+  a construct outside that subset stays in its paragraph. `docs/std` is the
+  checked-in tree, and the `std_docs` test (`tests/check_std_docs.cmake`)
+  re-renders it and compares every page, so an edited comment that was not
+  regenerated fails, and so does a page no module produces any more. Regenerate
+  it with `./build/oskeldoc --out docs/std std`. Every packaging format ships
+  `oskeldoc` and `share/oskeldoc/src`, beside `oskelp`; the launcher resolves
+  the source tree the same way, and the CMake configure step refuses a version
+  drift between `tools/oskeldoc/src/oskeldoc/main.oskl` and
+  `include/version.h`.
 - Tests: `docs_test` (lexer normalization, attachment, JSON), `oskel.docs_json`
   (the CLI shape and `-o`/stdout equivalence), `oskel.docs_erasure` (the text
   is not in the image) and `oskeldoc.end_to_end` (the launcher, Markdown,

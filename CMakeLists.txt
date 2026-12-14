@@ -1348,10 +1348,23 @@ if(BUILD_TESTING)
   add_test(NAME oskeldoc.end_to_end
     COMMAND ${CMAKE_COMMAND}
       "-DOSKELDOC_EXE=$<TARGET_FILE:oskeldoc>"
+      "-DOSKELC_EXE=$<TARGET_FILE:oskelc>"
       "-DOSKEL_EXPECTED_VERSION=${PROJECT_VERSION}"
       "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/oskeldoc-e2e"
       "-DFIXTURE=tests/docs/docs_sample.oskl"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_oskeldoc_case.cmake"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
+  # `docs/std` is the checked-in tree of the standard library's own doc
+  # comments. The test re-renders it and compares every page, so a comment
+  # edited without regenerating fails, and so does a page no module produces.
+  # Regenerate with `./build/oskeldoc --out docs/std std`.
+  add_test(NAME std_docs
+    COMMAND ${CMAKE_COMMAND}
+      "-DOSKELDOC_EXE=$<TARGET_FILE:oskeldoc>"
+      "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}"
+      "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/std-docs"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_std_docs.cmake"
       WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 
   add_test(NAME version_consistency_oskeldoc
@@ -6776,6 +6789,14 @@ endif()
     endif()
     oskel_add_script_test("oskel.${name}" "${script}")
   endforeach()
+
+  # `json_large` pins that `len(s)` and `s[i]` are linear: it parses a ~17 KB
+  # document, which finishes in milliseconds when the code-point table is
+  # cached and takes tens of seconds when each access rescans the text. The cap
+  # is what turns that regression into a failure instead of a slow suite.
+  if(TEST oskel.json_large)
+    set_tests_properties(oskel.json_large PROPERTIES TIMEOUT 30)
+  endif()
 
   # The PostgreSQL fixture reads its server from the environment; the URL is a
   # configure-time input so CI and a developer select the same server.
