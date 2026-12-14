@@ -1,0 +1,115 @@
+# std.ui.widgets.TagInput
+
+`std.ui.widgets.TagInput` is a class module: one file, one public class.
+
+## Classes
+
+### `TagInput`
+
+A row of removable tag chips over a text entry. Typing a comma or pressing
+Return commits the current word; a chip click removes it. `onTags(tags)`
+sees a copy of the list after every change.
+
+**Fields**
+
+- `x: int`
+- `y: int`
+- `w: int`
+- `h: int`
+- `hover: bool`
+- `pressed: bool`
+- `focus: bool`
+- `disabled: bool`
+- `flexGrow: int`
+- `flexShrink: int`
+- `flexBasis: int`
+- `viewX: int`
+- `viewY: int`
+- `viewW: int`
+- `viewH: int`
+- `radius: int`
+- `gap: int`
+- `children: array`
+- `tags: array`
+- `entry: any`
+- `chipsRow: any`
+- `onTags: function`
+
+**Methods**
+
+#### `init(tags: array, placeholder: string, onTags: function)`
+
+Creates the widget.
+
+#### `withViewport(x: int, y: int, w: int, h: int)`
+
+Returns the component with the rectangle a floating child must stay inside.
+
+#### `withDisabled(enabled: bool)`
+
+Returns the component with its `disabled` flag set from `enabled`.
+
+#### `withFlex(grow: int, shrink: int, basis: int)`
+
+Returns the component with its flex grow, shrink and basis factors set.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
+
+#### `contains(x: int, y: int): bool`
+
+True when `x, y` lies inside the component's frame.
+
+#### `measure(maxWidth: int, measure: function): array`
+
+Measures the widget within `maxWidth` using `measure` for text.
+
+#### `place(x: int, y: int, w: int, h: int, measure: function)`
+
+Places the widget at `x, y` with size `w, h`.
+
+#### `collect(out: array)`
+
+Appends the widget's display-list commands to `out`.
+
+#### `hitTest(x: int, y: int)`
+
+Returns the deepest interactive widget at `x, y`, or `nil`.
+
+#### `setHover(x: int, y: int): bool`
+
+Updates the hover state for `x, y`; true when it changed.
+
+#### `setPressed(x: int, y: int): bool`
+
+Updates the pressed state for `x, y`; true when it changed.
+
+#### `clearPressed(): bool`
+
+Clears the pressed state; true when it was set.
+
+#### `addTag(tag: string): bool`
+
+Adds `tag` to the selected tags; true when it was not present.
+
+#### `removeTag(tag: string): bool`
+
+Removes `tag` from the selected tags; true when it was present.
+
+#### `commit(): bool`
+
+Commits the current edit.
+
+#### `setTags(tags: array): bool`
+
+Replaces the selected tags.
+
+#### `values(): array`
+
+Returns the values.
+
+#### `text(): string`
+
+Returns the text.
+

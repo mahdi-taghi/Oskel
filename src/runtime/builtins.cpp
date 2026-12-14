@@ -1281,7 +1281,7 @@ void registerBuiltins(Runtime& in) {
   in.addNative("len", [](Runtime& in, Args args) -> Value {
     need(in, "len", args, 1);
     const Value& value = args[0];
-    if (value.isStr()) return Value(utf8Length(value.asStr()));
+    if (value.isStr()) return Value(value.str().length());
     if (value.isArray()) return Value(value.arr().items.size());
     if (value.isMap()) return Value(value.map().size());
     if (value.isRange()) return Value(value.range().length());
@@ -2143,12 +2143,15 @@ void registerBuiltins(Runtime& in) {
       return Value(makeArray(std::move(out)));
     }
     if (args[0].isStr()) {
-      auto chars = utf8Chars(args[0].asStr());
-      std::vector<std::string> out;
-      for (int64_t index : indices(static_cast<int64_t>(chars.size()))) {
-        out.push_back(chars[static_cast<size_t>(index)]);
+      // The code-point table is built once per string, so slicing a document
+      // token by token is linear instead of rescanning the whole text for
+      // every slice (the shape that made a JSON parse quadratic).
+      const StringObj& str = args[0].str();
+      std::string out;
+      for (int64_t index : indices(static_cast<int64_t>(str.length()))) {
+        out += str.charAt(index);
       }
-      return Value(utf8Join(out));
+      return Value(std::move(out));
     }
     in.fail(std::string("cannot slice a value of type '") + args[0].typeName() + "'");
   });

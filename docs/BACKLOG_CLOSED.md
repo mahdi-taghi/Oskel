@@ -584,6 +584,35 @@ the ones that only ever had a one-line record.
 
 ### 20. Tooling and project
 
+23. **[P2]** `oskeldoc` renders Markdown, a semantic HTML page and the JSON
+    model. Remaining: a generated `docs/std/` tree checked in by a test, so the
+    standard library stays documented; the HTML renderer's Markdown subset
+    (tables and nested lists are left as text); and a `.oskc` mode, which needs
+    the model serialized in the image -- doc comments are compile-time metadata
+    and the bytecode contract deliberately does not carry them.
+
+    All three landed. `docs/std` is generated from the modules' own doc comments
+    and checked in; the `std_docs` test re-renders the tree and compares it page
+    by page, so an edited comment that was not regenerated fails, and so does a
+    page no module produces any more. The HTML renderer now turns a pipe table
+    into `<table>`/`<thead>`/`<tbody>` and a deeper `-` item into a nested
+    `<ul>` inside the item above it; a construct outside the subset (a heading,
+    a block quote, a numbered list) still stays in its paragraph. The image mode
+    is opt-in on the *writer*: `oskelc -c file.oskl --emit-docs` embeds the model
+    after the chunk (`.oskc` version 11) and `--docs-json`/`oskeldoc` read it
+    back without the source, while a plain image keeps the erasure contract
+    (`docs_erasure`) and is refused by name, with exit 65, instead of printing
+    `{}`. Generating the tree exposed a real defect on the way: `len(s)` and
+    `s[i]` rescanned the text per access, so `oskeldoc`'s own JSON path took
+    minutes on one module. The VM now caches the code-point count and the
+    byte-offset table on the immutable string body
+    (`StringObj::length`/`charAt`), which took a 43 KB model from 3m13s to
+    0.14 s; the AOT and WebAssembly backends still rescan (§6 #51), and
+    `tests/json_large.oskl` is the fixture that fails when the VM regresses.
+    `tests/run_oskeldoc_case.cmake` drives the table, the nested list, the
+    first-sentence index summary and the image round trip;
+    `bytecode_io_test` pins that a plain image carries no model.
+
 24. **[P3]** Annotation processing was **one round per invocation**: `oskelp`
     collected the model of the sources that exist when the command starts, ran
     the processors once, and compiled. A processor therefore could not generate

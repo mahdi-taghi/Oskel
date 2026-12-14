@@ -1,0 +1,134 @@
+# std.ui.widgets.Stepper
+
+`std.ui.widgets.Stepper` is a class module: one file, one public class.
+
+## Classes
+
+### `Stepper`
+
+A numeric value between a minus and a plus button. A click, Left/Right or
+Up/Down adjusts `value` by `step` while focused, and `onChange(value)` runs
+on every change. The value is clamped to `min..max`.
+
+**Fields**
+
+- `x: int`
+- `y: int`
+- `w: int`
+- `h: int`
+- `hover: bool`
+- `pressed: bool`
+- `focus: bool`
+- `disabled: bool`
+- `flexGrow: int`
+- `flexShrink: int`
+- `flexBasis: int`
+- `viewX: int`
+- `viewY: int`
+- `viewW: int`
+- `viewH: int`
+- `radius: int`
+- `value: int`
+- `min: int`
+- `max: int`
+- `step: int`
+- `onChange: function`
+- `size: int`
+- `buttonWidth: int`
+- `background: int`
+- `buttonBackground: int`
+- `hoverBackground: int`
+- `pressedBackground: int`
+- `color: int`
+- `disabledColor: int`
+- `focusColor: int`
+- `focusWidth: int`
+- `hoverIndex: int`
+- `pressedIndex: int`
+
+**Methods**
+
+#### `init(value: int, min: int, max: int, step: int, onChange: function)`
+
+Creates the widget.
+
+#### `withViewport(x: int, y: int, w: int, h: int)`
+
+Returns the component with the rectangle a floating child must stay inside.
+
+#### `withDisabled(enabled: bool)`
+
+Returns the widget with its `disabled` flag set from `enabled`.
+
+#### `withFlex(grow: int, shrink: int, basis: int)`
+
+Returns the component with its flex grow, shrink and basis factors set.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
+
+#### `contains(x: int, y: int): bool`
+
+True when `x, y` lies inside the component's frame.
+
+#### `measure(maxWidth: int, measure: function): array`
+
+Measures the widget within `maxWidth` using `measure` for text.
+
+#### `place(x: int, y: int, w: int, h: int, measure: function)`
+
+Places the widget at `x, y` with size `w, h`.
+
+#### `collect(out: array)`
+
+Appends the widget's display-list commands to `out`.
+
+#### `hitTest(x: int, y: int)`
+
+Returns the deepest interactive component at `x, y`, or `nil`.
+
+#### `setHover(x: int, y: int): bool`
+
+Updates the hover state for `x, y`; true when it changed.
+
+#### `setPressed(x: int, y: int): bool`
+
+Updates the pressed state for `x, y`; true when it changed.
+
+#### `clearPressed(): bool`
+
+Clears the pressed state; true when it was set.
+
+#### `withRange(min: int, max: int)`
+
+Returns the widget with its `[min, max]` range set.
+
+#### `withStep(step: int)`
+
+Returns the widget with its step set.
+
+#### `withSize(buttonWidth: int, size: int)`
+
+Returns the widget with its padding and font size set.
+
+#### `withStyle(background: int, buttonBackground: int, hoverBackground: int, color: int)`
+
+Returns the widget with its colours set.
+
+#### `activate(): bool`
+
+Activates the widget; true when it handled the activation.
+
+#### `adjust(delta: int): bool`
+
+Adjusts the value by `delta`; true when it changed.
+
+#### `selectFirst(): bool`
+
+Selects the first item; true when it changed.
+
+#### `selectLast(): bool`
+
+Selects the last item; true when it changed.
+

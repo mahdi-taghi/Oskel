@@ -26,7 +26,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 6 | 1 | 47 | 14 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 7 | 1 | 47 | 15 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 3 | 1 | 11 | 4 |
-| 20 | Tooling and project | 0 | 0 | 9 | 2 | 20 | 11 |
-| | **Total** | **0** | **10** | **40** | **19** | **199** | **69** |
+| 20 | Tooling and project | 0 | 0 | 8 | 2 | 21 | 10 |
+| | **Total** | **0** | **10** | **40** | **19** | **200** | **69** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1163,6 +1163,20 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     the arm64 map lookup compare the original key value instead of a
     canonical string.
 
+51. **[P2] A string's code-point index is cached by the VM only.**
+    `len(s)` and `s[i]` rescan the text on every access in the x86-64 runtime
+    (`oskel_utf8_len`, `oskel_utf8_char_at`) and in the WebAssembly string
+    helpers, so a scanner built on them is O(n^2) in the document length: the
+    VM parsed a 43 KB JSON model in minutes before `StringObj::length`/
+    `charAt` cached the count and the byte offsets, and a compiled image still
+    does. The AOT layout has no place for the cache -- `AotString` is one
+    `length` word followed by the bytes (`include/native/value.h`, the layout
+    owner) and every string allocation and both backends address that header.
+    Unblocked by an optional lazily-built offset table in the header (filled by
+    `oskel_index_get` on x86-64 and by the WebAssembly string helpers), which
+    also lets `tests/json_large.oskl` join the parity fixtures instead of
+    staying VM-only.
+
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
 1. **[P2]** `Value::equals` for `Array`/`Map` uses a `visited` vector with a
@@ -1401,9 +1415,3 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `initializationOptions`/`workspace/didChangeConfiguration` set the
     `OSKEL_MODULE_ROOT` and `OSKEL_PACKAGES` roots through the ABI.
 
-23. **[P2]** `oskeldoc` renders Markdown, a semantic HTML page and the JSON
-    model. Remaining: a generated `docs/std/` tree checked in by a test, so the
-    standard library stays documented; the HTML renderer's Markdown subset
-    (tables and nested lists are left as text); and a `.oskc` mode, which needs
-    the model serialized in the image -- doc comments are compile-time metadata
-    and the bytecode contract deliberately does not carry them.
