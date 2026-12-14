@@ -6777,6 +6777,14 @@ endif()
     oskel_add_script_test("oskel.${name}" "${script}")
   endforeach()
 
+  # `json_large` pins that `len(s)` and `s[i]` are linear: it parses a ~17 KB
+  # document, which finishes in milliseconds when the code-point table is
+  # cached and takes tens of seconds when each access rescans the text. The cap
+  # is what turns that regression into a failure instead of a slow suite.
+  if(TEST oskel.json_large)
+    set_tests_properties(oskel.json_large PROPERTIES TIMEOUT 30)
+  endif()
+
   # The PostgreSQL fixture reads its server from the environment; the URL is a
   # configure-time input so CI and a developer select the same server.
   if(OSKEL_POSTGRES_FOUND AND OSKEL_TEST_POSTGRES_URL)

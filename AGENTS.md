@@ -1496,6 +1496,18 @@ corpus are clean.
   reintroduce a hash insert on the small path: a record, a config table and a
   class instance are what a program builds most, and the index cost more than
   the scan for every one of them.
+- `len(s)` and `s[i]` are **O(1) after the first call**: the immutable string
+  body caches its code-point count and, on the first index, the byte offset of
+  every code point (`StringObj::length`/`charAt`, published with a
+  compare-and-swap because `std.thread` workers share a string). Every scanner
+  is written `while (i < len(s))`, so a per-access rescan (`utf8Chars`,
+  `utf8Len`) makes it O(n^2): that is what took `oskeldoc` 44 s on one module
+  and 3m13s on a 43 KB JSON model before the cache, and 0.14 s after. Never
+  reintroduce the rescan on the VM path; `tests/json_large.oskl` (registered
+  with `TIMEOUT 30`) fails when it comes back. The AOT and WebAssembly backends
+  still rescan -- `AotString` has no room for the table (BACKLOG §6 #51), so a
+  compiled image of the same scanner is quadratic, which is why that fixture is
+  VM-only.
 - A member access that is only a call callee (`xs.push(i)`) is marked by the
   compiler (`Instruction::e` on the `GETTABLE`) and the VM answers it from
   `VM::boundMethods_`, a 32-slot cache keyed by receiver identity and method
