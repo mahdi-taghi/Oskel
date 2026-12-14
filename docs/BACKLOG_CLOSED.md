@@ -582,6 +582,29 @@ the ones that only ever had a one-line record.
    emitter cannot produce. `.pdata`/`.xdata` are still generated from
    `FunctionUnwind`.
 
+### 20. Tooling and project
+
+24. **[P3]** Annotation processing was **one round per invocation**: `oskelp`
+    collected the model of the sources that exist when the command starts, ran
+    the processors once, and compiled. A processor therefore could not generate
+    a module whose own annotations feed a later processor in the same run; the
+    generated module's uses were read on the next command, and a processor that
+    needed two passes had to say so in its own output.
+
+    The pass now runs in **rounds** (`kMaxRounds = 8`). Each round re-collects
+    the model, so a module one processor generated is an ordinary module of the
+    next round, and the document a processor receives leaves out the modules it
+    wrote itself -- the `generated` list (`{module, processor}`) names who wrote
+    each one, which is both the marker and the filter. A round whose processors
+    leave the output directory byte for byte unchanged ends the pass, so a
+    processor that regenerates identical output does not restart it; a processor
+    that keeps generating new modules is stopped after eight rounds with
+    `annotation processing did not settle after 8 rounds: a processor keeps
+    generating new modules` and exit 1, never an endless loop.
+    `tests/run_oskelp_case.cmake` drives a two-stage chain (a generated module's
+    `@Next` use feeds a second processor, which generates the module the program
+    imports) and the runaway processor that hits the cap.
+
 ---
 
 ## Closed item index

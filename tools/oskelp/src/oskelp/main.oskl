@@ -73,7 +73,9 @@ fn _usageLines(): array {
   lines.push("`oskelp annotations` prints the project's annotation model: every module's");
   lines.push("declared @interface and every use with its folded arguments. A package that");
   lines.push("declares [annotations] processors runs them before every command that");
-  lines.push("compiles, over that same document.");
+  lines.push("compiles, over that same document, in rounds: a processor may consume");
+  lines.push("another processor's output, never its own, and a pass that changes nothing");
+  lines.push("ends after that round.");
   lines.push("A [workspace] in oskel.toml shares one oskel.lock, one .oskel/deps and");
   lines.push("one target/ across its members; --package/-p selects one member when a");
   lines.push("command would otherwise be ambiguous.");
