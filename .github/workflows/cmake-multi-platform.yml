@@ -331,9 +331,12 @@ jobs:
     - name: Build the compiler
       # `oskel -c` is what every code template and the self test are checked
       # against, so the engine is built before the module.
+      # `oskelp` too: the self test's project cases run `oskelp build` and
+      # `oskelp run` from the same installation, and a job that builds only the
+      # engine makes the runner fall back to a bare `oskelp` on `PATH`.
       run: |
         cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-        cmake --build build --parallel --target oskel
+        cmake --build build --parallel --target oskel oskelp
 
     - name: Build the module and run its checks
       # An absolute path: the self test runs the compiler from a temporary

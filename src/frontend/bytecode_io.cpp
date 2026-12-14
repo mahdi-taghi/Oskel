@@ -863,6 +863,9 @@ std::vector<std::uint8_t> writeBytecodeImage(const Bytecode& root,
   appendU32(out, encodeAbiCapabilities(requiredAbiCapabilities(root)));
   appendU32(out, needs);
   writeChunk(out, root);
+  // The documentation model lives outside the proto: only the root carries it,
+  // so a program with dozens of protos pays one string, not one per proto.
+  appendString(out, root.docs);
   return out;
 }
 
@@ -873,6 +876,7 @@ Bytecode readBytecodeImage(const std::vector<std::uint8_t>& bytes) {
   std::uint32_t needs = 0;
   readHeader(reader, version, abi, needs);
   Bytecode root = readChunk(reader, 0);
+  root.docs = reader.str("the documentation model");
   if (reader.offset != bytes.size()) {
     throw BytecodeIoError("bytecode image has " +
                           std::to_string(bytes.size() - reader.offset) +
