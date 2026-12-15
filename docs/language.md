@@ -4675,11 +4675,17 @@ import std.collections.LruCache;
 import std.collections.RingBuffer;
 import std.collections.LinkedList;
 import std.collections.SortedSet;
+import std.collections.TreeSet;
 import std.collections.SortedMap;
+import std.collections.TreeMap;
+import std.collections.SortedBag;
+import std.collections.TreeBag;
 import std.collections.MultiMap;
 import std.collections.Trie;
 import std.collections.UnionFind;
 import std.collections.BitSet;
+import std.collections.Graph;
+import std.collections.Digraph;
 ```
 
 `import std.collections;` exposes `std.collections.Stack(...)`,
@@ -4689,6 +4695,11 @@ class-module import is also what makes the class name a valid **type
 annotation** (`let s: Stack = Stack();`); the facade re-export is the
 constructor value, so a module that imports only `std.collections` can construct
 the class but must import its class module to name the type.
+
+The thread-safe pair lives in `std.collections.concurrent`: `ConcurrentMap`
+and `BlockingQueue` import `std.thread`, so they are hosted-only by import.
+Keep `std.collections` itself portable; a freestanding or WebAssembly program
+must not import the concurrent facade.
 
 | Class | Shape | Main methods |
 | --- | --- | --- |
@@ -4701,12 +4712,20 @@ the class but must import its class module to name the type.
 | `LruCache(capacity)` | bounded LRU | `put`, `get`, `getOr`, `peek`, `has`, `remove`, `size`, `capacity`, `isEmpty`, `clear`, `keys`, `values`, `entries`, `leastRecent`, `mostRecent` |
 | `RingBuffer(capacity)` | fixed circular buffer | `write`, `read`, `readOr`, `peek`, `peekOr`, `size`, `capacity`, `isEmpty`, `isFull`, `contains`, `clear`, `toArray`, `each` |
 | `LinkedList()` | doubly linked list | `pushFront`, `pushBack`, `popFront`, `popBack`, `popFrontOr`, `popBackOr`, `peekFront`, `peekBack`, `peekFrontOr`, `peekBackOr`, `insertAt`, `removeAt`, `remove`, `indexOf`, `contains`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
-| `SortedSet(less)` | comparator-ordered set | `add`, `addAll`, `remove`, `contains`, `first`, `firstOr`, `last`, `lastOr`, `between`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
-| `SortedMap(less)` | comparator-ordered map | `put`, `get`, `getOr`, `has`, `remove`, `firstKey`, `lastKey`, `firstEntry`, `lastEntry`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each` |
+| `SortedSet(less)` | comparator-ordered set | `add`, `addAll`, `remove`, `contains`, `first`, `firstOr`, `last`, `lastOr`, `between`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `size`, `isEmpty`, `clear`, `toArray`, `each`, `height` |
+| `SortedMap(less)` | comparator-ordered map | `put`, `get`, `getOr`, `has`, `remove`, `firstKey`, `lastKey`, `firstEntry`, `lastEntry`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each`, `height` |
+| `TreeSet(less)` | AVL-ordered set | the `SortedSet` surface plus `height`; insertion, removal and lookup are `O(log n)` |
+| `TreeMap(less)` | AVL-ordered map | the `SortedMap` surface plus `height`; insertion, removal and lookup are `O(log n)` |
+| `SortedBag(less)` | ordered multiset | `add`, `addN`, `count`, `contains`, `remove`, `removeAll`, `first`, `firstOr`, `last`, `lastOr`, `size`, `uniqueSize`, `isEmpty`, `clear`, `toArray`, `unique`, `toMap`, `each` |
+| `TreeBag(less)` | AVL-ordered multiset | the `SortedBag` surface |
+| `Graph()` | undirected weighted graph | `addVertex`, `addEdge`, `addWeightedEdge`, `hasVertex`, `hasEdge`, `weight`, `removeVertex`, `removeEdge`, `vertices`, `neighbors`, `degree`, `bfs`, `dfs`, `hasPath`, `components`, `shortestDistance`, `shortestPath`, `size`, `edgeCount`, `isEmpty`, `clear` |
+| `Digraph()` | directed weighted graph | the `Graph` surface plus `inNeighbors`, `inDegree` and `topologicalSort`; `components` is weak |
 | `MultiMap()` | key to many values | `put`/`add`, `get`, `getOr`, `containsKey`, `containsEntry`, `remove`, `removeValue`, `keys`, `values`, `entries`, `size`, `keyCount`, `isEmpty`, `clear`, `each` |
 | `Trie()` | string prefix tree | `insert`, `contains`, `startsWith`, `remove`, `words`/`keys`, `size`, `isEmpty`, `clear`, `each` |
 | `UnionFind()` | disjoint sets | `add`, `find`, `union`, `connected`, `componentSize`, `componentCount`, `size`, `groups`, `clear` |
 | `BitSet()` | integer bit set | `add`, `addAll`, `remove`, `toggle`, `has`, `count`/`size`, `isEmpty`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `clear`, `toArray`, `each` |
+| `ConcurrentMap()` | mutex-protected map | `put`, `putIfAbsent`, `get`, `getOr`, `has`, `replace`, `remove`, `update`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each` |
+| `BlockingQueue(capacity)` | blocking FIFO | `put`, `offer`, `take`, `poll`, `peekOr`, `size`, `capacity`, `remainingCapacity`, `isEmpty`, `isFull`, `isClosed`, `close`, `drain`, `clear`, `each` |
 
 Most mutating methods return the instance, so calls chain; the predicate and
 query forms answer a value instead (`remove` on a set, list or map is a `bool`,
@@ -7560,8 +7579,9 @@ only export. The module body still runs once, like any other module. A private
 helper (`_helper`) stays reachable from the class methods but is never exported.
 The collection classes in §12.12 (`std.collections.Stack`, `Queue`, `Deque`,
 `Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`,
-`SortedSet`, `SortedMap`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`) are class
-modules too.
+`SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`, `SortedBag`/`TreeBag`,
+`MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph`, `Digraph`) are class
+modules too. The thread-safe pair lives in `std.collections.concurrent`.
 
 ### 18.7 `export fn`: an entry point for a C caller
 
