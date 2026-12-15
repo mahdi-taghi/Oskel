@@ -600,6 +600,9 @@ require_contains("oskelp --version" "${run_out}" "oskelp")
 run_oskelp("${WORK_DIR}" --help)
 require_success("oskelp --help")
 require_contains("oskelp --help" "${run_out}" "usage:")
+# The single build profile is stated where a Cargo user looks for --release.
+require_contains("oskelp --help" "${run_out}" "There is one build profile")
+require_contains("oskelp --help" "${run_out}" "no --release")
 
 # --- 14. The local registry: publish, consume, update, --locked ------------
 set(REGISTRY "${WORK_DIR}/registry")
