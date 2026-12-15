@@ -10,6 +10,11 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **arm64: `repeat` and `reversed`.** `s.repeat(n)` copies the text `n` times
+  (a negative count and a result over 64 MiB fail like the VM; an empty receiver
+  or a zero count is `""`), and `s.reversed()` reverses the code points, not the
+  bytes, so a multibyte character stays whole. Both were verified against the VM
+  under Unicorn and are pinned by `arm64_runtime_test`.
 - **arm64: `contains`, `startsWith`, `endsWith` and `indexOf`.** A `s.method(arg)`
   call is lowered by fusing the `GETTABLE` with the `CALL` (the shared
   `fusedMemberCalls` analysis), so no bound-method closure is built; a method

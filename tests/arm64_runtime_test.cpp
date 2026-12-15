@@ -316,7 +316,7 @@ static void testProgram() {
   check(!helloImage.text.empty(), "the hello program lowers to code");
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
-  check(helloImage.externals.size() == 18, "the hello program imports eighteen libSystem symbols");
+  check(helloImage.externals.size() == 21, "the hello program imports twenty-one libSystem symbols");
   bool hasWrite = false;
   bool hasExit = false;
   bool hasMalloc = false;
@@ -702,6 +702,16 @@ static void testProgram() {
            "array and string slicing matches the VM");
   runImage(methodsExecutable, "true\nfalse\ntrue\ntrue\n6\n4\n2\n",
            "string contains/startsWith/endsWith/indexOf match the VM");
+  const Bytecode repeatReverse = compileSource(
+      "print(\"ab\".repeat(3));\n"
+      "print(\"x\".repeat(0));\n"
+      "print(\"h\xC3\xA9llo\".reversed());\n"
+      "print(\"abc\".reversed());\n");
+  const arm64::Arm64Image repeatReverseImage = arm64::lowerArm64Program(repeatReverse);
+  const std::vector<std::uint8_t> repeatReverseExecutable = linkProgram(repeatReverseImage);
+  check(read32(repeatReverseExecutable, 12) == 2u, "the repeat/reversed image is MH_EXECUTE");
+  runImage(repeatReverseExecutable, "ababab\n\noll\xC3\xA9h\ncba\n",
+           "string repeat/reversed match the VM");
 #endif
 }
 

@@ -123,6 +123,8 @@ struct Runtime {
   Encoder::Label strStartsWith;
   Encoder::Label strEndsWith;
   Encoder::Label strIndexOf;
+  Encoder::Label strRepeat;
+  Encoder::Label strReverse;
   Message notCallable;
   Message badArith;
   Message divZero;
@@ -145,6 +147,8 @@ struct Runtime {
   Message strBoundsFail;
   Message methodUnsupported;
   Message methodArgType;
+  Message repeatNegative;
+  Message repeatLarge;
   Message strIndexTypeFail;
 };
 
@@ -1611,6 +1615,157 @@ std::size_t emitStringIndexOf(Encoder& e, const Runtime& rt, Encoder::Label labe
   e.ldpPost(29, 30, 31, 2);
   e.ret();
   return 0;
+}
+
+// x0 = receiver, x1 = count -> (x0 tag, x1 payload). Negative counts and a
+// result over 64 MiB fail like the VM; an empty receiver or a zero count is "".
+// Returns the two `malloc` call offsets (empty, non-empty) for `ExternalRef`.
+std::pair<std::size_t, std::size_t> emitStringRepeat(Encoder& e, const Runtime& rt,
+                                                     Encoder::Label label) {
+  std::size_t emptyMalloc = 0;
+  std::size_t mallocCall = 0;
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.movReg(19, 0);  // receiver
+  e.movReg(20, 1);  // count
+  e.movz(9, 0);
+  e.cmpReg(20, 9);
+  Encoder::Label countOk = e.newLabel();
+  e.bCond(Encoder::Ge, countOk);
+  emitFailCall(e, rt.fail, rt.repeatNegative);
+  e.bind(countOk);
+  e.ldrUoff(21, 19, 0);  // len
+  Encoder::Label empty = e.newLabel();
+  Encoder::Label nonEmpty = e.newLabel();
+  e.cbz(20, empty);
+  e.cbz(21, empty);
+  e.b(nonEmpty);
+  e.bind(empty);
+  e.movz(0, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  emptyMalloc = e.blExternal();
+  e.movReg(23, 0);
+  e.movz(9, 0);
+  e.strUoff(9, 23, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 23);
+  Encoder::Label done = e.newLabel();
+  e.b(done);
+  e.bind(nonEmpty);
+  e.mul(22, 21, 20);  // total = len * count
+  e.movImm64(9, 64ull * 1024ull * 1024ull);
+  e.cmpReg(22, 9);
+  Encoder::Label sizeOk = e.newLabel();
+  e.bCond(Encoder::Ls, sizeOk);
+  emitFailCall(e, rt.fail, rt.repeatLarge);
+  e.bind(sizeOk);
+  e.addImm(0, 22, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  mallocCall = e.blExternal();
+  e.movReg(23, 0);  // result
+  e.strUoff(22, 23, 0);
+  e.movz(10, 0);                                                       // k
+  e.addImm(24, 19, static_cast<std::uint32_t>(kAotStringDataOffset));  // src
+  Encoder::Label copyLoop = e.newLabel();
+  Encoder::Label copyDone = e.newLabel();
+  e.bind(copyLoop);
+  e.cmpReg(10, 20);
+  e.bCond(Encoder::Ge, copyDone);
+  e.mul(11, 10, 21);
+  e.addReg(11, 23, 11);
+  e.addImm(11, 11, static_cast<std::uint32_t>(kAotStringDataOffset));  // dst
+  e.movz(12, 0);                                                       // j
+  Encoder::Label byteLoop = e.newLabel();
+  Encoder::Label byteDone = e.newLabel();
+  e.bind(byteLoop);
+  e.cmpReg(12, 21);
+  e.bCond(Encoder::Ge, byteDone);
+  e.addReg(13, 24, 12);
+  e.ldrb(14, 13, 0);
+  e.addReg(15, 11, 12);
+  e.strb(14, 15, 0);
+  e.addImm(12, 12, 1);
+  e.b(byteLoop);
+  e.bind(byteDone);
+  e.addImm(10, 10, 1);
+  e.b(copyLoop);
+  e.bind(copyDone);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 23);
+  e.bind(done);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return {emptyMalloc, mallocCall};
+}
+
+// x0 = receiver -> (x0 tag, x1 payload). Reverses code points, not bytes.
+// Returns the `malloc` call offset for `ExternalRef`.
+std::size_t emitStringReverse(Encoder& e, Encoder::Label label) {
+  std::size_t mallocCall = 0;
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.movReg(19, 0);
+  e.ldrUoff(20, 19, 0);  // len
+  e.addImm(0, 20, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  mallocCall = e.blExternal();
+  e.movReg(21, 0);  // out
+  e.strUoff(20, 21, 0);
+  e.addImm(22, 19, static_cast<std::uint32_t>(kAotStringDataOffset));  // src
+  e.addImm(23, 21, static_cast<std::uint32_t>(kAotStringDataOffset));  // dst
+  e.movReg(24, 20);  // end (byte index, exclusive)
+  e.movz(9, 0);      // outPos
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(loop);
+  e.cbz(24, done);
+  e.subImm(10, 24, 1);  // start = end - 1
+  Encoder::Label backLoop = e.newLabel();
+  Encoder::Label backDone = e.newLabel();
+  e.bind(backLoop);
+  e.cbz(10, backDone);
+  e.addReg(11, 22, 10);
+  e.ldrb(12, 11, 0);
+  e.movz(13, 0xC0);
+  e.andReg(12, 12, 13);
+  e.cmpImm(12, 0x80);
+  e.bCond(Encoder::Ne, backDone);
+  e.subImm(10, 10, 1);
+  e.b(backLoop);
+  e.bind(backDone);
+  e.movReg(11, 10);  // j = start
+  Encoder::Label copyLoop = e.newLabel();
+  Encoder::Label copyDone = e.newLabel();
+  e.bind(copyLoop);
+  e.cmpReg(11, 24);
+  e.bCond(Encoder::Ge, copyDone);
+  e.addReg(12, 22, 11);
+  e.ldrb(13, 12, 0);
+  e.addReg(14, 23, 9);
+  e.strb(13, 14, 0);
+  e.addImm(11, 11, 1);
+  e.addImm(9, 9, 1);
+  e.b(copyLoop);
+  e.bind(copyDone);
+  e.movReg(24, 10);  // end = start
+  e.b(loop);
+  e.bind(done);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 21);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
 }
 
 struct FormatCalls {
@@ -3342,26 +3497,22 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
           const auto& info = callInfo.at(i);
           const int recvReg = info.first;
           const std::string& name = info.second;
-          const bool known =
-              name == "contains" || name == "startsWith" || name == "endsWith" || name == "indexOf";
+          const auto slot = [](int reg) { return static_cast<std::uint32_t>(kSlotSize * reg); };
           Encoder::Label unsupported = e.newLabel();
           Encoder::Label done = e.newLabel();
-          e.ldrUoff(9, kRegFileBase, static_cast<std::uint32_t>(kSlotSize * recvReg));
+          e.ldrUoff(9, kRegFileBase, slot(recvReg));
           e.cmpImm(9, static_cast<std::uint32_t>(kTagStr));
           e.bCond(Encoder::Ne, unsupported);
-          if (!known) {
-            e.b(unsupported);
-          } else {
-            e.ldrUoff(0, kRegFileBase,
-                      static_cast<std::uint32_t>(kSlotSize * recvReg + kSlotPayload));
-            e.ldrUoff(10, kRegFileBase, static_cast<std::uint32_t>(kSlotSize * (ins.a + 1)));
+          if (name == "contains" || name == "startsWith" || name == "endsWith" ||
+              name == "indexOf") {
+            e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
+            e.ldrUoff(10, kRegFileBase, slot(ins.a + 1));
             e.cmpImm(10, static_cast<std::uint32_t>(kTagStr));
             Encoder::Label argOk = e.newLabel();
             e.bCond(Encoder::Eq, argOk);
             emitFailCall(e, rt.fail, rt.methodArgType);
             e.bind(argOk);
-            e.ldrUoff(1, kRegFileBase,
-                      static_cast<std::uint32_t>(kSlotSize * (ins.a + 1) + kSlotPayload));
+            e.ldrUoff(1, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
             if (name == "contains") {
               e.bl(rt.strContains);
             } else if (name == "startsWith") {
@@ -3373,6 +3524,25 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
             }
             emitStore(e, ins.a, 0, 1);
             e.b(done);
+          } else if (name == "repeat") {
+            e.ldrUoff(10, kRegFileBase, slot(ins.a + 1));
+            e.cmpImm(10, static_cast<std::uint32_t>(kTagInt));
+            Encoder::Label argOk = e.newLabel();
+            e.bCond(Encoder::Eq, argOk);
+            emitFailCall(e, rt.fail, rt.methodArgType);
+            e.bind(argOk);
+            e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
+            e.ldrUoff(1, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
+            e.bl(rt.strRepeat);
+            emitStore(e, ins.a, 0, 1);
+            e.b(done);
+          } else if (name == "reversed") {
+            e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
+            e.bl(rt.strReverse);
+            emitStore(e, ins.a, 0, 1);
+            e.b(done);
+          } else {
+            e.b(unsupported);
           }
           e.bind(unsupported);
           emitFailCall(e, rt.fail, rt.methodUnsupported);
@@ -4237,6 +4407,8 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.strStartsWith = e.newLabel();
   rt.strEndsWith = e.newLabel();
   rt.strIndexOf = e.newLabel();
+  rt.strRepeat = e.newLabel();
+  rt.strReverse = e.newLabel();
   const Message space = addMessage(e, blobs, " ");
   const Message newline = addMessage(e, blobs, "\n");
   const Message trueText = addMessage(e, blobs, "true");
@@ -4311,13 +4483,17 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   const std::size_t stringIndexMalloc = emitStringIndex(e, rt.stringIndex, rt, rt.utf8Length);
   const std::size_t stringStepMalloc = emitStringStep(e, rt.stringStep);
   emitStringCompare(e, rt.stringCompare);
+  rt.methodUnsupported = addMessage(e, blobs, "arm64: this method is not lowered yet");
+  rt.methodArgType = addMessage(e, blobs, "string method argument must be a string");
+  rt.repeatNegative = addMessage(e, blobs, "repeat count cannot be negative");
+  rt.repeatLarge = addMessage(e, blobs, "repeat result is too large");
   emitStrFind(e, rt.strFind);
   emitStringContains(e, rt, rt.strContains);
   emitStringAffix(e, rt.strStartsWith, false);
   emitStringAffix(e, rt.strEndsWith, true);
   emitStringIndexOf(e, rt, rt.strIndexOf);
-  rt.methodUnsupported = addMessage(e, blobs, "arm64: this method is not lowered yet");
-  rt.methodArgType = addMessage(e, blobs, "string method argument must be a string");
+  const auto repeatMallocs = emitStringRepeat(e, rt, rt.strRepeat);
+  const std::size_t reverseMalloc = emitStringReverse(e, rt.strReverse);
 
   const Encoder::Label program = e.newLabel();
   e.bind(program);
@@ -4356,6 +4532,9 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
       ExternalRef{stringStepMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{toStrMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{sliceMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{repeatMallocs.first, "malloc", true, RelocKind::Branch26},
+      ExternalRef{repeatMallocs.second, "malloc", true, RelocKind::Branch26},
+      ExternalRef{reverseMalloc, "malloc", true, RelocKind::Branch26},
   };
   return image;
 }
