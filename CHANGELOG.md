@@ -10,6 +10,22 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **arm64: `repeat` and `reversed`.** `s.repeat(n)` copies the text `n` times
+  (a negative count and a result over 64 MiB fail like the VM; an empty receiver
+  or a zero count is `""`), and `s.reversed()` reverses the code points, not the
+  bytes, so a multibyte character stays whole. Both were verified against the VM
+  under Unicorn and are pinned by `arm64_runtime_test`.
+- **arm64: `contains`, `startsWith`, `endsWith` and `indexOf`.** A `s.method(arg)`
+  call is lowered by fusing the `GETTABLE` with the `CALL` (the shared
+  `fusedMemberCalls` analysis), so no bound-method closure is built; a method
+  read as a value still fails cleanly. `contains`/`startsWith`/`endsWith` are
+  byte comparisons and `indexOf` answers the code-point index of the first byte
+  match, matching the VM (including a multibyte needle). A method the backend
+  does not lower yet (any other string method, or an array/map method) exits 70
+  with a dedicated message instead of mis-compiling. `arm64_runtime_test` runs
+  the fixture on an arm64 macOS host; the image was also emulated under Unicorn
+  and matches the VM byte for byte.
+
 - **`std.zstd` compresses.** `encode` now writes compressed blocks: a block
   that is not one repeated byte is Huffman-coded as a literals section with
   `Number_of_Sequences = 0`, with the tree in the direct weight description

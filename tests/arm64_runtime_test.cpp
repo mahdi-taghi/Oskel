@@ -316,7 +316,7 @@ static void testProgram() {
   check(!helloImage.text.empty(), "the hello program lowers to code");
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
-  check(helloImage.externals.size() == 18, "the hello program imports eighteen libSystem symbols");
+  check(helloImage.externals.size() == 21, "the hello program imports twenty-one libSystem symbols");
   bool hasWrite = false;
   bool hasExit = false;
   bool hasMalloc = false;
@@ -650,6 +650,18 @@ static void testProgram() {
   const arm64::Arm64Image slicesImage = arm64::lowerArm64Program(slices);
   const std::vector<std::uint8_t> slicesExecutable = linkProgram(slicesImage);
   check(read32(slicesExecutable, 12) == 2u, "the slice image is MH_EXECUTE");
+  const Bytecode methods = compileSource(
+      "let s = \"hello world\";\n"
+      "print(s.contains(\"world\"));\n"
+      "print(s.contains(\"xyz\"));\n"
+      "print(s.startsWith(\"hell\"));\n"
+      "print(s.endsWith(\"world\"));\n"
+      "print(s.indexOf(\"world\"));\n"
+      "print(s.indexOf(\"o\"));\n"
+      "print(\"h\xC3\xA9llo\".indexOf(\"llo\"));\n");
+  const arm64::Arm64Image methodsImage = arm64::lowerArm64Program(methods);
+  const std::vector<std::uint8_t> methodsExecutable = linkProgram(methodsImage);
+  check(read32(methodsExecutable, 12) == 2u, "the string methods image is MH_EXECUTE");
 
 #if defined(__APPLE__) && defined(__aarch64__)
   runImage(helloExecutable, "hello from arm64\n", "the hello program prints its string");
@@ -688,6 +700,18 @@ static void testProgram() {
   runImage(slicesExecutable,
            "2\n20\n30\n5\n50\n10\n3\n10\n30\n50\n2\n40\n50\nel\nhe\nllo\nlo\nolleh\nhlo\n",
            "array and string slicing matches the VM");
+  runImage(methodsExecutable, "true\nfalse\ntrue\ntrue\n6\n4\n2\n",
+           "string contains/startsWith/endsWith/indexOf match the VM");
+  const Bytecode repeatReverse = compileSource(
+      "print(\"ab\".repeat(3));\n"
+      "print(\"x\".repeat(0));\n"
+      "print(\"h\xC3\xA9llo\".reversed());\n"
+      "print(\"abc\".reversed());\n");
+  const arm64::Arm64Image repeatReverseImage = arm64::lowerArm64Program(repeatReverse);
+  const std::vector<std::uint8_t> repeatReverseExecutable = linkProgram(repeatReverseImage);
+  check(read32(repeatReverseExecutable, 12) == 2u, "the repeat/reversed image is MH_EXECUTE");
+  runImage(repeatReverseExecutable, "ababab\n\noll\xC3\xA9h\ncba\n",
+           "string repeat/reversed match the VM");
 #endif
 }
 
