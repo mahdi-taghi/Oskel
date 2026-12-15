@@ -78,6 +78,14 @@ may change between minor versions.
   intersection. Fixtures: `tests/native_build_ui_virtual_list.oskl`,
   `oskel.build_binary_ui_virtual_list` and
   `oskel.build_wasm_ui_virtual_list`.
+- **`std.ui`: virtualized `Table` and culled `TreeView`.**
+  `Table.withRowBuilder(count, builder)` builds one cell array per visible row,
+  and both `Table` and `TreeView` paint only the rows inside their `Scroll`
+  viewport; the tree still flattens its nodes, but its display list is bounded
+  by the viewport. Sorting and editing stay on the array form of a table.
+  Fixtures: `tests/native_build_ui_virtual_views.oskl`,
+  `oskel.build_binary_ui_virtual_views` and
+  `oskel.build_wasm_ui_virtual_views`.
 
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,

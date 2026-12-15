@@ -14,8 +14,10 @@ never wrapped. The table is display-only until `withSelectable` installs a
 callback; then a click and the keyboard select a row, and without it a click
 falls through to the widget behind it. `withEditable` adds cell editing;
 `withSortable` makes a header click sort the rows by that column, and the
-header shows `^` or `v` for the active column. Wrap it in a `Scroll` when
-the rows overflow.
+header shows `^` or `v` for the active column. `withRowBuilder(count,
+builder)` virtualizes the table: `builder(index)` returns one cell array and
+only the rows inside a `Scroll` viewport are built and painted; sorting and
+editing need the array form. Wrap it in a `Scroll` when the rows overflow.
 
 **Fields**
 
