@@ -17,6 +17,7 @@ one can use an emoji or a character from the host font.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -29,7 +30,6 @@ one can use an emoji or a character from the host font.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `glyph: string`
@@ -54,13 +54,13 @@ Returns the component with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 

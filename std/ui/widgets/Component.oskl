@@ -16,6 +16,8 @@ class Component implements contracts.Widget {
   y: int = 0;
   w: int = 0;
   h: int = 0;
+  // Stable identifier for `ui.findById`; empty when unnamed.
+  id: string = "";
   hover: bool = false;
   pressed: bool = false;
   focus: bool = false;
@@ -28,8 +30,6 @@ class Component implements contracts.Widget {
   viewW: int = 0;
   viewH: int = 0;
   radius: int = 0;
-  // Stable identifier for `ui.findById`; empty when unnamed.
-  id: string = "";
   // Window-relative rectangle of the clipping ancestor that owns this
   // widget. A zero height means "no clipping information", so a standalone
   // widget paints all of itself. A `Scroll` sets it on its content, and the
@@ -74,20 +74,20 @@ class Component implements contracts.Widget {
     return self;
   }
 
+  // A name that survives a relayout, so a program can find the widget again
+  // without keeping a reference to it.
+  /** Returns the component with `id` as its stable identifier. */
+  fn withId(id: string) {
+    self.id = id;
+    return self;
+  }
+
   // Rounds the corners of the widget's own surface. The value is in pixels and
   // a renderer clamps it to half the shorter side; zero keeps the square
   // rectangle every widget painted before this existed.
   /** Returns the component with `radius` pixels of corner rounding. */
   fn withRadius(radius: int) {
     self.radius = radius > 0 ? radius : 0;
-    return self;
-  }
-
-  // A name that survives a relayout, so a program can find the widget again
-  // without keeping a reference to it.
-  /** Returns the component with `id` as its stable identifier. */
-  fn withId(id: string) {
-    self.id = id;
     return self;
   }
 

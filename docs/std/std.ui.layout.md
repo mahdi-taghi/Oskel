@@ -37,6 +37,7 @@ The module is pure Oskel over the portable primitive surface, so the VM,
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -49,7 +50,6 @@ The module is pure Oskel over the portable primitive surface, so the VM,
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -73,13 +73,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -129,6 +129,7 @@ Returns the widget with `padding` pixels of inner space.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -141,7 +142,6 @@ Returns the widget with `padding` pixels of inner space.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -171,13 +171,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -255,6 +255,7 @@ top to bottom, so `columns` is the only structural parameter.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -267,7 +268,6 @@ top to bottom, so `columns` is the only structural parameter.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -293,13 +293,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -362,6 +362,7 @@ topmost widget wins.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -374,7 +375,6 @@ topmost widget wins.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -399,13 +399,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -468,6 +468,7 @@ viewport instead of shrink-wrapping its children.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -480,7 +481,6 @@ viewport instead of shrink-wrapping its children.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -505,13 +505,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -565,6 +565,7 @@ Adds `child` at `x, y`.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -577,7 +578,6 @@ Adds `child` at `x, y`.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -604,13 +604,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -669,6 +669,7 @@ container and takes no focus.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -681,7 +682,6 @@ container and takes no focus.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -710,13 +710,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -786,6 +786,7 @@ Returns the widget with `color` divider colour.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -798,7 +799,6 @@ Returns the widget with `color` divider colour.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -828,13 +828,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -908,6 +908,7 @@ Returns the border layout with `child` in the east slot.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -920,7 +921,6 @@ Returns the border layout with `child` in the east slot.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -946,13 +946,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -1010,6 +1010,7 @@ Adds `child` at `x, y`.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -1022,7 +1023,6 @@ Adds `child` at `x, y`.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -1050,13 +1050,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -1122,6 +1122,7 @@ Returns the widget aligned along the main axis.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -1134,7 +1135,6 @@ Returns the widget aligned along the main axis.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -1162,13 +1162,13 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
-#### `withRadius(radius: int)`
-
-Returns the component with `radius` pixels of corner rounding.
-
 #### `withId(id: string)`
 
 Returns the component with `id` as its stable identifier.
+
+#### `withRadius(radius: int)`
+
+Returns the component with `radius` pixels of corner rounding.
 
 #### `withVisibleRange(y: int, h: int)`
 

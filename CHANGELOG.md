@@ -87,13 +87,6 @@ may change between minor versions.
   `oskel.build_binary_ui_virtual_views` and
   `oskel.build_wasm_ui_virtual_views`.
 
-- **Widget queries and `scrollIntoView`.** `Component.withId(id)` names a
-  widget, `ui.findById` reads it back, and `ui.find`/`ui.findAll` search the
-  tree by predicate or `type()`. The walk covers `children`, `child`, `overlay`
-  and `menuBar`, so a popup is part of the query. `ui.scrollIntoView(root,
-  target)` moves every ancestor `Scroll`, inner first, until the widget is
-  visible and reports whether an offset changed. Fixture:
-  `tests/native_build_ui_query.oskl` (VM, AOT and WASM).
 
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
@@ -104,6 +97,14 @@ may change between minor versions.
   `escape`/`unescape` handle the entities and `toText` writes it back.
   `tests/check_xml_interop.py` compares the tree and the serialisation with
   Python's `xml.etree`.
+
+- **Widget queries and `scrollIntoView`.** `Component.withId(id)` names a
+  widget, `ui.findById` reads it back, and `ui.find`/`ui.findAll` search the
+  tree by predicate or `type()`. The walk covers `children`, `child`, `overlay`
+  and `menuBar`, so a popup is part of the query. `ui.scrollIntoView(root,
+  target)` moves every ancestor `Scroll`, inner first, until the widget is
+  visible and reports whether an offset changed. Fixture:
+  `tests/native_build_ui_query.oskl` (VM, AOT and WASM).
 
 - **`codegen_test` executes the `ucomisd`, all-register `push`/`pop` and
   x87 paths.** The byte-exact encodings were already pinned; the new cases run
