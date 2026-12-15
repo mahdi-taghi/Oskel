@@ -24,6 +24,19 @@ may change between minor versions.
   freestanding), so nothing compiled them; `oskel.check_ui_examples` now runs
   `oskel -c` over all of them on every platform.
 
+- **arm64: `chars`.** `s.chars()` returns one single-character string per code
+  point, so a multibyte character is one element. Pinned by `arm64_runtime_test`
+  (the array is indexed, since the backend does not render an array of strings
+  yet) and matched the VM under Unicorn.
+- **arm64: `substr`.** `s.substr(start[, length])` slices by code point with the
+  VM's negative-index and clamp rules, so a multibyte character is one unit. The
+  byte range is found by walking code points; the result is a fresh string.
+  Pinned by `arm64_runtime_test` and matched the VM under Unicorn.
+- **arm64: `trim`, `trimStart` and `trimEnd`.** Strip Unicode White_Space
+  (`kUnicodeSpaceRanges`) from the selected end(s) with a code-point decode, so
+  a multibyte character and an ideographic space are handled like the VM. The
+  trimming image is pinned by `arm64_runtime_test` and matched the VM under
+  Unicorn.
 - **Menu typeahead.** Typing a prefix in a focused `Menu` jumps to the next
   visible row that starts with it, case-insensitively, and an open popup
   forwards the prefix to its submenu. The buffer resets after 800 ms and a
