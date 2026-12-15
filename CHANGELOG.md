@@ -23,6 +23,16 @@ may change between minor versions.
   a multibyte character and an ideographic space are handled like the VM. The
   trimming image is pinned by `arm64_runtime_test` and matched the VM under
   Unicorn.
+- **`std.collections`: AVL trees, graphs and thread-safe collections.**
+  `SortedSet`/`SortedMap` now use an AVL tree, so insertion, removal and lookup
+  are `O(log n)`; `TreeSet`/`TreeMap` are their conventional spellings.
+  `SortedBag`/`TreeBag` add an ordered multiset. `Graph`/`Digraph` cover
+  adjacency, BFS, DFS, components, topological order and Dijkstra.
+  `ConcurrentMap` and `BlockingQueue` live in `std.collections.concurrent` and
+  are hosted-only because they use `std.thread`. Fixtures:
+  `tests/158_std_collection_advanced.oskl`,
+  `tests/native_build_concurrent_collections.oskl` and
+  `examples/collections_stdlib.oskl`.
 - **WebAssembly: the file surface.** `std.fs` and `std.fs.dir` now build and run
   on the WebAssembly backend: the 16 `readFile`/`writeFile`/`fileExists`/`fs*`
   builtins are lowered and reach the host through `oskel.fs*` imports. The Node

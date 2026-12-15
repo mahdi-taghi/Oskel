@@ -17,6 +17,9 @@ The comparator defines both the order and key equality: two keys are the
 same entry when `less(a, b)` and `less(b, a)` are both false. It must accept
 every key the map can hold.
 
+The entries live in an AVL tree, so insertion, removal and lookup are
+O(log n). `TreeMap` is the same engine under the conventional name.
+
 ## Classes
 
 ### `SortedMap`
@@ -43,7 +46,7 @@ Returns the value under `key`, or `fallback` when absent.
 
 #### `has(key: any): bool`
 
-True when `key` has an entry.
+True when `key` is present.
 
 #### `remove(key: any): bool`
 
@@ -88,6 +91,10 @@ Returns how many entries the map holds.
 #### `isEmpty(): bool`
 
 True when the map holds no entries.
+
+#### `height(): int`
+
+Returns the AVL height, useful for diagnostics and tests.
 
 #### `clear(): SortedMap`
 
