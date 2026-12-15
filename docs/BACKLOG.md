@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 4 | 2 | 30 | 6 |
-| | **Total** | **0** | **5** | **33** | **18** | **217** | **56** |
+| 20 | Tooling and project | 0 | 0 | 4 | 1 | 32 | 5 |
+| | **Total** | **0** | **5** | **33** | **17** | **219** | **55** |
 
 <!-- backlog-dashboard:end -->
 
@@ -707,12 +707,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     does not, say so in `docs/oskelp.md` and keep `OSKEL_REGISTRY` explicitly
     local. The local registry already publishes and yanks; the missing decision
     is the trust model, not the code.
-
-20. **[P3]** `oskelp build` has no debug/release distinction because the AOT
-    backend has no optimization level (item 13), and a `--release` that changed
-    nothing would be a cosmetic lie. State it prominently in `docs/oskelp.md`: a
-    Cargo user expects `--release`, and an absent flag is better than a silent
-    no-op one, but only if the absence is documented.
 
 21. **[P2]** The §6 async, JIT (PHASE 14) and own-linker (PHASE 10.3) items are
     design diaries -- measurements, reverted experiments, traps and future work
