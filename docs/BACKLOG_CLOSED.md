@@ -520,6 +520,25 @@ the ones that only ever had a one-line record.
    compressed frames (levels 1..19, 0..100 000 bytes, checksum and content
    size on and off) and re-encodes ours for it to read.
 
+26. **[P1]** WebAssembly backend gaps (PHASE 9). Closed 2026-12-15: the
+    module covers the whole language and the portable standard library. The
+    last language-level gap was the file family (the 16
+    `readFile`/`writeFile`/`fileExists`/`fs*` names), which the host backs
+    through the `oskel.fs*` imports: `createNodeFs()`
+    (`hosts/wasm/node_fs.mjs`) on the Node runner and `createWasiFs`
+    (`hosts/wasm/wasi.mjs`) over a WASI preopen. The module owns the argument
+    checks, the string boxing and the error wording, so
+    `tests/native_build_wasm_fs.oskl` produces the VM's output byte for byte
+    under both hosts (`oskel.build_wasm_fs` and `oskel.build_wasm_fs_wasi`).
+    The catalogue records the family as `Files`, `isCore` includes it, and
+    `builtin_catalogue` requires the module to implement those names too. What
+    stays out is what a WebAssembly module cannot host, each with its own
+    refusal: a native UI window (`std.ui.window`), OS threads (`std.thread`),
+    a raw FFI/loader (`extern "C"`, `dlopen`, `cfn`), C `errno` and sockets
+    (`std.internal.net`). `memSize` remains a host import (Node reports the
+    machine's total, WASI and the browser report 0). The arm64 backend is a
+    separate item (§6 item 28).
+
 ### 8. GC (`src/core/gc.cpp`)
 
 5. **[P2]** `gcCollectIfNeeded` under `OSKEL_GC_STRESS` collected at
@@ -860,6 +879,11 @@ numbers are stable and never reused.
 - #51 — A PostgreSQL driver for `std.database`: `std.database.postgres` over libpq, `bindgen`-generated bindings, `?`/`$n` rewrite, SQLSTATE, hosted parity and the two exit-65 refusals; CI installs PostgreSQL on every runner. (closed).
 
 - #50 — `std.zstd` decodes compressed blocks: Huffman literals (direct and FSE-compressed weights, 1 and 4 streams) and FSE sequences (predefined/RLE/compressed/repeat tables, repeat offsets), with the frame layer and the interop test. (closed).
+
+- #26 — WebAssembly backend gaps: the file family landed through the host's
+  `oskel.fs*` imports (Node and WASI), so the module covers the whole language
+  and the portable standard library; a native UI window, threads, a raw
+  FFI/loader, `errno` and sockets stay out by design. (closed).
 
 ### 7. FFI (`src/runtime/ffi.cpp`)
 
