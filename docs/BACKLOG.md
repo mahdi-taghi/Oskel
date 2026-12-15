@@ -26,11 +26,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 8 | 7 | 1 | 47 | 16 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 8 | 8 | 1 | 47 | 17 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
-| 10 | Errors and diagnostics (`src/core/errors.h`, `src/frontend/diagnostic.cpp`) | 0 | 0 | 3 | 0 | 2 | 3 |
+| 10 | Errors and diagnostics (`src/core/errors.h`, `src/frontend/diagnostic.cpp`) | 0 | 0 | 1 | 0 | 6 | 1 |
 | 11 | Lexer (`src/frontend/lexer.cpp`) | 0 | 0 | 1 | 3 | 4 | 4 |
 | 12 | Builtins (`src/runtime/builtins.cpp`) | 0 | 0 | 0 | 1 | 0 | 1 |
 | 13 | Ops (`src/runtime/ops.cpp`) | 0 | 0 | 0 | 0 | 8 | 0 |
@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 8 | 2 | 23 | 10 |
-| | **Total** | **0** | **11** | **39** | **18** | **204** | **68** |
+| 20 | Tooling and project | 0 | 0 | 8 | 2 | 25 | 10 |
+| | **Total** | **0** | **11** | **38** | **18** | **210** | **67** |
 
 <!-- backlog-dashboard:end -->
 
@@ -105,7 +105,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 ## 5. JIT (`src/runtime/jit/jit.cpp`)
 
 1. **[P1]** The JIT compiles only `nil`/`bool`/`int`/`float`/`double`: no
-   strings, containers, `CALL`, `SETGLOBAL`. A `GETGLOBAL` is read now when the
+   strings, containers, `CALL`, `SETGLOBAL`. **Frozen until core parity (owner
+   decision, 2026-12):** this subset does not grow while the VM, the x86-64 AOT
+   backend and WebAssembly are still closing their own gaps; a feature lands in
+   the core first, and the JIT never becomes the only place a feature exists. A
+   `GETGLOBAL` is read now when the
    chunk writes the name only with scalar constants of one kind (the value is
    staged into the frame and the VM re-checks its tag on every call, so a REPL
    chunk that redefines it falls back to the interpreter); a global the program
@@ -136,7 +140,20 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 
 ## 6. AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`)
 
-26. **[P1]** WebAssembly backend gaps (PHASE 9). The backend behind
+26. **[P1]** WebAssembly backend gaps (PHASE 9). **Parity target (owner
+    decision, 2026-12):** the module covers the whole language and the portable
+    standard library; only what a WebAssembly module cannot host stays out -- a
+    native UI window, OS threads, a raw FFI/loader, C `errno` and sockets. The
+    remaining language-level gap is the file family (the 16
+    `readFile`/`writeFile`/`fileExists`/`fs*` names), which a WASI or Node host
+    can back, so it is the next slice rather than a permanent exception. That
+    slice changes a design line: `include/native/builtin_catalogue.h` records
+    `Files` as a hosted surface WebAssembly lacks, and
+    `tests/check_builtin_catalogue.cmake` requires the module to implement
+    exactly the `Core` names, so the catalogue needs a WASM capability (or the
+    check needs the file names as an explicit WASM set) before the builtins
+    land. The
+    backend behind
     `Target::wasm32()` (`src/frontend/native/wasm.cpp`) covers the scalar core,
     arrays, maps, slicing, variadic functions, the array/map/string/range
     methods, `random`/`seed`, `std/json`, `std/datetime`, `std/collections`,
@@ -1220,6 +1237,40 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `mingw-w64` and `wine64` so the cross build the AGENTS notes describe can
     run the image locally (this sandbox has neither and cannot install them).
 
+53. **[P2] The `std.zstd` encoder stops at Huffman literals.**
+    `encode` writes raw, RLE and compressed blocks whose only content is a
+    Huffman-coded literals section with `Number_of_Sequences = 0`, so it is an
+    entropy coder and not a compressor: a repeated sentence shrinks to about
+    three fifths, where `zstd -19` reaches a tenth, because no LZ match is ever
+    emitted. The other half of the same gap is the tree description: the
+    direct weight form names at most 129 symbols (`headerByte = 127 + count`,
+    `headerByte` is one byte), so a block holding a byte above 128 -- any
+    UTF-8 text with an accent, any binary -- stays raw and the frame is the
+    payload plus its headers. Both are unblocked by the FSE **encoder** the
+    decoder already mirrors (`_buildFse` is the decode table; the encoder
+    needs its dual, `FSE_writeNCount` and a two-state backward bitstream):
+    the same machinery writes the weight description for a full 256-symbol
+    alphabet and the sequences section with the predefined distributions. The
+    fixtures that pin the current behaviour are `tests/144_std_zstd.oskl`,
+    `tests/native_build_zstd.oskl` and
+    `tests/check_zstd_encoder_interop.py`; each asserts a *fallback* for the
+    high-byte case, so it has to change with the alphabet, not before it.
+
+    **The FSE weight encoder is written and blocked on the decoder's tail.**
+    A prototype (normalized counts, `FSE_writeNCount`, the inverse of
+    `_buildFse` and two interleaved chains) round-trips through this
+    repository's own `_readHuffman`, and the reference rejects the frame with
+    "Data corruption detected". The difference is the termination rule: our
+    branch decodes a symbol and *then* tests `br.byte < br.start`, so it emits
+    one or two symbols more than the encoder wrote unless the encoder tunes
+    the tail to that test, while `zstd` tests `BIT_reloadDStream` *before* it
+    decodes and therefore stops on the count the stream really carries. A
+    stream tuned to one rule is malformed for the other, so the order is:
+    correct the decoder's FSE tail (check before the symbol, and re-run the
+    interop fixtures against real frames), then write the encoder against that
+    single rule. Doing it the other way round is what produced the
+    reference-rejected frame.
+
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
 1. **[P2]** `Value::equals` for `Array`/`Map` uses a `visited` vector with a
@@ -1258,12 +1309,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 
 1. **[P2]** `RuntimeError::stack` is a `vector<Frame>` copied on every raise; a
    deep stack trace copies O(n) per error.
-
-3. **[P2]** `Warning` has no code/id, so warnings cannot be suppressed
-   selectively.
-
-4. **[P2]** `CompileError` has no code, so callers must match strings to
-   classify errors.
 
 ---
 
@@ -1390,14 +1435,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     recompiled with zero divergences when the formatter was written, but it has
     drifted since and the one-time rewrite would touch most of the tree in a
     single commit.
-18. **[P2]** `oskel check --json` for editors. Emit
-    `{file, line, column, severity, code, message}` once `CompileError` and
-    `Warning` carry a stable code (§10 #3/#4). The VS Code extension already
-    parses stderr on save (`editors/vscode/src/diagnostics.js`); a JSON mode
-    removes the string matching and is the prerequisite for an LSP. Closure:
-    `--json` reports a parse error, a compile error and a warning, and the
-    extension consumes it in a test.
-
 19. **[P2]** Decide whether `oskelp` has a public registry. If it does, the
     lockfile must record a content hash per package before `oskelp` is called
     stable, or two builds of one lockfile can resolve to different bytes. If it
@@ -1418,6 +1455,14 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     atomic, tagged items with closure criteria. Until that split lands, keep an
     "atomic follow-ups" list at the top of each essay so a contributor can act
     without reading the whole history.
+
+23. **[P2]** The diagnostic `code` stops at the CLI. `oskel_frontend_check`
+    (`src/frontend/frontend_c.cpp`) still emits `{severity, line, col, message}`
+    and `oskel-lsp` builds its `Diagnostic` from that, so an editor on the
+    language server sees no code while one on `oskel -c --json` does. Thread the
+    file name and the code through `checkJson` and then through
+    `tools/lsp/src/oskel_lsp`'s `_diagnostic` and the C++ server, so the two
+    editors agree.
 
 22. **[P2]** `oskel-lsp` is the editor server. It shares the formatter's token
     stream and the front-end compiler, so `textDocument/formatting` and the

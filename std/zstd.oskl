@@ -328,11 +328,19 @@ fn encode(data: array): array {
       _pushBlockHeader(out, last, 1, chunk);
       out.push(data[pos]);
     } else {
-      _pushBlockHeader(out, last, 0, chunk);
-      var i = 0;
-      while (i < chunk) {
-        out.push(data[pos + i]);
-        i = i + 1;
+      let compressed = _compressBlock(data, pos, chunk);
+      if (len(compressed) > 0 && len(compressed) < chunk) {
+        _pushBlockHeader(out, last, 2, len(compressed));
+        for b in compressed {
+          out.push(b);
+        }
+      } else {
+        _pushBlockHeader(out, last, 0, chunk);
+        var i = 0;
+        while (i < chunk) {
+          out.push(data[pos + i]);
+          i = i + 1;
+        }
       }
     }
     pos = pos + chunk;
@@ -664,14 +672,27 @@ fn _readHuffman(data: array, start: int, end: int): map {
     }
     i = i + 1;
   }
-  let total = 1 << maxWeight;
+  // The table is the smallest power of two that holds every described weight,
+  // and the implicit last symbol takes the slots that are left: a table whose
+  // shortest code is longer than one bit (four equally frequent symbols, say)
+  // does not fill `1 << maxWeight`, and reading it as if it did rejects a
+  // frame `zstd` itself wrote.
+  var total = 1;
+  while (total <= sum) {
+    total = total << 1;
+  }
   let rest = total - sum;
-  if (rest <= 0 || (rest & (rest - 1)) != 0) {
+  if (sum == 0 || rest <= 0 || (rest & (rest - 1)) != 0) {
     panic("std.zstd.decode: corrupt huffman tree");
   }
   weights.push(_highbit(rest) + 1);
-  if (weights[len(weights) - 1] > maxWeight) {
-    maxWeight = weights[len(weights) - 1];
+  maxWeight = _highbit(total);
+  i = 0;
+  while (i < len(weights)) {
+    if (weights[i] > maxWeight) {
+      panic("std.zstd.decode: corrupt huffman tree");
+    }
+    i = i + 1;
   }
   let size = 1 << maxWeight;
   let symbols = [];
@@ -972,4 +993,261 @@ fn _decodeCompressedBlock(data: array, start: int, size: int, out: array, state:
     literalPos = literalPos + 1;
   }
   return end;
+}
+
+// --- The encoder ---
+//
+// A block is compressed only through its **literals** section: the block is
+// written with `Number_of_Sequences = 0`, so its whole content is Huffman-coded
+// literals. The tree travels as the direct weight description (RFC 8878
+// §4.2.1.2), which is possible while the highest symbol is 128 or below and
+// every code is at most 11 bits; anything else stays a raw block, because a
+// frame that grows is worse than one that does not shrink. The Huffman stream
+// is written last symbol first, because the format decodes a bitstream from
+// its end towards its start.
+
+fn _bwNew(): map {
+  return { out: [], container: 0, pos: 0 };
+}
+
+fn _bwAdd(bw: map, value: int, bits: int): void {
+  if (bits == 0) {
+    return;
+  }
+  bw.container = bw.container | ((value & ((1 << bits) - 1)) << bw.pos);
+  bw.pos = bw.pos + bits;
+  while (bw.pos >= 8) {
+    bw.out.push(bw.container & 0xFF);
+    bw.container = bw.container >> 8;
+    bw.pos = bw.pos - 8;
+  }
+}
+
+fn _bwClose(bw: map): array {
+  _bwAdd(bw, 1, 1);
+  if (bw.pos > 0) {
+    bw.out.push(bw.container & 0xFF);
+  }
+  return bw.out;
+}
+
+fn _hufLengths(freq: array): array {
+  let used = [];
+  var i = 0;
+  while (i < 256) {
+    if (freq[i] > 0) {
+      used.push(i);
+    }
+    i = i + 1;
+  }
+  if (len(used) < 2) {
+    return [];
+  }
+  let weights = [];
+  let parent = [];
+  for symbol in used {
+    weights.push(freq[symbol]);
+    parent.push(-1);
+  }
+  var active = [];
+  var node = 0;
+  while (node < len(used)) {
+    active.push(node);
+    node = node + 1;
+  }
+  while (len(active) > 1) {
+    var first = -1;
+    var second = -1;
+    for candidate in active {
+      if (first < 0 || weights[candidate] < weights[first]) {
+        second = first;
+        first = candidate;
+      } else if (second < 0 || weights[candidate] < weights[second]) {
+        second = candidate;
+      }
+    }
+    let merged = len(weights);
+    weights.push(weights[first] + weights[second]);
+    parent.push(-1);
+    parent[first] = merged;
+    parent[second] = merged;
+    let next = [];
+    for candidate in active {
+      if (candidate != first && candidate != second) {
+        next.push(candidate);
+      }
+    }
+    next.push(merged);
+    active = next;
+  }
+  let lengths = [];
+  i = 0;
+  while (i < 256) {
+    lengths.push(0);
+    i = i + 1;
+  }
+  var index = 0;
+  for symbol in used {
+    var depth = 0;
+    var cursor = index;
+    while (parent[cursor] >= 0) {
+      cursor = parent[cursor];
+      depth = depth + 1;
+    }
+    lengths[symbol] = depth;
+    index = index + 1;
+  }
+  return lengths;
+}
+
+// Canonical codes, assigned longest first exactly as the decoder builds its
+// table. The stream is consumed from its end, so writing a code bit by bit
+// hands the decoder its bits in reverse: the value stored here is the code
+// itself, and `_bwAdd` is what puts it in the order the reader undoes.
+fn _hufCodes(lengths: array, maxBits: int): array {
+  let codes = [];
+  var i = 0;
+  while (i < 256) {
+    codes.push(0);
+    i = i + 1;
+  }
+  var code = 0;
+  var weight = 1;
+  while (weight <= maxBits) {
+    var symbol = 0;
+    while (symbol < 256) {
+      if (lengths[symbol] > 0 && maxBits + 1 - lengths[symbol] == weight) {
+        codes[symbol] = code;
+        code = code + 1;
+      }
+      symbol = symbol + 1;
+    }
+    code = code >> 1;
+    weight = weight + 1;
+  }
+  return codes;
+}
+
+fn _hufTree(lengths: array, last: int, maxBits: int): array {
+  let out = [127 + last];
+  var symbol = 0;
+  while (symbol < last) {
+    let weight = lengths[symbol] > 0 ? maxBits + 1 - lengths[symbol] : 0;
+    if ((symbol & 1) == 0) {
+      out.push(weight << 4);
+    } else {
+      out[len(out) - 1] = out[len(out) - 1] | weight;
+    }
+    symbol = symbol + 1;
+  }
+  return out;
+}
+
+fn _hufStream(data: array, from: int, count: int, codes: array, lengths: array): array {
+  let bw = _bwNew();
+  var i = count - 1;
+  while (i >= 0) {
+    let symbol = data[from + i];
+    _bwAdd(bw, codes[symbol], lengths[symbol]);
+    i = i - 1;
+  }
+  return _bwClose(bw);
+}
+
+fn _compressBlock(data: array, from: int, count: int): array {
+  let freq = [];
+  var i = 0;
+  while (i < 256) {
+    freq.push(0);
+    i = i + 1;
+  }
+  i = 0;
+  while (i < count) {
+    freq[data[from + i]] = freq[data[from + i]] + 1;
+    i = i + 1;
+  }
+  var last = -1;
+  i = 0;
+  while (i < 256) {
+    if (freq[i] > 0) {
+      last = i;
+    }
+    i = i + 1;
+  }
+  if (last < 1 || last > 128) {
+    return [];
+  }
+  let lengths = _hufLengths(freq);
+  if (len(lengths) == 0) {
+    return [];
+  }
+  var maxBits = 0;
+  i = 0;
+  while (i < 256) {
+    if (lengths[i] > maxBits) {
+      maxBits = lengths[i];
+    }
+    i = i + 1;
+  }
+  if (maxBits > 11) {
+    return [];
+  }
+  let codes = _hufCodes(lengths, maxBits);
+  let tree = _hufTree(lengths, last, maxBits);
+
+  // One stream when the sizes fit their ten bits, four otherwise.
+  let single = _hufStream(data, from, count, codes, lengths);
+  if (count <= 1023 && len(tree) + len(single) <= 1023) {
+    let total = len(tree) + len(single);
+    let header = 2 | (count << 4) | (total << 14);
+    let out = [header & 0xFF, (header >> 8) & 0xFF, (header >> 16) & 0xFF];
+    for b in tree {
+      out.push(b);
+    }
+    for b in single {
+      out.push(b);
+    }
+    out.push(0);
+    return out;
+  }
+
+  let per = (count + 3) / 4;
+  if (per == 0) {
+    return [];
+  }
+  let lastCount = count - 3 * per;
+  if (lastCount < 1) {
+    return [];
+  }
+  let s1 = _hufStream(data, from, per, codes, lengths);
+  let s2 = _hufStream(data, from + per, per, codes, lengths);
+  let s3 = _hufStream(data, from + 2 * per, per, codes, lengths);
+  let s4 = _hufStream(data, from + 3 * per, lastCount, codes, lengths);
+  let total = len(tree) + 6 + len(s1) + len(s2) + len(s3) + len(s4);
+  if (total > 262143) {
+    return [];
+  }
+  let header = 2 | (3 << 2) | (count << 4) | (total << 22);
+  let out = [header & 0xFF, (header >> 8) & 0xFF, (header >> 16) & 0xFF,
+  (header >> 24) & 0xFF, (header >> 32) & 0xFF];
+  for b in tree {
+    out.push(b);
+  }
+  _push16(out, len(s1));
+  _push16(out, len(s2));
+  _push16(out, len(s3));
+  for b in s1 {
+    out.push(b);
+  }
+  for b in s2 {
+    out.push(b);
+  }
+  for b in s3 {
+    out.push(b);
+  }
+  for b in s4 {
+    out.push(b);
+  }
+  out.push(0);
+  return out;
 }

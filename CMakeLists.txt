@@ -1040,6 +1040,11 @@ if(BUILD_TESTING)
   target_compile_options(lsp_json_test PRIVATE ${OSKEL_WARNINGS})
   add_test(NAME lsp_json_test COMMAND lsp_json_test
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME oskel.check_json
+    COMMAND ${CMAKE_COMMAND}
+      "-DOSKEL=$<TARGET_FILE:oskel>"
+      "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/check_json_case"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_check_json_case.cmake")
   add_test(NAME oskel.fmt_cli
     COMMAND ${CMAKE_COMMAND}
       "-DOSKEL_FMT=$<TARGET_FILE:oskel-fmt>"
@@ -1540,6 +1545,14 @@ if(BUILD_TESTING)
       "-DOSKEL_THEIRS=${CMAKE_CURRENT_SOURCE_DIR}/tests/zstd_interop_theirs.oskl"
       "-DOSKEL_CHECK=${CMAKE_CURRENT_SOURCE_DIR}/tests/check_zstd_interop.py"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_zstd_interop.cmake")
+  # The encoder's frames must decode in the reference implementation, and the
+  # compressible inputs must really shrink.
+  add_test(NAME oskel.zstd_encoder_interop_python
+    COMMAND ${CMAKE_COMMAND}
+      "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+      "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/zstd_encode_interop.oskl"
+      "-DOSKEL_CHECK=${CMAKE_CURRENT_SOURCE_DIR}/tests/check_zstd_encoder_interop.py"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_zstd_encoder_interop.cmake")
   # Python's `xml.etree` is the reference for the XML layer: the same document
   # must produce the same tree, and our serialisation must parse back to it.
   add_test(NAME oskel.xml_interop_python

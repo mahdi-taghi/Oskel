@@ -26,6 +26,37 @@ may change between minor versions.
   the fixture on an arm64 macOS host; the image was also emulated under Unicorn
   and matches the VM byte for byte.
 
+- **`std.zstd` compresses.** `encode` now writes compressed blocks: a block
+  that is not one repeated byte is Huffman-coded as a literals section with
+  `Number_of_Sequences = 0`, with the tree in the direct weight description
+  and one stream for a small block or four for a large one. A block that does
+  not shrink, a block whose highest byte is above 128 (the direct description
+  names at most 129 symbols) and a code longer than 11 bits keep the raw or
+  RLE form, so a frame never grows past its payload plus the framing.
+  `tests/check_zstd_encoder_interop.py` decompresses every frame with Python's
+  `zstandard`.
+
+- **`oskel -c --json`, a structured check report.** `--check --json` prints one
+  object to stdout -- `{ok, file, diagnostics:[{file, line, column, severity,
+  code, message}]}` -- instead of the text report, with the same exit codes
+  (0 clean, 65 compile error) and a usage error (64) when `--json` comes
+  without `--check`. The column stays the compiler's UTF-8 byte column. The VS
+  Code extension now runs `-c --json` and falls back to the stderr parser when
+  the output is not the document (an engine that predates the flag), so the
+  diagnostic carries `Diagnostic.code` and a tool can select it without
+  matching its prose. `tests/run_check_json_case.cmake` pins the document.
+- **Every diagnostic carries a stable code.** The `code` field of
+  `CompileError` and `Warning` now comes from a closed vocabulary in
+  `src/core/errors.h` (`diag::`): the errors are `syntax`, `lex`, `semantic`,
+  `unknown-name`, `unknown-type`, `arity`, `not-assignable`,
+  `duplicate-declaration`, `unsupported`, `constant`, `module` and `internal`,
+  and the warnings `unused-must-use`, `deprecated`, `no-such-field`,
+  `duplicate-case` and `int-overflow`. A `CompileError` raised without a
+  code is `syntax`, because the parser owns most of the sites; `Compiler::fail`
+  defaults to `semantic` and the lexer passes `lex`, and the actionable
+  families are named where they are raised. The vocabulary is documented in
+  `docs/language.md` beside the JSON report.
+
 - **`std.ui` reactivity: signals, computed values and effects.** `ui.signal`
   holds mutable state, `ui.computed` a lazily memoized derived value and
   `ui.effect` a side effect; dependency tracking is automatic, `ui.flush` runs
@@ -36,6 +67,7 @@ may change between minor versions.
   (`tests/native_build_ui_reactive.oskl`, `oskel.build_binary_ui_reactive`,
   `oskel.build_wasm_ui_reactive`); `examples/ui/reactive.oskl` is the counter
   reference.
+
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
   comments, processing instructions, a `DOCTYPE` and `CDATA`, decodes the
@@ -1135,6 +1167,13 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
+- **`std.zstd.decode` reads a Huffman table whose shortest code is longer than
+  one bit.** The table log was taken from the largest weight instead of the
+  smallest power of two that holds the described weights, so a frame `zstd`
+  itself writes for four equally frequent symbols (every weight 1) was
+  rejected as `corrupt huffman tree`. The regression is pinned by the
+  equal-frequency case in `tests/144_std_zstd.oskl`.
+
 - **The Windows CI job no longer fails on line endings.** Every text file is
   checked out with LF (`.gitattributes`), because `oskel fmt --check` treats a
   CRLF file as one it would rewrite and `std_docs` compares the committed
