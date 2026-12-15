@@ -508,6 +508,27 @@ fn testToastStack(): void {
   assert(third.visible);
   assertEq(third.y, 10);
 
+  let pauseStack = ui.ToastStack(1);
+  let pauseRoot = ui.Window("Pause", 300, 200, ui.Text("body", 14));
+  _ = pauseRoot.withOverlay(pauseStack, 0, 0);
+  ui.layout(pauseRoot, 300, 200);
+  let pausedToast = pauseStack.push("Paused", "info", 1000);
+  ui.layout(pauseRoot, 300, 200);
+  assert(!pausedToast.paused);
+  assert(ui.pointerMove(pauseRoot, pausedToast.x + pausedToast.w / 2,
+  pausedToast.y + pausedToast.h / 2));
+  _ = pauseStack.tick();
+  assertEq(pausedToast.hovered, true);
+  assertEq(pausedToast.paused, true);
+  assert(!pausedToast.tickAt(pausedToast.shownAt + 5.0));
+  assert(pausedToast.visible);
+  _ = ui.pointerMove(pauseRoot, -1, -1);
+  _ = pauseStack.tick();
+  assertEq(pausedToast.hovered, false);
+  assertEq(pausedToast.paused, false);
+  assert(pausedToast.tickAt(pausedToast.shownAt + 2.0));
+  assert(!pausedToast.visible);
+
   stack.withPlacement("bottom-right");
   _ = stack.push("Bottom", "info", 0);
   ui.layout(root, 300, 200);

@@ -18,6 +18,7 @@ class ToastStack extends layout.Overlay {
   margin: int = 16;
   width: int = 300;
   placement: string = "top-right";
+  pauseOnHover: bool = true;
 
   /** Creates a stack that shows at most `visible` toasts. */
   fn init(visible: int) {
@@ -56,6 +57,17 @@ class ToastStack extends layout.Overlay {
     placement == "top-center" || placement == "bottom-left" ||
     placement == "bottom-right" || placement == "bottom-center") {
       self.placement = placement;
+    }
+    return self;
+  }
+
+  /** Returns the stack pausing countdowns while a toast is hovered. */
+  fn withPauseOnHover(enabled: bool) {
+    self.pauseOnHover = enabled;
+    if (!enabled) {
+      for toast in self.children {
+        _ = toast.withPaused(false);
+      }
     }
     return self;
   }
@@ -131,12 +143,42 @@ class ToastStack extends layout.Overlay {
   fn tick(): bool {
     var changed = false;
     for toast in self.children {
+      _ = toast.withPaused(self.pauseOnHover && toast.hovered);
       if (toast.tick()) {
         changed = true;
       }
     }
     if (self._trim()) {
       changed = true;
+    }
+    return changed;
+  }
+
+  /** Returns the stack when `x, y` is inside a visible toast. */
+  fn hitTest(x: int, y: int) {
+    var i = len(self.children) - 1;
+    while (i >= 0) {
+      let toast = self.children[i];
+      if (toast.visible && toast.contains(x, y)) {
+        return self;
+      }
+      i = i - 1;
+    }
+    return nil;
+  }
+
+  /** Updates the hovered toast for `x, y`; true when it changed. */
+  fn setHover(x: int, y: int): bool {
+    var changed = false;
+    if (super.setHover(x, y)) {
+      changed = true;
+    }
+    for toast in self.children {
+      let next = toast.visible && toast.contains(x, y);
+      if (toast.hovered != next) {
+        toast.hovered = next;
+        changed = true;
+      }
     }
     return changed;
   }
