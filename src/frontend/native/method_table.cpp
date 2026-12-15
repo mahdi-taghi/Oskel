@@ -101,8 +101,15 @@ bool analyzeMethodBuilder(const Bytecode& proto, MethodTableShape& out) {
         }
         if (in.b < 0 || static_cast<std::size_t>(in.b) >= proto.children.size()) return false;
         const Bytecode* method = proto.children[static_cast<std::size_t>(in.b)].get();
-        if (method == nullptr || method->variadic || method->upvalues.size() != 1 ||
-            !method->upvalues[0].inParentLocal || method->upvalues[0].index != 0) {
+        // A body that never mentions `self` captures nothing, so it takes no
+        // upvalue and there is no receiver to bind: the table can still be
+        // shared. Requiring exactly one upvalue made one factory method
+        // (`fn make(): P { return P(); }`) cost the whole class its shared
+        // table, and every instance then rebuilt the N method closures.
+        if (method == nullptr || method->variadic) return false;
+        if (!method->upvalues.empty() &&
+            (method->upvalues.size() != 1 || !method->upvalues[0].inParentLocal ||
+             method->upvalues[0].index != 0)) {
           return false;
         }
         const Value& key = proto.constants.at(static_cast<std::size_t>(-store.c - 1));

@@ -23,6 +23,7 @@
 #include "frontend/parser.h"
 #include "native/codegen.h"
 #include "native/lower.h"
+#include "native/method_table.h"
 #include "native/target.h"
 #include "native/value.h"
 
@@ -122,6 +123,37 @@ static void testDiagnosticsAreOptIn() {
                                     LinkMode::Freestanding, DebugSource{"prog.oskl", ""})
                              .code,
         "with a source path the line numbers must reach the image");
+}
+
+// A method body that never mentions `self` captures nothing, so it cannot be
+// rebound and must not disqualify the class's shared table. Requiring exactly
+// one upvalue per body did disqualify it: one factory method (`fn make(): P`)
+// sent every instance back to a per-instance table, and each construction then
+// rebuilt the N method closures -- 2.8x the construction, measured.
+static void testSelfLessMethodKeepsTheTableShareable() {
+  auto tokens =
+      lex("class P {\n"
+          "  x: int;\n"
+          "  fn make(n: int): P { return P(n); }\n"
+          "  fn get(): int { return self.x; }\n"
+          "}\n");
+  Parser parser(std::move(tokens), "<lower-test>");
+  const Bytecode chunk = compileLoose(parser.parseProgram());
+  MethodTableShape shape;
+  bool analysed = false;
+  std::vector<const Bytecode*> pending{&chunk};
+  while (!pending.empty()) {
+    const Bytecode* proto = pending.back();
+    pending.pop_back();
+    if (proto->name == "$class$methods$P") analysed = analyzeMethodBuilder(*proto, shape);
+    for (const std::shared_ptr<Bytecode>& child : proto->children) {
+      if (child) pending.push_back(child.get());
+    }
+  }
+  check(analysed, "a builder with a self-less method is recognised as a table");
+  check(shape.methods.size() == 2, "both methods are in the recognised table");
+  check(analysed && isShareableTable(shape, memberNamesReadAsValue(chunk)),
+        "a self-less method does not disqualify the shared table");
 }
 
 static void testImageIsSelfContained() {
@@ -1364,6 +1396,7 @@ static void testExecCompiledCapture() {
 #endif  // LOWER_EXEC_TESTS
 
 int main() {
+  testSelfLessMethodKeepsTheTableShareable();
   testDiagnosticsAreOptIn();
   testImageIsSelfContained();
   testMemSizeSeededEverywhere();

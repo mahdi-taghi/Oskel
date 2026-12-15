@@ -9,6 +9,20 @@ may change between minor versions.
 
 ## [Unreleased]
 
+### Fixed
+- **One method that never mentions `self` no longer costs a class its shared
+  method table.** `analyzeMethodBuilder` required every method body to carry
+  exactly one upvalue (the receiver), so a single factory method
+  (`fn make(): P { return P(); }`) -- or any method that only uses its
+  parameters -- sent the class back to a per-instance table and every
+  construction rebuilt the N method closures. A body that captures nothing is
+  now accepted: it is stored as-is, and the receiver the unbound call appends
+  is a slot it never reads. 200 000 constructions of a two-field class with one
+  self-less method went from 37.8 ms to 13.9 ms, and a six-method class from
+  53.0 ms to 13.0 ms, with identical output. Fixtures:
+  `tests/102_shared_method_table.oskl` (`Constant`, `Factory`) and
+  `lower_test`'s `testSelfLessMethodKeepsTheTableShareable`.
+
 ### Added
 - **`std.collections`: AVL trees, graphs and thread-safe collections.**
   `SortedSet`/`SortedMap` now use an AVL tree, so insertion, removal and lookup
