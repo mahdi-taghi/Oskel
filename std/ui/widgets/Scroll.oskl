@@ -100,6 +100,9 @@ class Scroll extends Component {
     if (self.horizontal && self.contentWidth > childWidth) {
       childWidth = self.contentWidth;
     }
+    // The child is translated by the scroll offset; its visible window is the
+    // scroll's own frame, so a virtualized List can skip the rows outside it.
+    _ = self.child.withVisibleRange(self.y, self.h);
     self.child.place(x - self.offsetX, y - self.offset, childWidth,
     self.contentHeight, measure);
     return self;

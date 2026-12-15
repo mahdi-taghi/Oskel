@@ -28,6 +28,8 @@ and Home/End jump to the ends. `onChange(page)` runs on every change.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `page: int`
 - `pageCount: int`
 - `onChange: function`
@@ -69,6 +71,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 

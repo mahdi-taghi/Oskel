@@ -28,6 +28,12 @@ class Component implements contracts.Widget {
   viewW: int = 0;
   viewH: int = 0;
   radius: int = 0;
+  // Window-relative rectangle of the clipping ancestor that owns this
+  // widget. A zero height means "no clipping information", so a standalone
+  // widget paints all of itself. A `Scroll` sets it on its content, and the
+  // containers pass it down, so a virtualized `List` can skip hidden rows.
+  visibleY: int = 0;
+  visibleH: int = 0;
 
   /** Creates the component. */
   fn init() {}
@@ -72,6 +78,13 @@ class Component implements contracts.Widget {
   /** Returns the component with `radius` pixels of corner rounding. */
   fn withRadius(radius: int) {
     self.radius = radius > 0 ? radius : 0;
+    return self;
+  }
+
+  /** Returns the component with the visible range of its clipping ancestor. */
+  fn withVisibleRange(y: int, h: int) {
+    self.visibleY = y;
+    self.visibleH = h;
     return self;
   }
 

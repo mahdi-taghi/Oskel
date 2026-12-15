@@ -52,6 +52,7 @@ class Row extends Component {
       if (childWidth > remaining) {
         childWidth = remaining;
       }
+      internal.inheritViewport(self, child);
       child.place(cursor, y, childWidth, h, measure);
       cursor = cursor + childWidth + self.gap;
       remaining = remaining - childWidth - self.gap;

@@ -19,6 +19,8 @@ the facade never re-exports it.
 
 ### `max(a: any, b: any): any`
 
+### `inheritViewport(parent: any, child: any): void`
+
 ### `fixedAdvance(text: string, size: int): int`
 
 ### `wrapText(content: string, size: int, maxWidth: int, measure: function): array`

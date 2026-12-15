@@ -29,6 +29,8 @@ user input; a headless test can call `tick()` directly.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `size: int`
 - `gap: int`
 - `frame: int`
@@ -56,6 +58,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 

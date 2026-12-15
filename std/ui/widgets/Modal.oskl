@@ -165,6 +165,7 @@ class Modal extends Component implements contracts.Interactive {
     if (innerH < 0) {
       innerH = 0;
     }
+    internal.inheritViewport(self, self.child);
     self.child.place(self.cardX + self.padding,
     self.cardY + self.titleHeight + self.padding,
     innerW, innerH, measure);
