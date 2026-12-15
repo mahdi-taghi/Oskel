@@ -72,9 +72,21 @@ may change between minor versions.
   `Scroll` (directly or through a plain container) now paints only the rows
   inside the visible viewport. A 100 000-row list costs the viewport, not the
   data, and `itemAt(index)` reads any row. A standalone list keeps painting
-  every row. Fixtures: `tests/native_build_ui_virtual_list.oskl`,
+  every row. A `Scroll` nested inside another now intersects its child's
+  visible range with the inherited one, so a list that an outer scroll has
+  not reached builds no rows and one that is partly clipped builds only the
+  intersection. Fixtures: `tests/native_build_ui_virtual_list.oskl`,
   `oskel.build_binary_ui_virtual_list` and
   `oskel.build_wasm_ui_virtual_list`.
+- **`std.ui`: virtualized `Table` and culled `TreeView`.**
+  `Table.withRowBuilder(count, builder)` builds one cell array per visible row,
+  and both `Table` and `TreeView` paint only the rows inside their `Scroll`
+  viewport; the tree still flattens its nodes, but its display list is bounded
+  by the viewport. Sorting and editing stay on the array form of a table.
+  Fixtures: `tests/native_build_ui_virtual_views.oskl`,
+  `oskel.build_binary_ui_virtual_views` and
+  `oskel.build_wasm_ui_virtual_views`.
+
 - **`std.ui`: event routing and bubbling.** `Component.on(kind, fn)` installs a
   handler and `off` removes it; a pointer event captures from the root to the
   hit widget, runs the target, then bubbles back. `Event.stopPropagation()` ends
