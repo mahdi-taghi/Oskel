@@ -316,7 +316,8 @@ static void testProgram() {
   check(!helloImage.text.empty(), "the hello program lowers to code");
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
-  check(helloImage.externals.size() == 21, "the hello program imports twenty-one libSystem symbols");
+  check(helloImage.externals.size() == 24,
+        "the hello program imports twenty-four libSystem symbols");
   bool hasWrite = false;
   bool hasExit = false;
   bool hasMalloc = false;
@@ -712,6 +713,39 @@ static void testProgram() {
   check(read32(repeatReverseExecutable, 12) == 2u, "the repeat/reversed image is MH_EXECUTE");
   runImage(repeatReverseExecutable, "ababab\n\noll\xC3\xA9h\ncba\n",
            "string repeat/reversed match the VM");
+  const Bytecode trim = compileSource(
+      "print(\"  hi  \".trim());\n"
+      "print(\"  hi  \".trimStart());\n"
+      "print(\"  hi  \".trimEnd());\n"
+      "print(\"   \".trim());\n"
+      "print(\"h\xC3\xA9llo \xE3\x80\x80\".trim());\n");
+  const arm64::Arm64Image trimImage = arm64::lowerArm64Program(trim);
+  const std::vector<std::uint8_t> trimExecutable = linkProgram(trimImage);
+  check(read32(trimExecutable, 12) == 2u, "the trim image is MH_EXECUTE");
+  runImage(trimExecutable, "hi\nhi  \n  hi\n\nh\xC3\xA9llo\n",
+           "string trim/trimStart/trimEnd match the VM");
+  const Bytecode substr = compileSource(
+      "print(\"h\xC3\xA9llo\".substr(1));\n"
+      "print(\"h\xC3\xA9llo\".substr(1, 3));\n"
+      "print(\"h\xC3\xA9llo\".substr(-2));\n"
+      "print(\"h\xC3\xA9llo\".substr(10));\n"
+      "print(\"h\xC3\xA9llo\".substr(0, 100));\n");
+  const arm64::Arm64Image substrImage = arm64::lowerArm64Program(substr);
+  const std::vector<std::uint8_t> substrExecutable = linkProgram(substrImage);
+  check(read32(substrExecutable, 12) == 2u, "the substr image is MH_EXECUTE");
+  runImage(substrExecutable, "\xC3\xA9llo\n\xC3\xA9ll\nlo\n\nh\xC3\xA9llo\n",
+           "string substr matches the VM");
+  const Bytecode chars = compileSource(
+      "let cs = \"h\xC3\xA9llo\".chars();\n"
+      "print(cs[0]);\n"
+      "print(cs[1]);\n"
+      "print(cs[4]);\n"
+      "let a = \"abc\".chars();\n"
+      "print(a[2]);\n");
+  const arm64::Arm64Image charsImage = arm64::lowerArm64Program(chars);
+  const std::vector<std::uint8_t> charsExecutable = linkProgram(charsImage);
+  check(read32(charsExecutable, 12) == 2u, "the chars image is MH_EXECUTE");
+  runImage(charsExecutable, "h\n\xC3\xA9\no\nc\n", "string chars matches the VM");
 #endif
 }
 
