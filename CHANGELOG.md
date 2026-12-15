@@ -10,6 +10,11 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Fixed
+- **`std/ui.oskl` is formatted again.** The wrapped `if` that dispatches
+  typeahead to `Menu`/`ContextMenu`/`MenuBar` landed with a hand-indented
+  continuation line, so `oskel.fmt_corpus` failed on `main`; the corpus style
+  puts the continuation at the statement's own indentation (`std/ini.oskl`
+  and `std/sql.oskl` show the same shape).
 - **One method that never mentions `self` no longer costs a class its shared
   method table.** `analyzeMethodBuilder` required every method body to carry
   exactly one upvalue (the receiver), so a single factory method
