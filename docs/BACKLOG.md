@@ -688,12 +688,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     local. The local registry already publishes and yanks; the missing decision
     is the trust model, not the code.
 
-20. **[P3]** `oskelp build` has no debug/release distinction because the AOT
-    backend has no optimization level (item 13), and a `--release` that changed
-    nothing would be a cosmetic lie. State it prominently in `docs/oskelp.md`: a
-    Cargo user expects `--release`, and an absent flag is better than a silent
-    no-op one, but only if the absence is documented.
-
 21. **[P2]** The §6 async, JIT (PHASE 14) and own-linker (PHASE 10.3) items are
     design diaries -- measurements, reverted experiments, traps and future work
     -- not actionable backlog entries. Move the narrative to `docs/` (the

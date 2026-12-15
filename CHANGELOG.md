@@ -1175,6 +1175,15 @@ may change between minor versions.
   way.
 
 ### Changed
+- **`oskelp` states that there is one build profile.** A Cargo user looks for
+  `--release` by habit, and the flag is deliberately absent: the AOT backend has
+  no optimization level to select, so `target/<name>` is the same image either
+  way and a no-op flag would be a cosmetic lie. `oskelp --help` now says so
+  outright, `docs/oskelp.md` gained a **Build profiles** section (linked from
+  `oskelp build` and from *Current limitations*), and
+  `tests/run_oskelp_case.cmake` pins the wording, so the explanation cannot
+  disappear while the flag stays absent.
+
 - **The Oskel corpus is formatted, and the suite enforces it.** `std`,
   `examples` and `tools/oskelp/src` were reformatted with `oskel-fmt` in one
   whitespace-only commit, and CTest `oskel.fmt_corpus` now runs

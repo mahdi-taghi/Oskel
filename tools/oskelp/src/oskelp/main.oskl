@@ -66,6 +66,9 @@ fn _usageLines(): array {
   lines.push("`oskelp build` compiles the project's entry point to a native binary;");
   lines.push("`oskelp run` runs it on the VM unless --native is given. Both resolve the");
   lines.push("dependencies in oskel.toml and materialise them under .oskel/deps.");
+  lines.push("There is one build profile: no --release and no --debug, because the AOT");
+  lines.push("backend has no optimization level to select and target/<name> is the same");
+  lines.push("image either way.");
   lines.push("`oskelp bench` runs the programs under benches/ and reports their best");
   lines.push("wall-clock time; --iterations repeats each one before the best is kept.");
   lines.push("`oskelp metadata` prints the workspace, packages, targets and resolved");
