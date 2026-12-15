@@ -25,6 +25,19 @@ socket reads over the same hook (`std.internal.net_async`).
 `DEVELOPMENT.md` §PHASE 11 is the current status; this page is the design
 record for the slices that follow.
 
+## Atomic follow-ups
+
+Nothing in the slices below is open. Two boundaries are deliberate, and a
+change that crosses one needs its own design:
+
+- **Descriptor readiness on bare metal and WebAssembly.** Neither target has a
+  descriptor source, so `$wait` parks the timer and reports a descriptor set
+  (bare metal as a runtime error, WebAssembly as unsupported). A program that
+  needs one belongs on a hosted target.
+- **`async fn` is cooperative, not threaded.** `std.thread` (PHASE 15) is the
+  real-thread layer and shares nothing with the scheduler; there is no plan to
+  merge them.
+
 ---
 
 ## 1. Goal
@@ -369,7 +382,7 @@ the first candidate is a retirement, not a 41st opcode.
 | 11.2.6a | ✅ Async lambdas, `then`/`catch` chaining, `joinAll`/`allFutures`/`race` | An async lambda may await; a chain flattens an async callback; join and race return the expected values on VM/AOT/WASM (`tests/127_async_surface.oskl`) |
 | 11.2.6b | ✅ (foundation) Hosted POSIX TCP sockets in `std.internal.net` | The synchronous binding works on a hosted POSIX host (`tests/131_net_sockets.oskl`); driving it from the loop is 11.2.6d's read |
 | 11.2.6c | ✅ Event loop: the drain loop parks in the host hook; `$wait(fds, timeoutMs)` covers the timer and descriptor readiness; `awaitReady(f, timeoutMs)` | A sleeping task costs no CPU (the step count proves it), a regular file reports readable, and VM/AOT agree (`tests/73_async_event_loop.oskl`, `tests/native_build_async_event_loop.oskl`); Windows waits on kernel handles and the WASM host parks the timer in `oskel.sleep` (`tests/native_build_async_event_loop_wasm.oskl`) |
-| 11.2.6d | ✅ Asynchronous I/O: a socket read awaits instead of blocking | `std.internal.net_async.recvSome`/`recvExact` await `awaitReady` on the raw descriptor; the timeout, a two-piece reply and EOF pass on the VM and the hosted binary (`tests/134_net_async.oskl`); the bare-metal/wasm descriptor bindings remain open (BACKLOG §6 item 32) |
+| 11.2.6d | ✅ Asynchronous I/O: a socket read awaits instead of blocking | `std.internal.net_async.recvSome`/`recvExact` await `awaitReady` on the raw descriptor; the timeout, a two-piece reply and EOF pass on the VM and the hosted binary (`tests/134_net_async.oskl`); the bare-metal/wasm descriptor bindings stay open by design (no descriptor source) |
 
 11.2.1 is deliberately separate: it fixes the opaque-value contract and gives
 the scheduler a real `pending` state without requiring the control-flow
