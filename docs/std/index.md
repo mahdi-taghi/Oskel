@@ -6,7 +6,11 @@
 - [std.collections](std.collections.md) — Standard library: array helpers and collection classes.
 - [std.collections.Bag](std.collections.Bag.md) — `std.collections.Bag` is a class module: one file, one public class.
 - [std.collections.BitSet](std.collections.BitSet.md) — `std.collections.BitSet` is a class module: one file, one public class.
+- [std.collections.BlockingQueue](std.collections.BlockingQueue.md) — `std.collections.BlockingQueue` is a class module: one file, one public class.
+- [std.collections.ConcurrentMap](std.collections.ConcurrentMap.md) — `std.collections.ConcurrentMap` is a class module: one file, one public class.
 - [std.collections.Deque](std.collections.Deque.md) — `std.collections.Deque` is a class module: one file, one public class.
+- [std.collections.Digraph](std.collections.Digraph.md) — `std.collections.Digraph` is a class module: one file, one public class.
+- [std.collections.Graph](std.collections.Graph.md) — `std.collections.Graph` is a class module: one file, one public class.
 - [std.collections.LinkedList](std.collections.LinkedList.md) — `std.collections.LinkedList` is a class module: one file, one public class.
 - [std.collections.LruCache](std.collections.LruCache.md) — `std.collections.LruCache` is a class module: one file, one public class.
 - [std.collections.MultiMap](std.collections.MultiMap.md) — `std.collections.MultiMap` is a class module: one file, one public class.
@@ -14,11 +18,16 @@
 - [std.collections.Queue](std.collections.Queue.md) — `std.collections.Queue` is a class module: one file, one public class.
 - [std.collections.RingBuffer](std.collections.RingBuffer.md) — `std.collections.RingBuffer` is a class module: one file, one public class.
 - [std.collections.Set](std.collections.Set.md) — `std.collections.Set` is a class module: one file, one public class.
+- [std.collections.SortedBag](std.collections.SortedBag.md) — `std.collections.SortedBag` is a class module: one file, one public class.
 - [std.collections.SortedMap](std.collections.SortedMap.md) — `std.collections.SortedMap` is a class module: one file, one public class.
 - [std.collections.SortedSet](std.collections.SortedSet.md) — `std.collections.SortedSet` is a class module: one file, one public class.
 - [std.collections.Stack](std.collections.Stack.md) — `std.collections.Stack` is a class module: one file, one public class.
+- [std.collections.TreeBag](std.collections.TreeBag.md) — `std.collections.TreeBag` is a class module: one file, one public class.
+- [std.collections.TreeMap](std.collections.TreeMap.md) — `std.collections.TreeMap` is a class module: one file, one public class.
+- [std.collections.TreeSet](std.collections.TreeSet.md) — `std.collections.TreeSet` is a class module: one file, one public class.
 - [std.collections.Trie](std.collections.Trie.md) — `std.collections.Trie` is a class module: one file, one public class.
 - [std.collections.UnionFind](std.collections.UnionFind.md) — `std.collections.UnionFind` is a class module: one file, one public class.
+- [std.collections.concurrent](std.collections.concurrent.md) — `std.collections.concurrent` is the thread-safe collection facade.
 - [std.collections.key](std.collections.key.md) — Internal key codec for the `std.collections` classes.
 - [std.compress](std.compress.md) — Standard library: DEFLATE, zlib and gzip.
 - [std.csv](std.csv.md) — Standard library: CSV (RFC 4180) parsing and serialization.
@@ -161,6 +170,7 @@
 - [std.ui.widgets.TimePicker](std.ui.widgets.TimePicker.md) — `std.ui.widgets.TimePicker` is a class module: one file, one public class.
 - [std.ui.widgets.Timeline](std.ui.widgets.Timeline.md) — `std.ui.widgets.Timeline` is a class module: one file, one public class.
 - [std.ui.widgets.Toast](std.ui.widgets.Toast.md) — `std.ui.widgets.Toast` is a class module: one file, one public class.
+- [std.ui.widgets.ToastStack](std.ui.widgets.ToastStack.md) — `std.ui.widgets.ToastStack` is a class module: one file, one public class.
 - [std.ui.widgets.ToggleButton](std.ui.widgets.ToggleButton.md) — `std.ui.widgets.ToggleButton` is a class module: one file, one public class.
 - [std.ui.widgets.Toolbar](std.ui.widgets.Toolbar.md) — `std.ui.widgets.Toolbar` is a class module: one file, one public class.
 - [std.ui.widgets.Tooltip](std.ui.widgets.Tooltip.md) — `std.ui.widgets.Tooltip` is a class module: one file, one public class.

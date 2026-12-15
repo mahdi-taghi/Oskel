@@ -120,6 +120,9 @@ EXAMPLES = [
     ("menubar_typeahead", ROOT / "examples/ui/menubar_typeahead.oskl",
      "Oskel menu bar typeahead",
      ROOT / "examples/ui/screenshots/menubar_typeahead.png"),
+    ("toast_pause", ROOT / "examples/ui/toast_pause.oskl",
+     "Oskel toast pause",
+     ROOT / "examples/ui/screenshots/toast_pause.png"),
     ("context_menu", ROOT / "examples/ui/context_menu.oskl",
      "Oskel context menu",
      ROOT / "examples/ui/screenshots/context_menu.png"),
@@ -141,6 +144,10 @@ GIFS = {
         ROOT / "examples/ui/menubar_typeahead.oskl",
         ROOT / "examples/ui/screenshots/menubar_typeahead.gif",
         (0, 1, 2, 1, 3, 0),
+    "toast_pause": (
+        ROOT / "examples/ui/toast_pause.oskl",
+        ROOT / "examples/ui/screenshots/toast_pause.gif",
+        (0, 1, 2, 1, 0),
     ),
     "input_scroll": (
         ROOT / "examples/ui/input_scroll.oskl",

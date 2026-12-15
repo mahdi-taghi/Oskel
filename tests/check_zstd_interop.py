@@ -25,6 +25,13 @@ assert d.decompress(ours["empty"]) == b""
 assert d.decompress(ours["zeros"]) == b"\x07" * 5000
 assert d.decompress(ours["bytes"]) == bytes(range(256))
 
+# A tree whose alphabet runs past symbol 128 is described by FSE-coded
+# weights, the path no level-1 frame below reaches. The skewed payload is the
+# one that exposed a reader assembling the weights' bits low-first.
+import random
+
+WIDE = bytes(random.Random(7).choices(range(256), weights=[200] * 20 + [1] * 236, k=6000))
+
 c = zstandard.ZstdCompressor(level=1, write_checksum=True, write_content_size=True)
 random = os.urandom(8192)
 other = os.urandom(4096)
@@ -34,8 +41,10 @@ cases = {
     "concat": c.compress(random) + c.compress(other),
 }
 compressed = c.compress(TEXT)
+wide = zstandard.ZstdCompressor(level=19).compress(WIDE)
 stdin = "".join("%s:%s\n" % (k, v.hex()) for k, v in cases.items())
 stdin += "text:%s\n" % compressed.hex()
+stdin += "wide:%s\n" % wide.hex()
 out = run(THEIRS, stdin.encode()).stdout.decode().splitlines()
 results = {}
 for line in out:
@@ -55,4 +64,7 @@ for name, payload in expected.items():
 status, value = results["text"]
 assert status == "ok", results["text"]
 assert bytes.fromhex(value) == TEXT
+status, value = results["wide"]
+assert status == "ok", results["wide"]
+assert bytes.fromhex(value) == WIDE
 print("zstd interop ok")

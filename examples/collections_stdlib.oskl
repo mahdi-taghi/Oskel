@@ -174,3 +174,25 @@ print("uf      = connected=${uf.connected("a", "c")} groups=${uf.groups()}");
 let bits = BitSet();
 bits.add(3).add(7).add(40);
 print("bits    = ${bits.toArray()} count=${bits.count()}");
+
+// --- trees, graphs and sorted bags -----------------------------------------
+
+let treeSet = TreeSet((a: any, b: any) => a < b);
+treeSet.addAll([3, 1, 2, 1]);
+print("treeSet = ${treeSet.toArray()} height=${treeSet.height()}");
+
+let treeMap = TreeMap((a: any, b: any) => a < b);
+treeMap.put("b", 2).put("a", 1).put("c", 3);
+print("treeMap = ${treeMap.keys()} ${treeMap.values()}");
+
+let sortedBag = SortedBag((a: any, b: any) => a < b);
+sortedBag.add(3).add(1).add(3);
+print("sbag    = ${sortedBag.toArray()} count3=${sortedBag.count(3)}");
+
+let graph = Graph();
+graph.addEdge("a", "b").addEdge("b", "c").addWeightedEdge("a", "c", 5);
+print("graph   = ${graph.bfs("a")} path=${graph.shortestPath("a", "c")}");
+
+let digraph = Digraph();
+digraph.addEdge("a", "b").addEdge("a", "c").addEdge("b", "d").addEdge("c", "d");
+print("digraph = ${digraph.topologicalSort()} in(d)=${digraph.inNeighbors("d")}");
