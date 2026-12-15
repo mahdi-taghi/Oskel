@@ -294,7 +294,7 @@ writing it through a null block is what crashed those images.
 | `examples/osklog --count`, 1M JSON lines | ~10 MB | ~10 MB (was 1.08 GB) |
 | 1M-iteration streaming loop, ~260 B per turn | 5.4 MB | 5.4 MB |
 | Loop building ~1.4 MB per iteration, keeping a length | 5.2 MB | 5.2 MB (was 258.8 MB) |
-| 300 000 interpolated strings into one global | 5.5 MB | 5.3 MB |
+| 300 000 interpolated strings into one global | 5.5 MB | 5.4 MB |
 | `str(bigArray)` called 200 times | — | ~8 MB (was ~1 GB, and failed to map) |
 
 The last two rows are the collector doing its job where the static analysis
