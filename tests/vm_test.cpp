@@ -2966,6 +2966,23 @@ void testPlatformOpenMode() {
 #endif
 }
 
+void testCyclicEquality() {
+  // A self-referential array compares coinductively: it is equal to itself and
+  // to an isomorphic cycle, and the visited set keeps the check linear in the
+  // number of containers instead of the old O(n^2) linear scan.
+  ArrayPtr a = makeArray();
+  a->items.push_back(Value(a));
+  ArrayPtr b = makeArray();
+  b->items.push_back(Value(b));
+  assert(Value(a).equals(Value(a)));
+  assert(Value(a).equals(Value(b)));
+  ArrayPtr flat = makeArray({Value(1)});
+  assert(!Value(a).equals(Value(flat)));
+  // Break the cycles so the refcount, not only the collector, frees the arrays.
+  a->items.clear();
+  b->items.clear();
+}
+
 int main() {
   testIntegerArithmetic();
   testFloatArithmetic();
@@ -2979,6 +2996,7 @@ int main() {
   testNilAndBoolLiterals();
   testUnaryOperators();
   testComparisons();
+  testCyclicEquality();
   testPrint();
   testPrintUsesInjectedPlatform();
   testBuiltinIoUsesInjectedPlatform();

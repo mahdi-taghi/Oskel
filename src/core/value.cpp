@@ -43,13 +43,11 @@ bool Value::truthy() const {
 }
 
 bool Value::equals(const Value& other) const {
-  std::vector<std::pair<const RefCounted*, const RefCounted*>> visited;
+  EqualityVisited visited;
   return equalsImpl(other, visited);
 }
 
-bool Value::equalsImpl(
-    const Value& other,
-    std::vector<std::pair<const RefCounted*, const RefCounted*>>& visited) const {
+bool Value::equalsImpl(const Value& other, EqualityVisited& visited) const {
   if (isNumber() && other.isNumber()) {
     if (isInt() && other.isInt()) return asInt() == other.asInt();
     return number() == other.number();
@@ -77,10 +75,8 @@ bool Value::equalsImpl(
       // forever.
       const RefCounted* self = data.array.get();
       const RefCounted* that = other.data.array.get();
-      for (const auto& pair : visited) {
-        if (pair.first == self && pair.second == that) return true;
-      }
-      visited.emplace_back(self, that);
+      if (visited.count({self, that}) != 0) return true;
+      visited.emplace(self, that);
       const auto& a = arr().items;
       const auto& b = other.arr().items;
       if (a.size() != b.size()) return false;
@@ -101,10 +97,8 @@ bool Value::equalsImpl(
       if (!a.className.empty() || !b.className.empty()) {
         if (a.className != b.className) return false;
       }
-      for (const auto& pair : visited) {
-        if (pair.first == self && pair.second == that) return true;
-      }
-      visited.emplace_back(self, that);
+      if (visited.count({self, that}) != 0) return true;
+      visited.emplace(self, that);
       if (a.size() != b.size()) return false;
       for (const auto& entry : a.entries) {
         const Value* v = b.getCanonical(entry.first);
