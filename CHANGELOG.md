@@ -10,6 +10,12 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **The diagnostic `code` reaches the editor.** `oskel_frontend_check` now
+  carries the file name and the diagnostic `code` in its JSON
+  (`{ok, file, diagnostics:[{file, severity, line, col, code, message}]}`), and
+  both language servers (`_diagnostic` in the Oskel server and `diagnostic` in
+  the C++ one) set `Diagnostic.code`, so an editor on the LSP sees the same
+  stable code an editor on `oskel -c --json` does.
 - **arm64: `repeat` and `reversed`.** `s.repeat(n)` copies the text `n` times
   (a negative count and a result over 64 MiB fail like the VM; an empty receiver
   or a zero count is `""`), and `s.reversed()` reverses the code points, not the
