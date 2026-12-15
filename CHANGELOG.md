@@ -10,6 +10,20 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **A UI tutorial, and the gate that keeps its example compiling.**
+  `docs/tutorial-ui.md` builds `examples/ui/hello.oskl` -- a 42-line window with
+  a heading, two lines of text and a button that counts its clicks -- line by
+  line, the way `docs/tutorial-cli.md` does for the CLI: the three layers
+  (`std.ui` portable, `std.ui.window` presentation, the SDL3/Skia bindings
+  internal), why a handler rebuilds `root.child` and when `ui.bind` is the
+  better answer, how to run it on an installed SDK and as a native binary, and
+  how `--dump` renders the display list with no display -- the path
+  `tools/capture_ui_screenshots.py --only hello` paints into the screenshot the
+  page opens with. The programs under `examples/ui/` are outside the
+  `examples/*.oskl` glob (they need SDL3 to run and cannot be built
+  freestanding), so nothing compiled them; `oskel.check_ui_examples` now runs
+  `oskel -c` over all of them on every platform.
+
 - **Form-wide validation.** `FormField.withValidator(check)` installs a
   callback that receives the child and answers `""` when it passes or the
   message to show; `FormField.validate()` runs it and shows or clears the

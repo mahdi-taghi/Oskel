@@ -197,6 +197,11 @@ inferred (`let x = 5`) or annotated (`let x: int = 5`).
   [What runs where](#what-runs-where-vm-vs-aot),
   [Cross-compilation](#cross-compilation) and the
   [CLI tutorial](docs/tutorial-cli.md).
+- **A window in 42 lines**: `std.ui` builds a widget tree, lays it out and emits
+  a display list that SDL3 and Skia paint; `std.ui.window` owns the window and
+  the event loop, and the widget layer stays pure Oskel so it also builds for
+  WebAssembly. See the [UI tutorial](docs/tutorial-ui.md) and
+  [Declarative UI](docs/ui.md).
 - **Bare-metal target (experimental)**: `oskel build --target
   x86_64-freestanding-sysv` emits a multiboot kernel that boots with no
   operating system underneath, printing to a serial port. It runs under

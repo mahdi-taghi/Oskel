@@ -55,6 +55,8 @@ VCPKG_CACHE = ROOT / ".vcpkg-cache"
 
 # (name, source, window title, output)
 EXAMPLES = [
+    ("hello", ROOT / "examples/ui/hello.oskl", "Hello, Oskel",
+     ROOT / "examples/ui/screenshots/hello.png"),
     ("todo", ROOT / "examples/ui/todo.oskl", "Oskel Todo",
      ROOT / "examples/ui/screenshots/todo.png"),
     ("window", ROOT / "examples/ui/window.oskl", "Oskel UI",
