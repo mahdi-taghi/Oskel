@@ -613,8 +613,8 @@ previous one.
   facade re-exports all twenty-one. `SortedSet`/`SortedMap` and their `Tree`
   spellings use an AVL tree, so insertion, removal and lookup are `O(log n)`;
   `Graph`/`Digraph` cover BFS, DFS, components, topological order and Dijkstra.
-  They are plain Oskel over arrays, maps and closures, so the three engines
-  agree by construction. The scalar-keyed classes (`Set`, `Bag`, `LruCache`,
+  The portable classes are plain Oskel over arrays, maps and closures, so the
+  three engines agree by construction. The scalar-keyed classes (`Set`, `Bag`, `LruCache`,
   `MultiMap`, `UnionFind`, `Graph`, `Digraph`, `ConcurrentMap`) index with a
   private type-tagged key, so `1` and `"1"` are distinct; a container or class
   instance is rejected because a mutable key would invalidate its own index.
