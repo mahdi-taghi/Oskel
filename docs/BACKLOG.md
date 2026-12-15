@@ -1173,62 +1173,34 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     Python at level 19 are the reproduction and `check_zstd_interop.py`'s
     `wide` case pins it.
 
-    **What is left: the count.** Frames whose literals use a large alphabet
-    can still decode *wrong* rather than failing. Reproduction: a 4000-byte
-    payload of `random.Random(11).randrange(128)` at level 19. Its literals
+    **The weight count: fixed.** Frames whose literals use a large alphabet
+    used to decode *wrong* rather than failing. Reproduction: a 4000-byte
+    payload of `random.Random(11).randrange(128)` at level 19, whose literals
     section is `10 10df4b 85ee26c78108` -- a 3-byte table description and a
-    7-byte stream -- and the weights loop returns **120** weights (all 2)
-    where the tree needs 127, so it builds a complete 256-slot table of the
-    wrong symbols and the literals come back wrong with no error at all.
-    `zstd` decodes those weights with `FSE_decompress_wksp`
-    (`lib/common/fse_decompress.c`): four symbols per turn over a sliding
-    64-bit window (`BIT_DStream`), stopping on `BIT_DStream_overflow`
-    (`bitsConsumed > 64`), never on "the first bit past the buffer start" as
-    the loop here does. A first port of that window was tried and **reverted**
-    because it stopped after a handful of symbols and broke the `wide` case:
-    the missing piece is `BIT_reloadDStream`'s partial-slide rule (the third
-    branch, which returns `endOfBuffer` while `ptr` is between `start` and
-    `start+8`), and a port must reproduce `wide` before it is worth keeping.
-    Geometry, verified against the block: the frame is 3533 bytes, the block
-    body starts at 10 and its 3523 bytes end exactly at the frame end, the
-    literals header `0afaf836` gives `regen` **4000** -- the whole payload, so
-    there are no matches and the literals *are* the payload -- with
-    `comp` 3518 and four streams. The literals section is `[10, 3528)` and the
-    sequences take the last 5 bytes; the tree byte at 14 is 10, so the tree is
-    `[15, 25)`: a 3-byte description (`FSE_readNCount` transcribed from
-    `lib/common/entropy_common.c` gives `[0,1,30,1]`, log 5, agreeing with the
-    module) and a 7-byte weight stream. Its table has 28 of 32 slots with
-    `nbBits` 0, two with 1 and two with 5, so 127 weights need about 58 bits
-    of the 56 the stream holds -- tight but not impossible, since the walk's
-    cost is not the slot average. A sweep over the state order, their bit
-    order, the start offset and the tail tops out at **127 distinct** symbols
-    with an ad-hoc rule (everything low-first, 7-bit start), which is
-    overfitting rather than the answer.
+    7-byte stream. The old loop returned **120** weights where the tree needs
+    127, built a complete 256-slot table of the wrong symbols, and decoded
+    wrong bytes with no error: the output held 121 distinct symbols where the
+    payload held 128. The reader is now `zstd`'s own `BIT_DStream`, ported
+    from `lib/common/bitstream.h`, and three details are what made it work:
 
-    A Python oracle of the whole literals section (frame parse, tree, four
-    streams) was then written and **validated**: it reproduces a 2000-byte
-    100-symbol frame byte for byte, which pins the tree build, the canonical
-    code assignment and the four-stream split. It also confirmed one subtlety
-    worth keeping: `Compressed_Size` **excludes** the literals header, so the
-    section ends at `header_start + header_len + compressed` (the module
-    already does this). Against that oracle the n128 frame fails under every
-    state rule tried, and an exhaustive sweep of all 1024 initial-state pairs
-    tops out at 314 of 4000 bytes right (states `(16,10)`, 128 weights) -- the
-    walk is in the right neighbourhood but no state pair reproduces the
-    payload. So the table, the description and the streams are right and the
-    remaining defect is inside the weight walk itself. Measured: the decoded output holds
-    **121 distinct symbols** where the payload holds **128**, so the tree really is short by seven symbols and
-    3953 of the 4000 bytes come back wrong. The two initial states read
-    naturally from the end are `(2, 0)`; sweeping all 32x32 pairs finds eight
-    that give a tree of exactly 128 symbols, but forcing those states does
-    not decode the frame correctly -- the walk diverges from the first
-    symbol on -- so the defect is in **how the two states are taken out of
-    the bitstream** (their bit order or their position), not in the table
-    and not in the code assignment. (The frame that comes back with only two
-    wrong bytes is `skew300`, a different and milder case: `226` decodes as
-    `220`.) Until this is solved the decoder must not be trusted for
-    large-alphabet frames; the encoder is unaffected, since it writes the
-    direct description only.
+    - the buffer is a 64-bit window slid down the stream, and the walk keeps
+      going until `bitsConsumed > 64`, not until it reaches the buffer start;
+    - a buffer shorter than the window starts **low-aligned** and adds
+      `(8 - size) * 8` to `bitsConsumed` -- without that line the first reads
+      come from the padding above the data;
+    - `FSE_decompress`'s tail is a `while (1)` that emits two symbols per turn
+      until the window overflows. A single-pass tail (the first port) stopped
+      at 2-4 weights and broke `wide`; this one reaches 127.
+
+    The regression is `tests/check_zstd_interop.py`'s `n128`/`n129`/`n130`/
+    `n135`/`n140`/`n150` family (uniform alphabets just past 128, seed 11):
+    it fails on the previous reader and passes now. Two facts from the
+    investigation are worth keeping: `Compressed_Size` **excludes** the
+    literals header, so the section ends at
+    `header_start + header_len + compressed` (the module already did this),
+    and `FSE_readNCount` transcribed from `lib/common/entropy_common.c` gives
+    `[0,1,30,1]` with log 5 for that section, matching the module -- so the
+    description and the table were never the defect.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
