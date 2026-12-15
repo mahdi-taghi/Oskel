@@ -18,6 +18,9 @@ member when `less(a, b)` and `less(b, a)` are both false. The comparator
 must therefore accept every value the set can hold; mixing types it cannot
 compare is a runtime error raised by the comparator itself.
 
+The members live in an AVL tree, so insertion, removal and lookup are
+O(log n). `TreeSet` is the same engine under the conventional name.
+
 ## Classes
 
 ### `SortedSet`
@@ -93,6 +96,10 @@ Returns how many members the set holds.
 #### `isEmpty(): bool`
 
 True when the set holds no members.
+
+#### `height(): int`
+
+Returns the AVL height, useful for diagnostics and tests.
 
 #### `clear(): SortedSet`
 
