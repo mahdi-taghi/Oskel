@@ -68,13 +68,19 @@ std::string jsonEscape(const std::string& text) {
   return out;
 }
 
-std::string diagnosticJson(int severity, int line, int col, const std::string& message) {
+std::string diagnosticJson(int severity, int line, int col, const std::string& message,
+                           const std::string& code) {
   std::string out = "{\"severity\":";
   out += std::to_string(severity);
   out += ",\"line\":";
   out += std::to_string(line);
   out += ",\"col\":";
   out += std::to_string(col);
+  if (!code.empty()) {
+    out += ",\"code\":\"";
+    out += jsonEscape(code);
+    out += "\"";
+  }
   out += ",\"message\":\"";
   out += jsonEscape(message);
   out += "\"}";
@@ -89,11 +95,12 @@ std::string checkJson(const CompileCheck& checked) {
   for (const Warning& warning : checked.warnings) {
     if (!first) out += ',';
     first = false;
-    out += diagnosticJson(2, warning.line, warning.col, warning.message);
+    out += diagnosticJson(2, warning.line, warning.col, warning.message, warning.code);
   }
   if (!checked.ok) {
     if (!first) out += ',';
-    out += diagnosticJson(1, checked.error.line, checked.error.col, checked.error.message);
+    out += diagnosticJson(1, checked.error.line, checked.error.col, checked.error.message,
+                          checked.error.code);
   }
   out += "]}";
   return out;

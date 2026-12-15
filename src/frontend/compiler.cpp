@@ -14,8 +14,9 @@
 namespace {
 
 // Throws a compile error with the position of the current node.
-[[noreturn]] void fail(const std::string& message, int line, int col) {
-  throw CompileError{message, line, col};
+[[noreturn]] void fail(const std::string& message, int line, int col,
+                       const std::string& code = {}) {
+  throw CompileError{message, line, col, code};
 }
 
 // Maximum nesting depth of the compiler's recursive AST walk. It bounds the C++
@@ -2022,8 +2023,8 @@ void Compiler::flushDeferredDeprecations() {
 }
 
 // Records a non-fatal diagnostic (PHASE 6.7.5).
-void Compiler::warn(const std::string& message, int line, int col) {
-  warnings_.push_back(Warning{message, line, col});
+void Compiler::warn(const std::string& message, int line, int col, const std::string& code) {
+  warnings_.push_back(Warning{message, line, col, code});
 }
 
 // Whether a call to `name` must use its result (PHASE 6.7.5). Resolution
@@ -2051,7 +2052,7 @@ void Compiler::checkDiscardedCall(const Expr& expr) {
   if (!mustUseFor(callee->name)) return;
   warn("the result of '@MustUse' function '" + callee->name +
            "' is discarded; assign it to '_' to acknowledge",
-       expr.line, expr.col);
+       expr.line, expr.col, "unused-must-use");
 }
 
 // The `@Deprecated` state of a read of `name`. Mirrors `mustUseFor`: a local or
@@ -2077,10 +2078,10 @@ void Compiler::warnDeprecated(const std::string& name, int line, int col, Deprec
     if (compiling == name) return;
   }
   if (deprecation.forRemoval) {
-    warn("function '" + name + "' is deprecated and will be removed", line, col);
+    warn("function '" + name + "' is deprecated and will be removed", line, col, "deprecated");
     return;
   }
-  warn("function '" + name + "' is deprecated", line, col);
+  warn("function '" + name + "' is deprecated", line, col, "deprecated");
 }
 
 void Compiler::clearFunctionFlags(const std::string& name) {
@@ -2139,9 +2140,9 @@ void Compiler::checkFieldAssign(const MemberExpr& member, const AssignExpr& assi
   // real one keeps returning its old value, so it is reported as a warning.
   std::string closest = closestDeclaredName(member.name, found->second);
   if (!closest.empty()) {
-    warn("'" + member.name + "' is not a field of class '" + objectType.name +
-             "' (did you mean '" + closest + "'?); the assignment adds a new key",
-         assign.target->line, assign.target->col);
+    warn("'" + member.name + "' is not a field of class '" + objectType.name + "' (did you mean '" +
+             closest + "'?); the assignment adds a new key",
+         assign.target->line, assign.target->col, "no-such-field");
   }
 }
 
@@ -4086,23 +4087,24 @@ void Compiler::compileFnDecl(const FnDeclStmt& fn, int line, int col) {
                              param.type.name +
                              "', which a C caller cannot pass; an export takes int, double, "
                              "bool, cstring or ptr",
-                         line, col};
+                         line, col, "export-fn-type"};
     }
     if (fn.returnType.isPresent() && fn.returnType.name != "void" &&
         !isExportReturnTypeName(fn.returnType.name)) {
       throw CompileError{"export fn '" + fn.name + "': return type '" + fn.returnType.name +
                              "' cannot cross the C boundary; an export returns int, double, "
                              "bool, cstring or nothing",
-                         line, col};
+                         line, col, "export-fn-type"};
     }
     if (!fn.params.empty() && fn.params.back().variadic) {
       throw CompileError{
           "export fn '" + fn.name + "' cannot be variadic: a C caller needs a fixed signature",
-          line, col};
+          line, col, "export-fn-variadic"};
     }
     for (const ExportedFunction& existing : bc_.exportedFns) {
       if (existing.name == fn.name) {
-        throw CompileError{"export fn '" + fn.name + "' is exported twice", line, col};
+        throw CompileError{"export fn '" + fn.name + "' is exported twice", line, col,
+                           "export-fn-duplicate"};
       }
     }
     ExportedFunction entry;
@@ -6089,7 +6091,8 @@ void Compiler::compileSwitch(const SwitchStmt& s) {
                  line, col);
           }
           if (!coveredMembers.insert(name->name).second) {
-            warn("case '" + name->name + "' is repeated in this switch", line, col);
+            warn("case '" + name->name + "' is repeated in this switch", line, col,
+                 "duplicate-case");
           }
           emitConstantMatch(member->value);
           continue;
@@ -6107,9 +6110,8 @@ void Compiler::compileSwitch(const SwitchStmt& s) {
                    line, col);
             }
             if (!coveredMembers.insert(member->name).second) {
-              warn("case '" + enumName + "." + member->name +
-                       "' is repeated in this switch",
-                   line, col);
+              warn("case '" + enumName + "." + member->name + "' is repeated in this switch", line,
+                   col, "duplicate-case");
             }
             emitConstantMatch(found->value);
             continue;
@@ -6125,7 +6127,9 @@ void Compiler::compileSwitch(const SwitchStmt& s) {
                        "' is not nullable",
                    line, col);
             }
-            if (nilCovered) warn("case 'nil' is repeated in this switch", line, col);
+            if (nilCovered) {
+              warn("case 'nil' is repeated in this switch", line, col, "duplicate-case");
+            }
             nilCovered = true;
             int value = compileExpr(*label);
             emit(OpCode::EQ, value, subject, value);

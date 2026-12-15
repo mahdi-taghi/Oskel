@@ -709,7 +709,7 @@ class Compiler {
   /**
    * Records a warning at the current node position.
    */
-  void warn(const std::string& message, int line, int col);
+  void warn(const std::string& message, int line, int col, const std::string& code = {});
 
   /**
    * Whether the name resolves to a `@MustUse` binding. Resolution mirrors a
