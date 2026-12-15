@@ -19,6 +19,13 @@
  * test) consumes the list. The module never calls a window or graphics API
  * itself.
  *
+ * `std/ui/reactive.oskl` is the signal graph: `signal` holds mutable state,
+ * `computed` derives a lazily memoized value and `effect` runs a side effect
+ * when anything it read changes. `bind` updates a widget in place and marks
+ * the tree dirty; `flush` runs the queued effects once per frame, and the
+ * window loop calls it. The graph is plain Oskel too, so it behaves
+ * identically on the VM, under `oskel build` and on WebAssembly.
+ *
  * The display list carries `rect`, `text`, `focus`, `image`, `clip` and
  * `clipEnd` commands. `clip` opens a rectangular clip that stays active until
  * the matching `clipEnd`; a renderer must restore the previous clip there.
@@ -131,6 +138,7 @@ import std.ui.widgets.internal as internal;
 import std.ui.layout as layoutModule;
 import std.ui.theme as themeModule;
 import std.ui.animation as animationModule;
+import std.ui.reactive as reactiveModule;
 
 let Component = ComponentClass;
 let Window = WindowClass;
@@ -228,6 +236,52 @@ let ease = animationModule.ease;
 let lerp = animationModule.lerp;
 let lerpInt = animationModule.lerpInt;
 let clamp01 = animationModule.clamp01;
+let Signal = reactiveModule.Signal;
+let Computed = reactiveModule.Computed;
+let Effect = reactiveModule.Effect;
+let signal = reactiveModule.signal;
+let computed = reactiveModule.computed;
+let effect = reactiveModule.effect;
+let untrack = reactiveModule.untrack;
+
+var _uiDirty: bool = false;
+
+/**
+ * Marks the widget tree as changed, so the next `flush` re-lays it out. A raw
+ * `effect` that mutates a widget calls it; `bind` calls it for you.
+ */
+fn invalidate(): void {
+  _uiDirty = true;
+}
+
+/**
+ * Runs `apply` whenever `source` or anything else `apply` reads changes. The
+ * first run is immediate. The window loop calls `flush` once per frame and
+ * lays the tree out again when a bound value changed.
+ *
+ *   let label = ui.Text("0", 24);
+ *   ui.bind(count, (value: any) => { label.content = str(value); });
+ */
+fn bind(source: any, apply: function): any {
+  return reactiveModule.effect(() => {
+    apply(source.get());
+    _uiDirty = true;
+  });
+}
+
+/**
+ * Runs the queued effects and answers whether a bound widget changed, so the
+ * caller can lay the tree out again. The window loop calls it once per frame;
+ * a headless caller calls it before `layout`.
+ */
+fn flush(): bool {
+  _ = reactiveModule.flush();
+  if (_uiDirty) {
+    _uiDirty = false;
+    return true;
+  }
+  return false;
+}
 
 // Destination rectangle for an image drawn with `fit` into `(x, y, w, h)`.
 // `"contain"` fits the whole image and centers it; `"cover"` fills the box and

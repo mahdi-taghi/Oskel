@@ -516,11 +516,14 @@ public final class OskelSelfTest {
         check(source.contains("ui.Column(theme.spacingMedium, ["),
                 "the program builds the root column");
         check(source.contains("ui.Button("), "the program builds a button");
-        check(source.contains("var checked0 = true;"), "the program carries the toggle state");
-        check(source.contains("var value1 = 100;"), "the program carries the slider value");
+        check(source.contains("let checked0 = ui.signal(true);"),
+                "the program carries the toggle state");
+        check(source.contains("let value1 = ui.signal(100);"),
+                "the program carries the slider value");
         check(source.contains("fn content(): any {"), "the program builds from content()");
+        check(source.contains("_ = ui.effect(() => {"), "a change rebuilds the tree");
         check(source.contains("root.children = content().children;"),
-                "a change rebuilds the tree");
+                "the effect replaces the root's children");
 
         File dir = Files.createTempDirectory("oskel-design").toFile();
         File file = new File(dir, "design.oskl");

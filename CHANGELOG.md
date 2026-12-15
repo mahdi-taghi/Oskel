@@ -10,6 +10,16 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.ui` reactivity: signals, computed values and effects.** `ui.signal`
+  holds mutable state, `ui.computed` a lazily memoized derived value and
+  `ui.effect` a side effect; dependency tracking is automatic, `ui.flush` runs
+  the queue once per frame and `ui.bind` updates a widget in place and marks
+  the tree for a new layout. The window loop calls `ui.flush`, so a `set` from
+  a callback repaints without rebuilding the tree. The layer is pure Oskel, so
+  the VM, the compiled image and WebAssembly agree
+  (`tests/native_build_ui_reactive.oskl`, `oskel.build_binary_ui_reactive`,
+  `oskel.build_wasm_ui_reactive`); `examples/ui/reactive.oskl` is the counter
+  reference.
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
   comments, processing instructions, a `DOCTYPE` and `CDATA`, decodes the
@@ -561,7 +571,6 @@ may change between minor versions.
   quoted fields split across chunks and quoted newlines; `TomlReader`
   (`feed`/`hasNext`/`next`/`close`) yields `{name, table}` per section block,
   so a large document is read one section at a time.
-
 
 - **`std.io` text helpers.** `splitOnce` (`{found, head, tail}`),
   `indent`/`dedent` and `copy(reader, writer)`, plus
@@ -1976,7 +1985,6 @@ may change between minor versions.
   the messages and the `INT64_MIN / -1` guards. `classes` 1219 ms -> 1047 ms,
   `arrays` 142 ms -> 122 ms, `strings` 27 ms -> 24 ms, and a 20M-iteration `%`
   loop, which the JIT rejects, 4573 ms -> 2429 ms.
-
 
 - **`CALL` no longer allocates an argument vector per call.** The arguments
   travel as the caller's own register window `R[a+1 .. a+argc]`:

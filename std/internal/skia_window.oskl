@@ -266,12 +266,16 @@ fn run(title: string, root: any, width: int, height: int, maxFrames: int): int {
   let event = sdl.eventBuffer();
   var viewWidth = width;
   var viewHeight = height;
+  _ = ui.flush();
   ui.layoutWith(root, viewWidth, viewHeight, measure);
 
   var running = true;
   var frames = 0;
   var wasComposing = false;
   while (running && (maxFrames <= 0 || frames < maxFrames)) {
+    if (ui.flush()) {
+      ui.layoutWith(root, viewWidth, viewHeight, measure);
+    }
     _ = ui.tickAnimations(root);
     while (sdl.SDL_PollEvent(event)) {
       let kind = sdl.eventType(event);
