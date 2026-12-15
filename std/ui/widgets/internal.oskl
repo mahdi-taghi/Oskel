@@ -45,6 +45,52 @@ fn inheritViewport(parent: any, child: any): void {
   _ = child.withVisibleRange(parent.visibleY, parent.visibleH);
 }
 
+fn _a11yChildren(node: any): array {
+  let kids = [];
+  if (node.children != nil) {
+    for child in node.children {
+      kids[len(kids)] = child;
+    }
+  }
+  if (node.child != nil) {
+    kids[len(kids)] = node.child;
+  }
+  if (node.overlay != nil) {
+    kids[len(kids)] = node.overlay;
+  }
+  if (node.menuBar != nil) {
+    kids[len(kids)] = node.menuBar;
+  }
+  return kids;
+}
+
+// The semantic tree a screen reader consumes: one entry per widget that named
+// a role, in paint order, with its current bounds and state.
+fn collectAccessibility(node: any, out: array): void {
+  if (node.accessibilityRole != "") {
+    var value = "";
+    if (node.value != nil) {
+      value = str(node.value);
+    } else if (node.checked != nil) {
+      value = str(node.checked);
+    }
+    out[len(out)] = {
+      role: node.accessibilityRole,
+      label: node.accessibilityLabel,
+      value: value,
+      disabled: node.disabled,
+      focused: node.focus,
+      x: node.x,
+      y: node.y,
+      w: node.w,
+      h: node.h
+    };
+  }
+  for child in _a11yChildren(node) {
+    collectAccessibility(child, out);
+  }
+}
+
 // The default advance used when no renderer supplies a font metric.
 fn fixedAdvance(text: string, size: int): int {
   return int(len(text) * size * 0.6);

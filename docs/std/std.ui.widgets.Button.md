@@ -27,6 +27,8 @@ A blue button with white text and distinct hover/pressed shades.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `label: string`
@@ -62,6 +64,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 

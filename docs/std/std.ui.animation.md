@@ -141,6 +141,8 @@ child, so wrapping a widget does not change how it measures or paints.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `child: any`
@@ -168,6 +170,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 

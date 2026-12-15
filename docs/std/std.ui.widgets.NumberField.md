@@ -28,6 +28,8 @@ never raises; `onChange(number)` sees every committed change.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `value: string`
@@ -101,6 +103,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
