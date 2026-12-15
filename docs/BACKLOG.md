@@ -752,9 +752,15 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     - RIP-relative operands and a symbol operand (`call printf`). Indexed
       memory operands (`[rax+rbx*8+16]`) now work in `mov` and `lea`; the
       scale is 1/2/4/8 and `rsp`/`r12` cannot be an index.
-    - A floating-point or struct parameter/return, a callback parameter and a
-      C variadic. The compiler rejects them because the body's ABI is the
-      scalar GPR path; supporting them needs an XMM/stack-argument prologue.
+    - The aggregate and floating-point ABI is in the body contract: a
+      `float`/`double` parameter arrives in `xmm0`, `xmm1`, ... with the result
+      in `xmm0` (13.7), a struct parameter is a pointer to a private copy in the
+      next body GPR with the return through `r10` or the hidden `sret` pointer
+      (13.8), a callback parameter is a C function pointer a body `call`s, and a
+      C variadic exposes its tail through `r11` with the count in `r12`. What
+      stays rejected is a callback **return** type, and the register budget and
+      the aggregate layout are checked while lowering rather than by the
+      compiler.
     - The VM seeds a trap (exit 70) and WebAssembly rejects a used declaration
       (exit 65). A body is x86-64 machine code, so the VM can only grow an
       interpreter for the same instruction list; that interpreter, with a
@@ -1107,6 +1113,15 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    a focused list or menu, and PageUp/PageDown page the enclosing `Scroll` when
    a descendant has focus); image fitting (`fill`, `contain`, `cover`) and the
    dirty-region redraw are done. See `docs/sdl.md` and `docs/ui.md`.
+
+   What is left, named rather than assumed: `TreeView` materializes every row
+   (it has no `withRowBuilder`, unlike `List` and `Table`), a `Table`'s sorting
+   and editing read `rows` directly so they need the array form, `Select`'s
+   search is a case-insensitive substring with no fuzzy or regular-expression
+   form, and `Slider` is integer-only (`DoubleSlider` is the floating-point
+   widget). The rest of the `Limits` section in `docs/ui.md` describes
+   deliberate behaviour -- a single-line `TextField`, `List` rows that hold
+   text only, no automatic transition on every widget -- rather than a gap.
 
 13. **[P2]** `oskelp`: add build profiles. `target/<name>` is the only output
     today because the AOT backend has no optimization level to select; a

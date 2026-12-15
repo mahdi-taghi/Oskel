@@ -2726,7 +2726,11 @@ corpus are clean.
   `float`/`double` parameters arrive in `xmm0`, `xmm1`, ... and a floating-point
   result returns in `xmm0`; integer/pointer arguments keep the System V GPRs,
   and a Win64 build remaps its positional GPR/XMM registers into that contract.
-  A struct or callback parameter/return and a C variadic remain rejected.
+  A struct parameter arrives as a pointer to a private copy in the next body
+  GPR and a struct return writes through `r10` (or the hidden `sret` pointer), a
+  callback parameter is a C function pointer a body `call`s, and a C variadic
+  exposes its tail through `r11` with the count in `r12` (PHASE 13.8). A
+  callback is still rejected as a *return* type.
 - A memory operand may carry `byte`/`word`/`dword`/`qword` before the bracket.
   `mov [mem], imm` needs it because the immediate alone has no width; on a
   register form the width must match the register. The parser stores it in
