@@ -1440,29 +1440,6 @@ fn hitTest(root: any, x: int, y: int): any {
   return root.hitTest(x, y);
 }
 
-// Routes a named event through the tree at `(x, y)`: capture from the root to
-// the hit widget, then the target, then bubble back. Handlers installed with
-// `Component.on(kind, fn)` receive the `Event`; `stopPropagation()` ends the
-// walk and `preventDefault()` marks it handled. `pointerdown`, `pointerup`,
-// `pointermove`, `click` and `wheel` are dispatched automatically by the
-// pointer helpers; this entry point is for a custom kind and for tests.
-/** Dispatches `kind` at `x, y`; true when a handler ran. */
-@MustUse
-fn dispatch(root: any, kind: string, x: int, y: int): bool {
-  return internal.dispatchNamed(root, kind, x, y, true);
-}
-
-// Routes a `keydown` to the focused widget (or to the root when nothing is
-// focused) and lets it bubble. `key` is `Escape`, `Enter`, `Tab`, `Space`,
-// `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Left`, `Right`,
-// `Up`, `Down`, a lowercase letter or digit, or `key:<code>` for anything
-// else. A handler that calls `preventDefault()` suppresses the window's own
-// handling of the key; the return value says whether that happened.
-/** Routes a key event; true when a handler suppressed the default action. */
-@MustUse
-fn keyDown(root: any, key: string, ctrl: bool, shift: bool, alt: bool): bool {
-  return internal.dispatchKey(root, key, ctrl, shift, alt);
-}
 
 // Focus traversal and keyboard activation. `focusNext`/`focusPrevious` cycle
 // through `Button`, `Checkbox`, `Chip`, `Select`, `TextField`, `Input`,
@@ -2073,6 +2050,30 @@ fn wheelX(root: any, x: int, y: int, delta: int): bool {
     return false;
   }
   return scroll.scrollByX(delta);
+}
+
+// Routes a named event through the tree at `(x, y)`: capture from the root to
+// the hit widget, then the target, then bubble back. Handlers installed with
+// `Component.on(kind, fn)` receive the `Event`; `stopPropagation()` ends the
+// walk and `preventDefault()` marks it handled. `pointerdown`, `pointerup`,
+// `pointermove`, `click` and `wheel` are dispatched automatically by the
+// pointer helpers; this entry point is for a custom kind and for tests.
+/** Dispatches `kind` at `x, y`; true when a handler ran. */
+@MustUse
+fn dispatch(root: any, kind: string, x: int, y: int): bool {
+  return internal.dispatchNamed(root, kind, x, y, true);
+}
+
+// Routes a `keydown` to the focused widget (or to the root when nothing is
+// focused) and lets it bubble. `key` is `Escape`, `Enter`, `Tab`, `Space`,
+// `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Left`, `Right`,
+// `Up`, `Down`, a lowercase letter or digit, or `key:<code>` for anything
+// else. A handler that calls `preventDefault()` suppresses the window's own
+// handling of the key; the return value says whether that happened.
+/** Routes a key event; true when a handler suppressed the default action. */
+@MustUse
+fn keyDown(root: any, key: string, ctrl: bool, shift: bool, alt: bool): bool {
+  return internal.dispatchKey(root, key, ctrl, shift, alt);
 }
 
 // Updates the hovered interactive widget under `(x, y)`. Returns whether a
