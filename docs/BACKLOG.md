@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 7 | 2 | 26 | 9 |
-| | **Total** | **0** | **5** | **35** | **18** | **213** | **58** |
+| 20 | Tooling and project | 0 | 0 | 4 | 2 | 30 | 6 |
+| | **Total** | **0** | **5** | **32** | **18** | **217** | **55** |
 
 <!-- backlog-dashboard:end -->
 
@@ -667,34 +667,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     today because the AOT backend has no optimization level to select; a
     `--release` that changes nothing would be a cosmetic lie.
 
-16. **[P2]** `oskelint` has `builtin-shadow`, `unused-declaration` and
-    `var-never-reassigned`; the `[lint]` table of the nearest `oskel.toml`
-    turns a rule off per project (`--disable`/`--enable` override it); and
-    `--fix` rewrites a never-reassigned `var` as `let` and deletes an unused
-    declaration whose initializer has no observable effect (a literal, an
-    aggregate of those, a lambda, or none), when it occupies its line alone.
-    The ~300 `var`s the rule found in `std`, `examples` and `tools/oskelp/src`
-    are now `let`, and `oskelint.clean_tree` fails the suite on a new
-    `var-never-reassigned` or `unused-declaration` anywhere in those trees, so
-    the debt cannot come back.
-    `@MustUse` stays a compiler warning, not a lint rule: `oskel` already
-    reports a discarded call, and a second copy could disagree with it.
 
-17. **[P2]** `oskel fmt` is the highest-ROI tooling gap before 1.0. The
-    formatter core landed as the `oskel-fmt` executable and `oskel fmt` hands it
-    the same command line, so the two cannot drift. It consumes the compiler's
-    own token stream (`lexWithTrivia`), changes whitespace only, is idempotent
-    and preserves the ambiguous spellings (`<`/`>` generics against
-    comparisons, `?`/`:` ternary against optional type, inline `{`/`}` map
-    against block). A directory argument now stands for every `.oskl` below it,
-    so `oskel-fmt --check std` is one command. Remaining: add that `--check` to
-    CI over `std`, `examples` and `tools/oskelp/src`, which first needs the tree
-    reformatted once -- **364 of 999 files would change today** (`std` 136/163,
-    `examples` 54/76, `tools/oskelp/src` 9/13, `tests` 165/747), so the gate is
-    a policy decision, not a correctness one: the corpus was formatted and
-    recompiled with zero divergences when the formatter was written, but it has
-    drifted since and the one-time rewrite would touch most of the tree in a
-    single commit.
 19. **[P2]** Decide whether `oskelp` has a public registry. If it does, the
     lockfile must record a content hash per package before `oskelp` is called
     stable, or two builds of one lockfile can resolve to different bytes. If it
@@ -715,36 +688,4 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     atomic, tagged items with closure criteria. Until that split lands, keep an
     "atomic follow-ups" list at the top of each essay so a contributor can act
     without reading the whole history.
-
-22. **[P2]** `oskel-lsp` is the editor server. It shares the formatter's token
-    stream and the front-end compiler, so `textDocument/formatting` and the
-    diagnostics come from the same code the CLI uses, not from a second parser.
-    Landed: `initialize`/`shutdown`/`exit`, `didOpen`/`didChange`/`didSave`/
-    `didClose`, `publishDiagnostics` (errors and warnings) and
-    `textDocument/formatting`, `textDocument/completion` (top-level symbols,
-    locals and parameters, typed members, keywords, builtins and annotations),
-    `textDocument/hover`, `textDocument/definition` and
-    `textDocument/prepareRename`/`rename` (same document, with the conservative
-    refusals documented in `docs/oskel-lsp.md`), tested by
-    `tests/lsp_session.py`; the JSON-RPC framing and JSON value live in
-    `tools/lsp_json.cpp` and the symbol/resolution index in
-    `tools/lsp_completion.cpp`. The Oskel server is
-    `tools/lsp/src/oskel_lsp/main.oskl`: it owns the protocol, document store,
-    capabilities, diagnostics, formatting and the dispatch of
-    completion, signature help, hover, definition and rename, while the language answers come from
-    the front end C ABI (`docs/tooling-migration.md`). CMake builds it as
-    `oskel-lsp-oskl` on x86-64 and `oskel.lsp_oskl` runs the same session; on
-    those platforms CMake installs it as `oskel-lsp` beside the private
-    `oskel-frontend` and `oskel.lsp_install` drives the staged binary
-    without a library path. The C++ server remains the arm64 fallback.
-    Cross-file definition, hover and rename are implemented over the import
-    graph (the open document and its resolved modules), references include the
-    declaration on request, document highlights classify the occurrences in the
-    open document, the document outline lists every top-level declaration with
-    class/struct/enum members as children, folding covers multi-line brace
-    blocks and import runs, and `workspace/symbol` scans the
-    workspace root for declarations outside that graph. Incremental
-    sync (`change: 2`) is implemented, including UTF-16 range application, and
-    `initializationOptions`/`workspace/didChangeConfiguration` set the
-    `OSKEL_MODULE_ROOT` and `OSKEL_PACKAGES` roots through the ABI.
 
