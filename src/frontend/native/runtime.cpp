@@ -258,6 +258,8 @@ struct CollectionEnv {
   CodeGen::Label compare;      // AotValue oskel_compare(AotValue, AotValue, long)
   CodeGen::Label contains;     // AotValue oskel_contains(AotValue needle, AotValue haystack)
   CodeGen::Label call;         // AotValue oskel_call(AotValue, long, AotValue*)
+  CodeGen::Label
+      callUnbound;  // AotValue oskel_call_unbound(AotValue*, long, AotClosure*, AotValue)
   CodeGen::Label concat;       // AotValue oskel_concat(AotValue a, AotValue b)
   CodeGen::Label strBuiltin;   // AotValue oskel_builtin_str(AotValue* args, long argc, AotClosure* self)
   // `oskel_map_key(AotValue) -> AotString*`: the canonical lookup key of a
@@ -9311,11 +9313,19 @@ enum class MemberUse {
   Call,   // `obj.name(...)`: call a method's body directly, binding nothing
 };
 
+/**
+ * The frame slot of `oskel_bound_call` that carries the address of the calling
+ * site's inline-cache entry (PHASE 14.13), or 0 at a site with no cache. The
+ * site passes it in r10, which the body parks here before r10 becomes scratch.
+ */
+constexpr std::int64_t kMemberPublishSlot = -120;
+constexpr std::int32_t kMemberPublishFrameSize = 112;
+
 void emitMapMemberGet(CodeGen& cg, const CollectionEnv& env, CodeGen::Label memberDone,
                       CodeGen::Label returnLabel, MemberUse use, std::int64_t argcSlot,
-                      std::int64_t argsSlot) {
-  constexpr std::int64_t kCellTag = -72;
-  constexpr std::int64_t kCellPayload = -64;
+                      std::int64_t argsSlot, bool publish) {
+  constexpr std::int64_t kSlotBytes = 16;
+  constexpr std::int64_t kSlotPayloadWord = 8;
   CodeGen::Label bind = cg.newLabel();
   CodeGen::Label b0 = cg.newLabel();
   CodeGen::Label b1 = cg.newLabel();
@@ -9356,52 +9366,30 @@ void emitMapMemberGet(CodeGen& cg, const CollectionEnv& env, CodeGen::Label memb
     CodeGen::Label plain = cg.newLabel();
     cg.cmpImm32(Rax, static_cast<std::int32_t>(kTagUnbound));
     cg.jcc(Jcc::Ne, plain);
-    // Stash the closure; `Rbx`/`R12` hold the receiver throughout.
-    cg.movToMem(Rbp, kCellPayload, Rdx);
-    cg.movFromMem(R8, Rbp, argcSlot);  // argc
-    cg.movFromMem(R9, Rbp, argsSlot);  // args
-    cg.movReg(R11, R8);
-    cg.addImm32(R11, 1);
-    cg.shlImm8(R11, 4);  // bytes = (argc + 1) * 16
-    cg.movToMem(Rbp, kCellTag, R11);
-    cg.subReg(Rsp, R11);
-    cg.movReg(R10, Rsp);
-    cg.addReg(R10, R11);
-    cg.subRegImm32(R10, 16);  // args[0] sits at the window's top
-    CodeGen::Label copyLoop = cg.newLabel();
-    CodeGen::Label copyDone = cg.newLabel();
-    cg.xorReg(Rcx, Rcx);
-    cg.bind(copyLoop);
-    cg.movReg(Rdx, R8);
-    cg.shlImm8(Rdx, 4);
-    cg.cmpReg(Rcx, Rdx);
-    cg.jcc(Jcc::Ae, copyDone);
-    cg.movReg(Rax, R9);
-    cg.subReg(Rax, Rcx);
-    cg.movReg(Rdx, R10);
-    cg.subReg(Rdx, Rcx);
-    cg.movFromMem(R11, Rax, 0);
-    cg.movToMem(Rdx, 0, R11);
-    cg.movFromMem(R11, Rax, 8);
-    cg.movToMem(Rdx, 8, R11);
-    cg.addImm32(Rcx, 16);
-    cg.jmp(copyLoop);
-    cg.bind(copyDone);
-    // The receiver is the trailing argument.
-    cg.movReg(Rdx, R8);
-    cg.shlImm8(Rdx, 4);
-    cg.movReg(Rax, R10);
-    cg.subReg(Rax, Rdx);
-    cg.movToMem(Rax, 0, Rbx);
-    cg.movToMem(Rax, 8, R12);
-    cg.movReg(Rdi, R10);
-    cg.movReg(Rsi, R8);
-    cg.addImm32(Rsi, 1);
-    cg.movFromMem(Rdx, Rbp, kCellPayload);
-    cg.movFromMem(R11, Rdx, 0);
-    cg.callReg(R11);
-    cg.movFromMem(R11, Rbp, kCellTag);
-    cg.addReg(Rsp, R11);
+    // PHASE 14.13: an inline-cached site hands the address of its cache entry
+    // in r10. The entry is two hidden slots: the key slot holds the method
+    // table pointer and the next one the body, both in the payload word (their
+    // tag stays `Unset`, so "empty" is a zero table pointer). The body is
+    // written before the key: a worker that reaches the same site concurrently
+    // must never validate a key whose body word is still the previous class's.
+    if (publish) {
+      CodeGen::Label noPublish = cg.newLabel();
+      cg.movFromMem(R11, Rbp, kMemberPublishSlot);
+      cg.testReg(R11);
+      cg.jcc(Jcc::Eq, noPublish);
+      cg.movFromMem(R10, R12, kTableMethodsOffset);
+      cg.movToMem(R11, kSlotPayloadWord + kSlotBytes, Rdx);
+      cg.movToMem(R11, kSlotPayloadWord, R10);
+      cg.bind(noPublish);
+    }
+    // The receiver is one trailing argument; `Rbx`/`R12` hold it and `Rdx` is
+    // already the body closure. The window shape lives in `oskel_call_unbound`,
+    // shared with the inline cache's hit path.
+    cg.movFromMem(Rdi, Rbp, argsSlot);
+    cg.movFromMem(Rsi, Rbp, argcSlot);
+    cg.movReg(Rcx, Rbx);
+    cg.movReg(R8, R12);
+    cg.callLabel(env.callUnbound);
     cg.jmp(returnLabel);
     cg.bind(plain);
   }
@@ -9485,7 +9473,8 @@ void emitMapMemberGet(CodeGen& cg, const CollectionEnv& env, CodeGen::Label memb
 // map fail or run exactly as before. Nothing is allocated on the method path:
 // `xs.push(i)` in a loop used to allocate a cell and a closure per iteration,
 // ~44 ns of overhead per call against 37 ns for the push itself.
-void emitMemberGetBody(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env, MemberUse use) {
+void emitMemberGetBody(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env, MemberUse use,
+                       bool publish) {
   // Slots: the member name, the call's argument count and window (`Call` only),
   // and the cell plus `self` a `Call` tail hands to a method body. `self` is an
   // `AotClosure` whose single upvalue slot points at the cell, which is the
@@ -9496,7 +9485,7 @@ void emitMemberGetBody(CodeGen& cg, CodeGen::Label label, const CollectionEnv& e
   constexpr std::int64_t kCellTag = -72;
   constexpr std::int64_t kCellPayload = -64;
   constexpr std::int64_t kSelf = -112;  // 32-byte header, upvalue[0] at -80
-  constexpr std::int32_t kFrameSize = 96;
+  const std::int32_t kFrameSize = publish ? kMemberPublishFrameSize : 96;
 
   CodeGen::Label map = cg.newLabel();
   CodeGen::Label arr = cg.newLabel();
@@ -9586,6 +9575,10 @@ void emitMemberGetBody(CodeGen& cg, CodeGen::Label label, const CollectionEnv& e
   cg.push(Rbx);
   cg.push(R12);
   cg.subRegImm32(Rsp, kFrameSize);
+  // The site's cache-entry address travels in r10 and is parked before r10 is
+  // used as scratch. A site with no cache leaves r10 zero (the lowerer emits
+  // the `xor`), so `publish` never writes through a stale register.
+  if (publish) cg.movToMem(Rbp, kMemberPublishSlot, R10);
   cg.movReg(Rbx, Rdi);           // obj tag
   cg.movReg(R12, Rsi);           // obj payload
   cg.movToMem(Rbp, kName, Rcx);  // name payload (AotString*)
@@ -9642,7 +9635,7 @@ void emitMemberGetBody(CodeGen& cg, CodeGen::Label label, const CollectionEnv& e
   cg.movFromMem(Rdx, R10, kMapEntryValueOffset + 8);
   cg.jmp(valueDone);
   cg.bind(mapMiss);
-  emitMapMemberGet(cg, env, valueDone, done, use, kArgc, kArgs);
+  emitMapMemberGet(cg, env, valueDone, done, use, kArgc, kArgs, publish);
   cg.jmp(valueDone);
 
   cg.bind(arr);
@@ -9943,11 +9936,82 @@ void emitMemberGetBody(CodeGen& cg, CodeGen::Label label, const CollectionEnv& e
 
 // The two entry points over one resolution body: `oskel_member_get` returns the
 // member, `oskel_bound_call` calls a method without binding it. Both instances
-// share the name comparisons; only the tails differ.
+// share the name comparisons; only the tails differ. Only the call form can
+// publish into an inline-cache entry, so only it reserves the extra frame slot.
 void emitMemberGet(CodeGen& cg, CodeGen::Label valueLabel, CodeGen::Label callLabel,
-                   const CollectionEnv& env) {
-  emitMemberGetBody(cg, valueLabel, env, MemberUse::Value);
-  emitMemberGetBody(cg, callLabel, env, MemberUse::Call);
+                   const CollectionEnv& env, bool publish) {
+  emitMemberGetBody(cg, valueLabel, env, MemberUse::Value, false);
+  emitMemberGetBody(cg, callLabel, env, MemberUse::Call, publish);
+}
+
+// `AotValue oskel_call_unbound(AotValue* args, long argc, AotClosure* body,
+// AotValue recv)`: build the callee's window from the declared arguments plus
+// the receiver and call the body. The window grows *down*: item `i` sits at
+// `args - 16 * i`, so the receiver is argument `argc` at the window's lowest
+// slot. `bound_call`'s shared-table branch and the inline cache's hit path both
+// call this, so the shape is emitted once (PHASE 14.13).
+void emitCallUnboundBody(CodeGen& cg, CodeGen::Label label) {
+  constexpr std::int64_t kBytes = -24;  // window size in bytes, across the call
+  constexpr std::int64_t kBody = -32;   // the closure, across the copy loop
+  constexpr std::int32_t kFrameSize = 32;
+  CodeGen::Label copyLoop = cg.newLabel();
+  CodeGen::Label copyDone = cg.newLabel();
+
+  cg.bind(label);
+  prologue(cg);
+  cg.push(Rbx);
+  cg.push(R12);
+  cg.subRegImm32(Rsp, kFrameSize);
+  cg.movReg(Rbx, Rcx);  // receiver tag
+  cg.movReg(R12, R8);   // receiver payload
+  cg.movReg(R9, Rdi);   // the caller's argument window
+  cg.movReg(R10, Rsi);  // argc, declared arguments only
+  cg.movToMem(Rbp, kBody, Rdx);
+  cg.movReg(R11, R10);
+  cg.addImm32(R11, 1);
+  cg.shlImm8(R11, 4);  // bytes = (argc + 1) * 16
+  cg.movToMem(Rbp, kBytes, R11);
+  cg.subReg(Rsp, R11);
+  cg.movReg(R8, Rsp);  // window base: the receiver's slot
+  cg.movReg(R10, R8);
+  cg.movFromMem(R11, Rbp, kBytes);
+  cg.addReg(R10, R11);
+  cg.subRegImm32(R10, 16);  // args[0] sits at the window's top
+  cg.xorReg(Rcx, Rcx);
+  cg.bind(copyLoop);
+  cg.movReg(Rdx, Rsi);
+  cg.shlImm8(Rdx, 4);
+  cg.cmpReg(Rcx, Rdx);
+  cg.jcc(Jcc::Ae, copyDone);
+  cg.movReg(Rax, R9);
+  cg.subReg(Rax, Rcx);
+  cg.movReg(Rdx, R10);
+  cg.subReg(Rdx, Rcx);
+  cg.movFromMem(R11, Rax, 0);
+  cg.movToMem(Rdx, 0, R11);
+  cg.movFromMem(R11, Rax, 8);
+  cg.movToMem(Rdx, 8, R11);
+  cg.addImm32(Rcx, 16);
+  cg.jmp(copyLoop);
+  cg.bind(copyDone);
+  // The receiver is the trailing argument, at the window's lowest slot.
+  cg.movReg(Rdx, Rsi);
+  cg.shlImm8(Rdx, 4);
+  cg.movReg(Rax, R10);
+  cg.subReg(Rax, Rdx);
+  cg.movToMem(Rax, 0, Rbx);
+  cg.movToMem(Rax, 8, R12);
+  cg.movReg(Rdi, R10);
+  cg.addImm32(Rsi, 1);  // argc + the receiver
+  cg.movFromMem(Rdx, Rbp, kBody);
+  cg.movFromMem(R11, Rdx, 0);  // the body's code pointer
+  cg.callReg(R11);
+  cg.movFromMem(R11, Rbp, kBytes);
+  cg.addReg(Rsp, R11);           // drop the window
+  cg.addImm32(Rsp, kFrameSize);  // and the fixed frame, so the pops see the pushes
+  cg.pop(R12);
+  cg.pop(Rbx);
+  epilogue(cg);
 }
 
 // `long oskel_str_hash(AotString* s)`: FNV-1a over the bytes. A leaf, and the
@@ -24375,6 +24439,7 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
   env.compare = handles.compareValues;
   env.contains = handles.contains;
   env.call = handles.call;
+  env.callUnbound = handles.callUnbound;
   env.truthy = handles.truthy;
   env.rawPrint = handles.printValueRaw;
   env.printRepr = printRepr;
@@ -25210,7 +25275,8 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
   emitMapKeyHelper(cg, env.mapKey, env);
   emitMapKeyLiteralHelper(cg, env.mapKeyLiteral, env);
   emitTableGet(cg, handles.tableGet, env);
-  emitMemberGet(cg, handles.memberGet, handles.boundCall, env);
+  emitMemberGet(cg, handles.memberGet, handles.boundCall, env, extras.inlineCaches);
+  emitCallUnboundBody(cg, handles.callUnbound);
   emitTableSet(cg, handles.tableSet, env);
   emitMemberSet(cg, handles.memberSet, env);
   emitContains(cg, handles.contains, env);

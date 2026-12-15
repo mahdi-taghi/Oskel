@@ -191,6 +191,16 @@ struct AotRuntimeHandles {
    */
   CodeGen::Label boundCall;  // AotValue oskel_bound_call(AotValue recv, AotValue name, long argc,
                              // AotValue* args)
+  /**
+   * `AotValue oskel_call_unbound(AotValue* args, long argc, AotClosure* body,
+   * AotValue recv)`: call an unbound method body with the receiver appended to
+   * the argument window. `bound_call`'s shared-table branch and the inline
+   * cache's hit path both go through it, so the window shape has one emitter.
+   * `args` grows down (item `i` at `args - 16 * i`); `argc` counts the declared
+   * arguments only, and the receiver becomes argument `argc`.
+   */
+  CodeGen::Label callUnbound;  // AotValue oskel_call_unbound(AotValue* args, long argc,
+                               // AotClosure* body, AotValue recv)
   CodeGen::Label tableSet;   // void oskel_table_set(AotValue obj, AotValue index, AotValue value)
   CodeGen::Label memberSet;  // void oskel_member_set(AotValue obj, AotValue name, AotValue value)
   CodeGen::Label contains;   // AotValue oskel_contains(AotValue needle, AotValue haystack)
@@ -1091,6 +1101,12 @@ struct AotRuntimeExtras {
    * shadow space. The default keeps every existing caller on System V.
    */
   Abi abi = Abi::SysV;
+  /**
+   * The program has at least one inline-cached method call site (PHASE 14.13).
+   * `bound_call` publishes into the site's cache slot only then, so a program
+   * with no shareable class keeps its image byte for byte.
+   */
+  bool inlineCaches = false;
   /**
    * The target OS, used by the callback trampoline's POSIX page mapping:
    * `MAP_ANONYMOUS` is 0x20 on Linux and 0x1000 on macOS.
