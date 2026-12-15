@@ -316,8 +316,8 @@ static void testProgram() {
   check(!helloImage.text.empty(), "the hello program lowers to code");
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
-  check(helloImage.externals.size() == 24,
-        "the hello program imports twenty-four libSystem symbols");
+  check(helloImage.externals.size() == 29,
+        "the hello program imports twenty-nine libSystem symbols");
   bool hasWrite = false;
   bool hasExit = false;
   bool hasMalloc = false;
@@ -664,6 +664,84 @@ static void testProgram() {
   const std::vector<std::uint8_t> methodsExecutable = linkProgram(methodsImage);
   check(read32(methodsExecutable, 12) == 2u, "the string methods image is MH_EXECUTE");
 
+  // The case/split/pad surface shares the byte and code-point helpers above:
+  // `upper`/`lower` map through the same Unicode runs the VM reads, `split`
+  // has the VM's whitespace, separator and empty-separator shapes, `lines`
+  // drops one trailing `\r` and no trailing empty line, and `pad*` cycles the
+  // fill's code points. The expected text is the VM's own output.
+  const Bytecode stringCases = compileSource(
+      "fn show(items: any): void {\n"
+      "  print(items.length);\n"
+      "  var i = 0;\n"
+      "  while (i < items.length) {\n"
+      "    print(items[i]);\n"
+      "    i += 1;\n"
+      "  }\n"
+      "}\n"
+      "print(\"Hello, World\".upper());\n"
+      "print(\"Hello, World\".lower());\n"
+      "show(\"a,b,,c\".split(\",\"));\n"
+      "show(\"\".split(\",\"));\n"
+      "show(\"  a  b \".split());\n"
+      "show(\"\".split());\n"
+      "print(\"\xCE\xB1\xCE\xB2\xCE\xB3\".upper());\n"
+      "print(\"\xCE\x91\xCE\x92\xCE\x93\".lower());\n"
+      "show(\"a\\r\\nb\\nc\".lines());\n"
+      "show(\"a\\n\\nb\\n\".lines());\n"
+      "print(\"banana\".replace(\"an\", \"AN\"));\n"
+      "print(\"banana\".replaceFirst(\"an\", \"AN\"));\n"
+      "print(\"x\".padStart(5));\n"
+      "print(\"x\".padStart(5, \"ab\"));\n"
+      "print(\"x\".padEnd(5, \"\xCE\xB1\xCE\xB2\"));\n");
+  const arm64::Arm64Image stringCasesImage = arm64::lowerArm64Program(stringCases);
+  const std::vector<std::uint8_t> stringCasesExecutable = linkProgram(stringCasesImage);
+  check(read32(stringCasesExecutable, 12) == 2u, "the string case/split image is MH_EXECUTE");
+  const Bytecode stringEdges = compileSource(
+      "print(\"aaa\".replace(\"a\", \"\"));\n"
+      "print(\"abc\".replace(\"abc\", \"xy\"));\n"
+      "print(\"abc\".replace(\"b\", \"\"));\n"
+      "print(\"abc\".replaceFirst(\"z\", \"y\"));\n"
+      "print(\"abc\".replaceFirst(\"b\", \"zz\"));\n"
+      "print(\"\xC4\xB1\".upper());\n"
+      "print(\"\xC3\x9F\".upper());\n"
+      "print(\"\xC7\x86\".upper());\n"
+      "print(\"\xCE\xA3\".lower());\n"
+      "print(\"\xCF\x82\".upper());\n"
+      "print(\"x\".padStart(1));\n"
+      "print(\"x\".padStart(0));\n"
+      "print(\"\".padStart(3, \"ab\"));\n"
+      "fn show(items: any): void {\n"
+      "  print(items.length);\n"
+      "  var i = 0;\n"
+      "  while (i < items.length) {\n"
+      "    print(items[i]);\n"
+      "    i += 1;\n"
+      "  }\n"
+      "}\n"
+      "show(\"a,\".split(\",\"));\n"
+      "show(\",a\".split(\",\"));\n"
+      "show(\"a\".split(\"a\"));\n"
+      "show(\"a b  c\".split());\n"
+      "show(\"\\n\".lines());\n"
+      "show(\"\\r\\n\".lines());\n"
+      "show(\"\".lines());\n"
+      "show(\"a\\r\\n\".lines());\n");
+  const arm64::Arm64Image stringEdgesImage = arm64::lowerArm64Program(stringEdges);
+  const std::vector<std::uint8_t> stringEdgesExecutable = linkProgram(stringEdgesImage);
+  check(read32(stringEdgesExecutable, 12) == 2u, "the string edge image is MH_EXECUTE");
+  const Bytecode replaceEmpty = compileSource("\"abc\".replace(\"\", \"x\");\n");
+  const arm64::Arm64Image replaceEmptyImage = arm64::lowerArm64Program(replaceEmpty);
+  const std::vector<std::uint8_t> replaceEmptyExecutable = linkProgram(replaceEmptyImage);
+  check(read32(replaceEmptyExecutable, 12) == 2u, "the empty search text image is MH_EXECUTE");
+  const Bytecode padEmpty = compileSource("\"x\".padStart(3, \"\");\n");
+  const arm64::Arm64Image padEmptyImage = arm64::lowerArm64Program(padEmpty);
+  const std::vector<std::uint8_t> padEmptyExecutable = linkProgram(padEmptyImage);
+  check(read32(padEmptyExecutable, 12) == 2u, "the empty fill image is MH_EXECUTE");
+  const Bytecode splitArity = compileSource("\"a\".split(\"a\", 1);\n");
+  const arm64::Arm64Image splitArityImage = arm64::lowerArm64Program(splitArity);
+  const std::vector<std::uint8_t> splitArityExecutable = linkProgram(splitArityImage);
+  check(read32(splitArityExecutable, 12) == 2u, "the split arity image is MH_EXECUTE");
+
 #if defined(__APPLE__) && defined(__aarch64__)
   runImage(helloExecutable, "hello from arm64\n", "the hello program prints its string");
   runImage(arithmeticExecutable, "7\n", "the arithmetic program prints 7");
@@ -698,6 +776,77 @@ static void testProgram() {
            "string concat, length, indexing, iteration and comparison match the VM");
   runImage(toStringExecutable, "42\n-7\n1.5\n2\n0.1\ntrue\nnil\nhi\nx3\nn=3\n<fn f>\n",
            "str() over int, float, bool, nil, string, function and interpolation match the VM");
+  runImage(stringCasesExecutable,
+           "HELLO, WORLD\n"
+           "hello, world\n"
+           "4\n"
+           "a\n"
+           "b\n"
+           "\n"
+           "c\n"
+           "1\n"
+           "\n"
+           "2\n"
+           "a\n"
+           "b\n"
+           "0\n"
+           "ΑΒΓ\n"
+           "αβγ\n"
+           "3\n"
+           "a\n"
+           "b\n"
+           "c\n"
+           "3\n"
+           "a\n"
+           "\n"
+           "b\n"
+           "bANANa\n"
+           "bANana\n"
+           "    x\n"
+           "ababx\n"
+           "xαβαβ\n"
+           "upper/lower, split, lines, replace and pad match the VM");
+  runImage(stringEdgesExecutable,
+           "\n"
+           "xy\n"
+           "ac\n"
+           "abc\n"
+           "azzc\n"
+           "I\n"
+           "ß\n"
+           "Ǆ\n"
+           "σ\n"
+           "Σ\n"
+           "x\n"
+           "x\n"
+           "aba\n"
+           "2\n"
+           "a\n"
+           "\n"
+           "2\n"
+           "\n"
+           "a\n"
+           "2\n"
+           "\n"
+           "\n"
+           "3\n"
+           "a\n"
+           "b\n"
+           "c\n"
+           "1\n"
+           "\n"
+           "1\n"
+           "\n"
+           "0\n"
+           "1\n"
+           "a\n"
+           "the string edge cases match the VM");
+  runImageFailure(replaceEmptyExecutable, 70, "replace() search text cannot be empty",
+                  "an empty search text names the method and the rule");
+  runImageFailure(padEmptyExecutable, 70, "padStart() fill cannot be empty",
+                  "an empty fill names the method and the rule");
+  runImageFailure(splitArityExecutable, 70, "split() expects between 0 and 1 arguments, got 2",
+                  "a wrong split arity reports the range and the count");
   runImage(slicesExecutable,
            "2\n20\n30\n5\n50\n10\n3\n10\n30\n50\n2\n40\n50\nel\nhe\nllo\nlo\nolleh\nhlo\n",
            "array and string slicing matches the VM");
