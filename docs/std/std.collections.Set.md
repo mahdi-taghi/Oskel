@@ -27,6 +27,10 @@ An insertion-ordered set of unique values.
 
 **Methods**
 
+#### `init(): void`
+
+Creates an empty set.
+
 #### `add(value: any): Set`
 
 Adds `value` when it is not present and returns the set.

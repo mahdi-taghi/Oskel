@@ -10,9 +10,12 @@
   one class without loading the others:
 
   ```oskel
+  import std.collections.ArrayList;   // ArrayList(...)
   import std.collections.Stack;       // Stack(...)
   import std.collections.Set;         // Set(...)
+  import std.collections.HashSet;     // HashSet(...)
   import std.collections.LinkedList;  // LinkedList(...)
+  import std.collections.HashMap;     // HashMap(...)
   import std.collections.TreeMap;     // TreeMap(...)
   import std.collections.*;           // every class and free function
   ```
@@ -30,9 +33,11 @@ The portable half is plain Oskel over arrays, maps and closures. There is no
 new runtime type, opcode or builtin, so the VM, a native binary (`oskel build`)
 and a WebAssembly module behave identically. The concurrent pair is plain Oskel
 over `std.thread`, so it runs on the VM and a hosted AOT image, not on a
-freestanding or WebAssembly destination. `tests/native_build_collection_classes.oskl`
-and `tests/158_std_collection_advanced.oskl` compare the compiled engines and
-`tests/153_std_collection_classes.oskl` covers the VM behavior and the panic
+freestanding or WebAssembly destination. `tests/native_build_collection_classes.oskl`,
+`tests/native_build_collection_containers.oskl` and
+`tests/158_std_collection_advanced.oskl` compare the compiled engines;
+`tests/153_std_collection_classes.oskl` and
+`tests/160_std_collection_containers.oskl` cover the VM behavior and the panic
 paths. The concurrent pair has its own hosted fixture,
 `tests/native_build_concurrent_collections.oskl`.
 
@@ -42,6 +47,34 @@ says whether it merged). `toArray()` always returns a copy, so mutating it
 never changes the collection. The sequence-like classes raise on a read from an
 empty collection, with `*Or` forms and `isEmpty()` for the expected-empty case;
 `SortedMap.get` and `MultiMap.get` answer `nil`/`[]` for a missing key.
+
+## `ArrayList`
+
+A resizable array with O(1) indexed reads and writes. Inserting or removing in
+the middle is O(n), like a dynamic array in the host language.
+
+```oskel
+let xs = ArrayList();
+xs.add(3).add(1).add(2);
+xs.get(0);      // 3
+xs.sort((a: any, b: any) => a < b);
+xs.toArray();   // [1, 2, 3]
+```
+
+| Method | Result |
+| --- | --- |
+| `add(value)` / `addAll(values)` | Appends and returns the list. |
+| `get(index)` / `getOr(index, fallback)` | Reads an element, or the fallback when out of range. |
+| `set(index, value)` | Replaces an element and returns the list. |
+| `insertAt(index, value)` / `insertAll(index, values)` | Inserts before an index (0..size) and returns the list. |
+| `removeAt(index)` | Removes and returns an element; panics when out of range. |
+| `remove(value)` | Removes the first structurally equal value and answers whether it existed. |
+| `indexOf(value)` / `lastIndexOf(value)` / `contains(value)` | Finds the first or last index, or tests membership. |
+| `first()` / `firstOr(fallback)`, `last()` / `lastOr(fallback)` | The ends, or the fallback when empty. |
+| `slice(start, end)` / `subList(start, end)` | A new list with the elements in `[start, end)`. |
+| `sort(less)` / `sorted(less)` | Sorts in place and returns the list, or returns a sorted copy. |
+| `reverse()` / `reversed()` | Reverses in place and returns the list, or returns a reversed copy. |
+| `size()`, `isEmpty()`, `clear()`, `toArray()`, `each(f)` | The usual shape; `toArray` is a copy. |
 
 ## `Stack`
 
@@ -103,6 +136,20 @@ members: the set indexes with the private type-tagged key from
 Only scalar keys (`nil`, `bool`, `int`, `float`, `double`, `string`) are
 accepted; a container or class instance raises a runtime error, because a
 mutable key would change its own index after insertion.
+
+## `HashSet` / `LinkedHashSet`
+
+The conventional names for the insertion-ordered `Set` engine. `HashSet` is
+the familiar spelling and `LinkedHashSet` makes the ordering guarantee
+explicit; both accept the same type-tagged scalar keys and expose the `Set`
+surface. Set algebra returns a `HashSet` (or `LinkedHashSet`), never a plain
+`Set`.
+
+```oskel
+let s = HashSet();
+s.add("b").add("a").add("b");
+s.toArray();    // ["b", "a"]
+```
 
 ## `Bag`
 
@@ -184,6 +231,32 @@ A doubly linked list with O(1) insertion and removal at either end.
 | `insertAt(index, value)`, `removeAt(index)` | Insert before an index (0..size), or remove at one; an out-of-range index raises. |
 | `remove(value)`, `indexOf(value)`, `contains(value)` | Remove the first structurally equal value, find it, or test membership. |
 | `size()`, `isEmpty()`, `clear()`, `toArray()`, `each(f)` | The usual shape; `toArray` is front to back. |
+
+## `HashMap` / `LinkedHashMap`
+
+A map from scalar keys to arbitrary values. Keys are type-tagged, so `1` and
+`"1"` are different keys; values may be any value, including `nil`.
+`LinkedHashMap` guarantees insertion order; `HashMap` currently follows the
+same order as an implementation detail.
+
+```oskel
+let m = HashMap();
+m.put("b", 2).put("a", 1);
+m.get("a");     // 1
+m.has("b");     // true
+m.keys();       // ["b", "a"]
+```
+
+| Method | Result |
+| --- | --- |
+| `put(key, value)` / `putIfAbsent(key, value)` | Stores and returns the map, or inserts only when absent and answers whether it did. |
+| `replace(key, value)` | Replaces an existing key and answers whether it was present. |
+| `putAll(other)` | Copies every entry and returns the map. |
+| `get(key)` / `getOr(key, fallback)`, `has(key)` / `containsKey(key)` | Reads, or tests membership. |
+| `containsValue(value)` | `true` when some entry holds that value. |
+| `remove(key)` | Removes and answers whether the key was present. |
+| `keys()`, `values()`, `entries()` | Copies in iteration order; an entry is `[key, value]`. |
+| `size()`, `isEmpty()`, `clear()`, `each(f)` | The usual shape; `each` calls `f(key, value)`. |
 
 ## `SortedSet` / `TreeSet`
 
