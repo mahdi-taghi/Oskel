@@ -28,6 +28,18 @@ struct oskel_frontend_result {
 
 namespace {
 
+// Every path the ABI answers is written with forward slashes, like the rest of
+// the JSON surfaces (`oskelp metadata`) and like the LSP's own `_pathToUri`,
+// which normalizes again. A Windows path reaching here mixes separators
+// (`C:\Users\x\proj/helper.oskl`) because the module resolver joins with '/'.
+std::string slashedPath(const std::string& path) {
+  std::string out(path);
+  for (char& c : out) {
+    if (c == '\\') c = '/';
+  }
+  return out;
+}
+
 std::string jsonEscape(const std::string& text) {
   std::string out;
   out.reserve(text.size() + 8);
@@ -185,7 +197,7 @@ std::string hoverJson(const lsp_completion::Hover& info) {
 
 std::string definitionProjectJson(const lsp_project::Definition& definition) {
   if (!definition.valid) return "{\"valid\":false}";
-  return "{\"valid\":true,\"file\":\"" + jsonEscape(definition.file) +
+  return "{\"valid\":true,\"file\":\"" + jsonEscape(slashedPath(definition.file)) +
          "\",\"range\":" + rangeJson(definition.range) + "}";
 }
 
@@ -227,7 +239,7 @@ std::string filesJson(const std::vector<lsp_project::RenameEdit>& edits) {
   for (const auto& entry : files) {
     if (!firstFile) out += ',';
     firstFile = false;
-    out += "{\"file\":\"" + jsonEscape(entry.first) + "\",\"locations\":[";
+    out += "{\"file\":\"" + jsonEscape(slashedPath(entry.first)) + "\",\"locations\":[";
     bool firstLocation = true;
     for (const lsp_completion::Location& location : entry.second) {
       if (!firstLocation) out += ',';
@@ -331,8 +343,8 @@ std::string workspaceSymbolsJson(const std::vector<lsp_project::WorkspaceSymbol>
     if (!first) out += ',';
     first = false;
     out += "{\"name\":\"" + jsonEscape(symbol.name) + "\",\"kind\":" + std::to_string(symbol.kind) +
-           ",\"file\":\"" + jsonEscape(symbol.file) + "\",\"range\":" + rangeJson(symbol.range) +
-           "}";
+           ",\"file\":\"" + jsonEscape(slashedPath(symbol.file)) +
+           "\",\"range\":" + rangeJson(symbol.range) + "}";
   }
   out += "]}";
   return out;
