@@ -19,6 +19,13 @@
  * test) consumes the list. The module never calls a window or graphics API
  * itself.
  *
+ * `std/ui/reactive.oskl` is the signal graph: `signal` holds mutable state,
+ * `computed` derives a lazily memoized value and `effect` runs a side effect
+ * when anything it read changes. `bind` updates a widget in place and marks
+ * the tree dirty; `flush` runs the queued effects once per frame, and the
+ * window loop calls it. The graph is plain Oskel too, so it behaves
+ * identically on the VM, under `oskel build` and on WebAssembly.
+ *
  * The display list carries `rect`, `text`, `focus`, `image`, `clip` and
  * `clipEnd` commands. `clip` opens a rectangular clip that stays active until
  * the matching `clipEnd`; a renderer must restore the previous clip there.
@@ -127,12 +134,15 @@ import std.ui.widgets.Accordion as AccordionClass;
 import std.ui.widgets.Timeline as TimelineClass;
 import std.ui.widgets.Drawer as DrawerClass;
 import std.ui.widgets.CommandPalette as CommandPaletteClass;
+import std.ui.widgets.Event as EventClass;
 import std.ui.widgets.internal as internal;
 import std.ui.layout as layoutModule;
 import std.ui.theme as themeModule;
 import std.ui.animation as animationModule;
+import std.ui.reactive as reactiveModule;
 
 let Component = ComponentClass;
+let Event = EventClass;
 let Window = WindowClass;
 let Column = ColumnClass;
 let Row = RowClass;
@@ -228,15 +238,61 @@ let ease = animationModule.ease;
 let lerp = animationModule.lerp;
 let lerpInt = animationModule.lerpInt;
 let clamp01 = animationModule.clamp01;
+let Signal = reactiveModule.Signal;
+let Computed = reactiveModule.Computed;
+let Effect = reactiveModule.Effect;
+let signal = reactiveModule.signal;
+let computed = reactiveModule.computed;
+let effect = reactiveModule.effect;
+let untrack = reactiveModule.untrack;
+
+var _uiDirty: bool = false;
+
+/**
+ * Marks the widget tree as changed, so the next `flush` re-lays it out. A raw
+ * `effect` that mutates a widget calls it; `bind` calls it for you.
+ */
+fn invalidate(): void {
+  _uiDirty = true;
+}
+
+/**
+ * Runs `apply` whenever `source` or anything else `apply` reads changes. The
+ * first run is immediate. The window loop calls `flush` once per frame and
+ * lays the tree out again when a bound value changed.
+ *
+ *   let label = ui.Text("0", 24);
+ *   ui.bind(count, (value: any) => { label.content = str(value); });
+ */
+fn bind(source: any, apply: function): any {
+  return reactiveModule.effect(() => {
+    apply(source.get());
+    _uiDirty = true;
+  });
+}
+
+/**
+ * Runs the queued effects and answers whether a bound widget changed, so the
+ * caller can lay the tree out again. The window loop calls it once per frame;
+ * a headless caller calls it before `layout`.
+ */
+fn flush(): bool {
+  _ = reactiveModule.flush();
+  if (_uiDirty) {
+    _uiDirty = false;
+    return true;
+  }
+  return false;
+}
 
 // Destination rectangle for an image drawn with `fit` into `(x, y, w, h)`.
 // `"contain"` fits the whole image and centers it; `"cover"` fills the box and
 // overflows, so the renderer clips it. Any other mode returns the box.
 /** Fits an image of `naturalWidth` x `naturalHeight` into `x, y, w, h` (`contain` or `cover`) and returns the drawn rectangle. */
 fn imageRect(x: int, y: int, w: int, h: int,
-             naturalWidth: int, naturalHeight: int, fit: string): array {
+naturalWidth: int, naturalHeight: int, fit: string): array {
   if ((fit != "contain" && fit != "cover") || w <= 0 || h <= 0 ||
-      naturalWidth <= 0 || naturalHeight <= 0) {
+  naturalWidth <= 0 || naturalHeight <= 0) {
     return [x, y, w, h];
   }
   let scaleX = float(w) / float(naturalWidth);
@@ -252,7 +308,7 @@ fn imageRect(x: int, y: int, w: int, h: int,
   let fittedWidth = int(float(naturalWidth) * scale + 0.5);
   let fittedHeight = int(float(naturalHeight) * scale + 0.5);
   return [x + (w - fittedWidth) / 2, y + (h - fittedHeight) / 2,
-          fittedWidth, fittedHeight];
+  fittedWidth, fittedHeight];
 }
 
 // A Dialog with Cancel and a labelled confirm action. The confirm handler runs
@@ -260,7 +316,7 @@ fn imageRect(x: int, y: int, w: int, h: int,
 // about.
 /** Builds a dialog with `title`, `message` and a confirm button. */
 fn ConfirmDialog(title: string, message: string, confirmLabel: string,
-                 onConfirm: function, onClose: any): any {
+onConfirm: function, onClose: any): any {
   let dialog = Dialog(title, message, 380, 210, onClose);
   let cancel = Button("Cancel", () => { _ = dialog.close(); });
   let confirm = Button(confirmLabel, () => {
@@ -289,7 +345,7 @@ fn _themeRadius(node: any, radius: int): void {
 fn _themeAlert(node: any, t: any): void {
   let background = node.background;
   if (background != 0xFFEFF6FF && background != 0xFFECFDF5 &&
-      background != 0xFFFFFBEB && background != 0xFFFEF2F2) {
+  background != 0xFFFFFBEB && background != 0xFFFEF2F2) {
     return;
   }
   if (node.kind == "success") {
@@ -412,7 +468,7 @@ fn _applyThemeNode(node: any, t: any): void {
       node.color = t.muted;
     }
   } else if (kind == "Button" || kind == "IconButton" ||
-             kind == "ToggleButton" || kind == "SplitButton") {
+  kind == "ToggleButton" || kind == "SplitButton") {
     if (node.background == 0xFF2563EB) {
       node.background = t.accent;
     }
@@ -575,7 +631,7 @@ fn _applyThemeNode(node: any, t: any): void {
     }
     _themeRadius(node, t.radiusSmall);
   } else if (kind == "TextField" || kind == "Input" || kind == "OtpInput" || kind == "SearchField" || kind == "PasswordField" || kind == "NumberField" || kind == "TimePicker" ||
-             kind == "Combobox" || kind == "CodeEditor") {
+  kind == "Combobox" || kind == "CodeEditor") {
     if (node.background == 0xFFFFFFFF) {
       node.background = t.surface;
     }
@@ -847,7 +903,7 @@ fn _applyThemeNode(node: any, t: any): void {
   } else if (kind == "Select") {
     _themeSelect(node, t);
   } else if (kind == "List" || kind == "Table" || kind == "TreeView" ||
-             kind == "Menu" || kind == "ContextMenu") {
+  kind == "Menu" || kind == "ContextMenu") {
     _themeList(node, t);
     if (kind == "Table") {
       if (node.headerBackground == 0xFFE5E7EB) {
@@ -1325,19 +1381,19 @@ fn damage(previous: any, current: array, width: int, height: int): array {
     if (before == nil || after == nil) {
       changed = true;
     } else if (before.kind != after.kind || before.x != after.x ||
-               before.y != after.y || before.w != after.w ||
-               before.h != after.h || before.color != after.color ||
-               before.text != after.text || before.size != after.size ||
-               before.radius != after.radius ||
-               before.family != after.family ||
-               before.fontFile != after.fontFile) {
+    before.y != after.y || before.w != after.w ||
+    before.h != after.h || before.color != after.color ||
+    before.text != after.text || before.size != after.size ||
+    before.radius != after.radius ||
+    before.family != after.family ||
+    before.fontFile != after.fontFile) {
       changed = true;
     }
     if (!changed) {
       continue;
     }
     if (before != nil &&
-        (before.kind == "clip" || before.kind == "clipEnd")) {
+    (before.kind == "clip" || before.kind == "clipEnd")) {
       return [0, 0, width, height];
     }
     if (after != nil && (after.kind == "clip" || after.kind == "clipEnd")) {
@@ -1382,6 +1438,62 @@ fn damage(previous: any, current: array, width: int, height: int): array {
 @MustUse
 fn hitTest(root: any, x: int, y: int): any {
   return root.hitTest(x, y);
+}
+
+// Widget queries. `findById` reads the identifier set with
+// `Component.withId(id)`, `find` runs a predicate over every node and
+// `findAll` selects one widget type; all three walk `children`, `child`,
+// `overlay` and `menuBar`, so an overlay is part of the tree.
+/** Returns the widget named `id`, or `nil`. */
+@MustUse
+fn findById(root: any, id: string): any {
+  return internal.findById(root, id);
+}
+
+/** Returns every widget for which `predicate(widget)` is true. */
+@MustUse
+fn find(root: any, predicate: function): array {
+  let out = [];
+  internal.collectWhere(root, predicate, out);
+  return out;
+}
+
+/** Returns every widget whose `type()` is `kind`. */
+@MustUse
+fn findAll(root: any, kind: string): array {
+  return find(root, (node: any) => type(node) == kind);
+}
+
+// Scrolls every ancestor `Scroll` until `target` is visible, inner first, and
+// returns whether an offset moved. Lay the tree out again after a true result.
+/** Scrolls `target` into view; true when an offset changed. */
+@MustUse
+fn scrollIntoView(root: any, target: any): bool {
+  return internal.scrollIntoView(root, target);
+}
+
+// Form validation. Every `FormField` in the tree runs its own validator, the
+// first one that fails takes the focus and the answer says whether the whole
+// form passed. A field with no validator passes unless it already shows an
+// error, so a message the program set itself is not cleared by accident.
+/** Validates every `FormField`; true when all pass. */
+@MustUse
+fn validate(root: any): bool {
+  let fields = findAll(root, "FormField");
+  var ok = true;
+  var first = nil;
+  for field in fields {
+    if (!field.validate()) {
+      ok = false;
+      if (first == nil) {
+        first = field.content;
+      }
+    }
+  }
+  if (first != nil) {
+    _ = internal.focusWidget(root, first);
+  }
+  return ok;
 }
 
 // Focus traversal and keyboard activation. `focusNext`/`focusPrevious` cycle
@@ -1611,13 +1723,13 @@ fn homeFocused(root: any): bool {
     return node.home();
   }
   if (kind == "List" || kind == "Table" || kind == "TreeView" ||
-      kind == "Breadcrumb" || kind == "Menu" ||
-      kind == "ContextMenu" || kind == "Tabs" ||
-      kind == "SegmentedControl" ||
-      kind == "Rating" || kind == "Pagination" || kind == "Stepper" ||
-      kind == "Select" || kind == "Calendar" || kind == "DatePicker" ||
-      kind == "ColorPicker" || kind == "FilePicker" ||
-      kind == "Accordion") {
+  kind == "Breadcrumb" || kind == "Menu" ||
+  kind == "ContextMenu" || kind == "Tabs" ||
+  kind == "SegmentedControl" ||
+  kind == "Rating" || kind == "Pagination" || kind == "Stepper" ||
+  kind == "Select" || kind == "Calendar" || kind == "DatePicker" ||
+  kind == "ColorPicker" || kind == "FilePicker" ||
+  kind == "Accordion") {
     return node.selectFirst();
   }
   return false;
@@ -1635,13 +1747,13 @@ fn endFocused(root: any): bool {
     return node.end();
   }
   if (kind == "List" || kind == "Table" || kind == "TreeView" ||
-      kind == "Breadcrumb" || kind == "Menu" ||
-      kind == "ContextMenu" || kind == "Tabs" ||
-      kind == "SegmentedControl" ||
-      kind == "Rating" || kind == "Pagination" || kind == "Stepper" ||
-      kind == "Select" || kind == "Calendar" || kind == "DatePicker" ||
-      kind == "ColorPicker" || kind == "FilePicker" ||
-      kind == "Accordion") {
+  kind == "Breadcrumb" || kind == "Menu" ||
+  kind == "ContextMenu" || kind == "Tabs" ||
+  kind == "SegmentedControl" ||
+  kind == "Rating" || kind == "Pagination" || kind == "Stepper" ||
+  kind == "Select" || kind == "Calendar" || kind == "DatePicker" ||
+  kind == "ColorPicker" || kind == "FilePicker" ||
+  kind == "Accordion") {
     return node.selectLast();
   }
   return false;
@@ -1850,7 +1962,7 @@ fn pageFocused(root: any, delta: int): bool {
   }
   let kind = type(node);
   if (kind == "List" || kind == "Table" || kind == "TreeView" ||
-      kind == "Menu" || kind == "ContextMenu") {
+  kind == "Menu" || kind == "ContextMenu") {
     if (node.page(delta)) {
       return true;
     }
@@ -1904,16 +2016,16 @@ fn adjustFocused(root: any, delta: int): bool {
   }
   let kind = type(node);
   if (kind != "Slider" && kind != "DoubleSlider" && kind != "List" &&
-      kind != "Table" && kind != "TreeView" && kind != "Breadcrumb" &&
-      kind != "Menu" && kind != "Input" && kind != "TimePicker" && kind != "ContextMenu" &&
-      kind != "MenuBar" &&
-      kind != "Switch" && kind != "Radio" && kind != "Tabs" &&
-      kind != "SegmentedControl" &&
-      kind != "Rating" && kind != "Pagination" && kind != "Stepper" &&
-      kind != "Select" && kind != "Combobox" && kind != "Calendar" &&
-      kind != "DatePicker" && kind != "ColorPicker" &&
-      kind != "FilePicker" && kind != "CodeEditor" &&
-      kind != "Accordion" && kind != "CommandPalette") {
+  kind != "Table" && kind != "TreeView" && kind != "Breadcrumb" &&
+  kind != "Menu" && kind != "Input" && kind != "TimePicker" && kind != "ContextMenu" &&
+  kind != "MenuBar" &&
+  kind != "Switch" && kind != "Radio" && kind != "Tabs" &&
+  kind != "SegmentedControl" &&
+  kind != "Rating" && kind != "Pagination" && kind != "Stepper" &&
+  kind != "Select" && kind != "Combobox" && kind != "Calendar" &&
+  kind != "DatePicker" && kind != "ColorPicker" &&
+  kind != "FilePicker" && kind != "CodeEditor" &&
+  kind != "Accordion" && kind != "CommandPalette") {
     return false;
   }
   return node.adjust(delta);
@@ -1969,6 +2081,7 @@ fn scrollAt(root: any, x: int, y: int): any {
 /** Scrolls vertically at `x, y` by `delta`; true when handled. */
 @MustUse
 fn wheel(root: any, x: int, y: int, delta: int): bool {
+  _ = internal.dispatchWheel(root, x, y, delta);
   let target = root.hitTest(x, y);
   if (target != nil && type(target) == "Input") {
     if (target.scrollBy(delta)) {
@@ -1994,12 +2107,38 @@ fn wheelX(root: any, x: int, y: int, delta: int): bool {
   return scroll.scrollByX(delta);
 }
 
+// Routes a named event through the tree at `(x, y)`: capture from the root to
+// the hit widget, then the target, then bubble back. Handlers installed with
+// `Component.on(kind, fn)` receive the `Event`; `stopPropagation()` ends the
+// walk and `preventDefault()` marks it handled. `pointerdown`, `pointerup`,
+// `pointermove`, `click` and `wheel` are dispatched automatically by the
+// pointer helpers; this entry point is for a custom kind and for tests.
+/** Dispatches `kind` at `x, y`; true when a handler ran. */
+@MustUse
+fn dispatch(root: any, kind: string, x: int, y: int): bool {
+  return internal.dispatchNamed(root, kind, x, y, true);
+}
+
+// Routes a `keydown` to the focused widget (or to the root when nothing is
+// focused) and lets it bubble. `key` is `Escape`, `Enter`, `Tab`, `Space`,
+// `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Left`, `Right`,
+// `Up`, `Down`, a lowercase letter or digit, or `key:<code>` for anything
+// else. A handler that calls `preventDefault()` suppresses the window's own
+// handling of the key; the return value says whether that happened.
+/** Routes a key event; true when a handler suppressed the default action. */
+@MustUse
+fn keyDown(root: any, key: string, ctrl: bool, shift: bool, alt: bool): bool {
+  return internal.dispatchKey(root, key, ctrl, shift, alt);
+}
+
 // Updates the hovered interactive widget under `(x, y)`. Returns whether a
 // widget changed state, so a caller can decide to redraw.
 /** Moves the pointer to `x, y`. */
 @MustUse
 fn pointerMove(root: any, x: int, y: int): bool {
-  return root.setHover(x, y);
+  let changed = root.setHover(x, y);
+  _ = internal.dispatchNamed(root, "pointermove", x, y, true);
+  return changed;
 }
 
 // Continues a scrollbar or slider drag under `(x, y)`. Returns whether the
@@ -2040,6 +2179,7 @@ fn pointerDownWithShift(root: any, x: int, y: int, shift: bool): bool {
     target.shiftSelect = false;
   }
   let focused = internal.focusHit(root, x, y);
+  _ = internal.dispatchNamed(root, "pointerdown", x, y, true);
   return hovered || pressed || focused;
 }
 
@@ -2078,13 +2218,17 @@ fn pointerUp(root: any, x: int, y: int): bool {
   if (dropping) {
     let moved = hit.dropDrag();
     _ = root.clearPressed();
+    _ = internal.dispatchNamed(root, "pointerup", x, y, true);
     return moved;
   }
   _ = root.clearPressed();
   if (!pressed) {
+    _ = internal.dispatchNamed(root, "pointerup", x, y, true);
     return false;
   }
-  return hit.activate();
+  let handled = hit.activate();
+  _ = internal.dispatchNamed(root, "pointerup", x, y, true);
+  return handled;
 }
 
 // A complete press/release at one point, for headless callers. Returns whether
@@ -2093,7 +2237,9 @@ fn pointerUp(root: any, x: int, y: int): bool {
 @MustUse
 fn click(root: any, x: int, y: int): bool {
   _ = pointerDown(root, x, y);
-  return pointerUp(root, x, y);
+  let handled = pointerUp(root, x, y);
+  _ = internal.dispatchNamed(root, "click", x, y, true);
+  return handled;
 }
 
 // Advance every animated or timed widget in the tree (Spinner, Toast,
@@ -2105,7 +2251,7 @@ fn click(root: any, x: int, y: int): bool {
 fn tickAnimations(node: any): bool {
   let kind = type(node);
   if (kind == "Spinner" || kind == "Toast" || kind == "Tooltip" ||
-      kind == "ProgressBar") {
+  kind == "ProgressBar") {
     return node.tick();
   }
   if (kind == "Animated") {
@@ -2151,4 +2297,16 @@ fn tickAnimations(node: any): bool {
     return changed;
   }
   return false;
+}
+
+// The semantic tree a screen reader consumes. Standard widgets get their role
+// automatically and `Component.withAccessibility(role, label)` overrides it;
+// each entry carries its role, label, current value, disabled and focus state,
+// and window-relative bounds. Widgets with no role are decorative and stay out.
+/** Returns the accessibility tree in paint order. */
+@MustUse
+fn accessibility(root: any): array {
+  let out = [];
+  internal.collectAccessibility(root, out);
+  return out;
 }

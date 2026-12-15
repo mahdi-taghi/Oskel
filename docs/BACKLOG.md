@@ -26,11 +26,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 6 | 1 | 47 | 14 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 8 | 8 | 1 | 47 | 17 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
-| 10 | Errors and diagnostics (`src/core/errors.h`, `src/frontend/diagnostic.cpp`) | 0 | 0 | 3 | 0 | 2 | 3 |
+| 10 | Errors and diagnostics (`src/core/errors.h`, `src/frontend/diagnostic.cpp`) | 0 | 0 | 1 | 0 | 6 | 1 |
 | 11 | Lexer (`src/frontend/lexer.cpp`) | 0 | 0 | 1 | 3 | 4 | 4 |
 | 12 | Builtins (`src/runtime/builtins.cpp`) | 0 | 0 | 0 | 1 | 0 | 1 |
 | 13 | Ops (`src/runtime/ops.cpp`) | 0 | 0 | 0 | 0 | 8 | 0 |
@@ -39,9 +39,9 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 16 | ELF and PE emitters (`src/frontend/native/elf.cpp`, `src/frontend/native/pe.cpp`) | 0 | 0 | 0 | 2 | 4 | 2 |
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
-| 19 | Tests | 0 | 0 | 3 | 1 | 11 | 4 |
-| 20 | Tooling and project | 0 | 0 | 9 | 3 | 19 | 12 |
-| | **Total** | **0** | **10** | **40** | **20** | **198** | **70** |
+| 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
+| 20 | Tooling and project | 0 | 0 | 7 | 2 | 26 | 9 |
+| | **Total** | **0** | **11** | **37** | **18** | **211** | **66** |
 
 <!-- backlog-dashboard:end -->
 
@@ -105,7 +105,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 ## 5. JIT (`src/runtime/jit/jit.cpp`)
 
 1. **[P1]** The JIT compiles only `nil`/`bool`/`int`/`float`/`double`: no
-   strings, containers, `CALL`, `SETGLOBAL`. A `GETGLOBAL` is read now when the
+   strings, containers, `CALL`, `SETGLOBAL`. **Frozen until core parity (owner
+   decision, 2026-12):** this subset does not grow while the VM, the x86-64 AOT
+   backend and WebAssembly are still closing their own gaps; a feature lands in
+   the core first, and the JIT never becomes the only place a feature exists. A
+   `GETGLOBAL` is read now when the
    chunk writes the name only with scalar constants of one kind (the value is
    staged into the frame and the VM re-checks its tag on every call, so a REPL
    chunk that redefines it falls back to the interpreter); a global the program
@@ -136,7 +140,20 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 
 ## 6. AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`)
 
-26. **[P1]** WebAssembly backend gaps (PHASE 9). The backend behind
+26. **[P1]** WebAssembly backend gaps (PHASE 9). **Parity target (owner
+    decision, 2026-12):** the module covers the whole language and the portable
+    standard library; only what a WebAssembly module cannot host stays out -- a
+    native UI window, OS threads, a raw FFI/loader, C `errno` and sockets. The
+    remaining language-level gap is the file family (the 16
+    `readFile`/`writeFile`/`fileExists`/`fs*` names), which a WASI or Node host
+    can back, so it is the next slice rather than a permanent exception. That
+    slice changes a design line: `include/native/builtin_catalogue.h` records
+    `Files` as a hosted surface WebAssembly lacks, and
+    `tests/check_builtin_catalogue.cmake` requires the module to implement
+    exactly the `Core` names, so the catalogue needs a WASM capability (or the
+    check needs the file names as an explicit WASM set) before the builtins
+    land. The
+    backend behind
     `Target::wasm32()` (`src/frontend/native/wasm.cpp`) covers the scalar core,
     arrays, maps, slicing, variadic functions, the array/map/string/range
     methods, `random`/`seed`, `std/json`, `std/datetime`, `std/collections`,
@@ -367,9 +384,22 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     (dynamic or constant) and `ITER` yields the key and value. Strings lower
     for concatenation (`+`), ordering (`<`/`<=`/`>`/`>=`), `length`/
     `byteLength`, indexing (`s[i]`) and iteration (`for c in s`), and the
-    `str`/`$str` builtins render a value into a string. Still open: slicing
-    (`s[a:b]`) and the string methods, so the `aarch64-macos-aapcs64` target is
-    still not exposed on the CLI and fails with a dedicated message (exit 65,
+    `str`/`$str` builtins render a value into a string. Slicing (`a[a:b:c]`)
+    lowers for both arrays (a fresh `AotArray` of the selected items) and
+    strings (a fresh `AotString` of the selected code points), following
+    Python's rule (a nil bound is absent, a negative bound counts from the end,
+    the step defaults to 1, a negative step reverses), with the receiver, bound
+    and zero-step errors worded like the VM. Method calls are fused from the
+    `GETTABLE`/`CALL` pair (`fusedMemberCalls`), so `s.contains`, `s.startsWith`,
+    `s.endsWith` and `s.indexOf` lower as direct byte operations (the last
+    answering the code-point index), and `s.repeat`/`s.reversed` are lowered too
+    (`repeat` guards the negative count and the 64 MiB ceiling, `reversed` walks
+    code points). Any method the backend does not lower yet exits 70 with a
+    dedicated message rather than mis-compiling. Still open: the remaining
+    string methods (`trim`, `substr`, `chars`, `split`, `lines`, `replace`,
+    `pad*`, and `upper`/`lower`, the last two needing the Unicode case tables),
+    so the `aarch64-macos-aapcs64` target
+    is still not exposed on the CLI and fails with a dedicated message (exit 65,
     no output).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
@@ -661,9 +691,43 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `classes` row is the representation, not the dispatch either: a `Point(1, 2)`
     costs 125 ns against 54 ns for the same two-entry map literal plus one read,
     and an `init` adds another 77 ns (200 000 constructions plus one method call:
-    42.4 ms with `init`, 27.0 without), because the instance pays ~4 calls and
-    four map inserts per construction while C writes two stack words. So the
-    next step is one of two multi-session pieces, not a fast path:
+    42.4 ms with `init`, 27.0 without), because the instance pays four calls per
+    construction (`$class$fields$`, `$class$methods$`, `$setClass`, `init`)
+    while C writes two stack words. The method table is **not** rebuilt per
+    instance, `init` or not: the builder is a separate proto whose shape does
+    not mention `init`, and the AOT caches its result in a hidden global
+    (`frame.sharedCacheSlot`). Measured with `callgrind` on the freestanding
+    image, 200 000 iterations: 787.3 M instructions for `classes`, 689.1 M for
+    `classes-shared`, and 848.9 M for the same program with a 20-method class --
+    +19 instructions per extra method per iteration, which is the linear name
+    scan of the dispatch, not a construction. 200 000 instances of that
+    20-method class run inside a 16 MiB address-space ceiling, so the table is
+    built once. The difference between the two rows is the `init` call itself,
+    not the table.
+
+    PHASE 14.12d measured the construction and the call shapes directly with
+    `callgrind`, 50 000 iterations of a loop that only builds and adds one, on
+    the freestanding image. The empty loop is 13 instructions per turn, so each
+    figure below is the whole cost of the construct:
+
+      `{ x: 1 }` map literal                        334
+      `P()` (fields + cached methods + `$setClass`)  573
+      `P()` with an empty `init`                     980
+      `P(1)` with `init(x) { self.x = x }`          1018
+      a plain `f()` call                              85
+      `p.m()` on a class instance                    270
+      `acc + p.m()` (the value is used)              274
+
+    So a method call is three plain calls and an instance costs 646 more than a
+    two-entry map. The 270 is two frames: `bound_call` is a call of its own that
+    then calls the body (two prologues, two epilogues) plus the name scan. None
+    of the constructor is wasteful in a way a local change removes: `$setClass`
+    is three loads and two stores into the map header, the method table is
+    cached, and the fields builder is the map the instance *is*. The next lever
+    is therefore the dispatch -- an inline cache keyed on the cached method
+    table, which is immutable -- or the typed instance layout, not a
+    rearrangement of the constructor. So the next step is one of two
+    multi-session pieces, not a fast path:
     (i) the whole-body register allocator (liveness + spill around every `CALL`)
     for the call/append rows, or (ii) a typed instance layout for `classes`,
     which is item 42's type system applied to objects. Both are PHASE 14.9+.
@@ -1147,6 +1211,75 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     the arm64 map lookup compare the original key value instead of a
     canonical string.
 
+51. **[P2] A string's code-point index is cached by the VM only.**
+    `len(s)` and `s[i]` rescan the text on every access in the x86-64 runtime
+    (`oskel_utf8_len`, `oskel_utf8_char_at`) and in the WebAssembly string
+    helpers, so a scanner built on them is O(n^2) in the document length: the
+    VM parsed a 43 KB JSON model in minutes before `StringObj::length`/
+    `charAt` cached the count and the byte offsets, and a compiled image still
+    does. The AOT layout has no place for the cache -- `AotString` is one
+    `length` word followed by the bytes (`include/native/value.h`, the layout
+    owner) and every string allocation and both backends address that header.
+    Unblocked by an optional lazily-built offset table in the header (filled by
+    `oskel_index_get` on x86-64 and by the WebAssembly string helpers), which
+    also lets `tests/json_large.oskl` join the parity fixtures instead of
+    staying VM-only.
+
+52. **[P1]** `oskel.build_library_shared_windows` dies with an access violation
+    on the Windows runner. The DLL and the C caller link and the process exits
+    before printing a line (`tests/build_library_shared.cmake:123`, "the
+    shared-library caller exited Access violation"; job 152101650067, and the
+    same test was already red at `6949f02e`), while the Linux and macOS halves
+    of `--emit-shared` pass. It is not a line-ending artefact: the caller is C
+    and the object is emitted, so the Windows half -- `cl /LD`, the `/EXPORT:`
+    names and the 48-byte state block the module publishes in `.data` -- is
+    where to look. Unblocked by a Windows host, or by a root-capable image with
+    `mingw-w64` and `wine64` so the cross build the AGENTS notes describe can
+    run the image locally (this sandbox has neither and cannot install them).
+
+53. **[P2] The `std.zstd` encoder stops at Huffman literals.**
+    `encode` writes raw, RLE and compressed blocks whose only content is a
+    Huffman-coded literals section with `Number_of_Sequences = 0`, so it is an
+    entropy coder and not a compressor: a repeated sentence shrinks to about
+    three fifths, where `zstd -19` reaches a tenth, because no LZ match is ever
+    emitted. The other half of the same gap is the tree description: the
+    direct weight form names at most 129 symbols (`headerByte = 127 + count`,
+    `headerByte` is one byte), so a block holding a byte above 128 -- any
+    UTF-8 text with an accent, any binary -- stays raw and the frame is the
+    payload plus its headers. Both are unblocked by the FSE **encoder** the
+    decoder already mirrors (`_buildFse` is the decode table; the encoder
+    needs its dual, `FSE_writeNCount` and a two-state backward bitstream):
+    the same machinery writes the weight description for a full 256-symbol
+    alphabet and the sequences section with the predefined distributions. The
+    fixtures that pin the current behaviour are `tests/144_std_zstd.oskl`,
+    `tests/native_build_zstd.oskl` and
+    `tests/check_zstd_encoder_interop.py`; each asserts a *fallback* for the
+    high-byte case, so it has to change with the alphabet, not before it.
+
+    **The FSE weight encoder is written and blocked on the decoder's tail.**
+    A prototype (normalized counts, `FSE_writeNCount`, the inverse of
+    `_buildFse` and two interleaved chains) round-trips through this
+    repository's own `_readHuffman`, and the reference rejects the frame with
+    "Data corruption detected". The difference is the termination rule: our
+    branch decodes a symbol and *then* tests `br.byte < br.start`, so it emits
+    one or two symbols more than the encoder wrote unless the encoder tunes
+    the tail to that test, while `zstd` tests `BIT_reloadDStream` *before* it
+    decodes and therefore stops on the count the stream really carries. A
+    stream tuned to one rule is malformed for the other, so the order is:
+    correct the decoder's FSE tail (check before the symbol, and re-run the
+    interop fixtures against real frames), then write the encoder against that
+    single rule. Doing it the other way round is what produced the
+    reference-rejected frame.
+    **A real frame already fails to decode.** While checking the tail rule, a
+    6000-byte payload of skewed random bytes compressed by Python's
+    `zstandard` at level 19 fails with `corrupt huffman tree` on the weights
+    the FSE branch decodes (189 weights whose sum does not leave a power of
+    two), with the loop in either order, so the defect predates the tail
+    work. Reproduce with
+    `zstandard.ZstdCompressor(level=19).compress(bytes(random.choices(range(256), weights=[200]*20+[1]*236, k=6000)))`
+    and seed 7. It is the first thing to chase: the encoder cannot be trusted
+    against a decoder that rejects a frame the reference wrote.
+
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
 1. **[P2]** `Value::equals` for `Array`/`Map` uses a `visited` vector with a
@@ -1185,12 +1318,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 
 1. **[P2]** `RuntimeError::stack` is a `vector<Frame>` copied on every raise; a
    deep stack trace copies O(n) per error.
-
-3. **[P2]** `Warning` has no code/id, so warnings cannot be suppressed
-   selectively.
-
-4. **[P2]** `CompileError` has no code, so callers must match strings to
-   classify errors.
 
 ---
 
@@ -1258,13 +1385,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 13. **[P2]** Add `elf_test.cpp` for non-empty `rodata`, `entryOffset != 0` and
     the error paths.
 
-15. **[P2]** Add `codegen_test.cpp` for `callRel`, `emitBytes`, `ucomisd`,
-    all-register `push`/`pop`, and execution of the x87 ops.
-
-16. **[P3]** Remove the debug `printf`s in `vm_test.cpp`
-    (`testRegisterCount`), `pe_test.cpp` and `compiler_test.cpp`
-    (`testLeftAssociativePrecedence`).
-
 ---
 
 ## 20. Tooling and project
@@ -1310,24 +1430,20 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     reports a discarded call, and a second copy could disagree with it.
 
 17. **[P2]** `oskel fmt` is the highest-ROI tooling gap before 1.0. The
-    formatter core landed as the `oskel-fmt` executable: it consumes the
-    compiler's own token stream (`lexWithTrivia`), changes whitespace only, is
-    idempotent and preserves the ambiguous spellings (`<`/`>` generics against
+    formatter core landed as the `oskel-fmt` executable and `oskel fmt` hands it
+    the same command line, so the two cannot drift. It consumes the compiler's
+    own token stream (`lexWithTrivia`), changes whitespace only, is idempotent
+    and preserves the ambiguous spellings (`<`/`>` generics against
     comparisons, `?`/`:` ternary against optional type, inline `{`/`}` map
-    against block). Remaining: forward `oskel fmt` to it (or make `oskel-fmt`
-    the documented entry point), add `oskel fmt --check` to CI over `std`,
-    `examples` and `tools/oskelp/src`, and reformat the tree once. The
-    corpus was formatted and recompiled with zero divergences, so the gate is
-    a policy decision, not a correctness one.
-
-18. **[P2]** `oskel check --json` for editors. Emit
-    `{file, line, column, severity, code, message}` once `CompileError` and
-    `Warning` carry a stable code (§10 #3/#4). The VS Code extension already
-    parses stderr on save (`editors/vscode/src/diagnostics.js`); a JSON mode
-    removes the string matching and is the prerequisite for an LSP. Closure:
-    `--json` reports a parse error, a compile error and a warning, and the
-    extension consumes it in a test.
-
+    against block). A directory argument now stands for every `.oskl` below it,
+    so `oskel-fmt --check std` is one command. Remaining: add that `--check` to
+    CI over `std`, `examples` and `tools/oskelp/src`, which first needs the tree
+    reformatted once -- **364 of 999 files would change today** (`std` 136/163,
+    `examples` 54/76, `tools/oskelp/src` 9/13, `tests` 165/747), so the gate is
+    a policy decision, not a correctness one: the corpus was formatted and
+    recompiled with zero divergences when the formatter was written, but it has
+    drifted since and the one-time rewrite would touch most of the tree in a
+    single commit.
 19. **[P2]** Decide whether `oskelp` has a public registry. If it does, the
     lockfile must record a content hash per package before `oskelp` is called
     stable, or two builds of one lockfile can resolve to different bytes. If it
@@ -1381,21 +1497,3 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `initializationOptions`/`workspace/didChangeConfiguration` set the
     `OSKEL_MODULE_ROOT` and `OSKEL_PACKAGES` roots through the ABI.
 
-23. **[P2]** `oskeldoc` renders Markdown, a semantic HTML page and the JSON
-    model. Remaining: a generated `docs/std/` tree checked in by a test, so the
-    standard library stays documented; the HTML renderer's Markdown subset
-    (tables and nested lists are left as text); and a `.oskc` mode, which needs
-    the model serialized in the image -- doc comments are compile-time metadata
-    and the bytecode contract deliberately does not carry them.
-
-24. **[P3]** Annotation processing is **one round per invocation**: `oskelp`
-    collects the model of the sources that exist when the command starts, runs
-    the processors once, and compiles. A processor therefore cannot generate a
-    module whose own annotations feed a later processor in the same run; the
-    generated module's uses are read on the next command, and a processor that
-    needs two passes has to say so in its own output. Multi-round processing
-    (Java's model) needs a re-collect after each round plus a termination rule
-    that a processor's own output cannot restart it -- neither exists yet, and
-    the single round is what keeps a processor from seeing a module it is about
-    to rewrite. Unblocked by a `rounds` cap and a "generated by this processor"
-    marker in the model, so a second round can skip its own output.

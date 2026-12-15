@@ -31,6 +31,11 @@ class List extends Component implements contracts.Interactive {
   focusWidth: int = 2;
   hoverIndex: int = -1;
   disabledItems: map = {};
+  // A list can build rows on demand instead of holding an array. `rowCount`
+  // is then the number of rows and `rowBuilder(index)` returns one row's text;
+  // only the rows inside the visible range are built and painted.
+  rowCount: int = -1;
+  rowBuilder: any = nil;
 
   /** Creates the widget. */
   fn init(items: array, selected: int, onSelect: function) {
@@ -61,7 +66,7 @@ class List extends Component implements contracts.Interactive {
 
   /** Returns the widget with its colours set. */
   fn withStyle(background: int, hoverBackground: int, selectedBackground: int,
-               color: int, selectedColor: int) {
+  color: int, selectedColor: int) {
     self.background = background;
     self.hoverBackground = hoverBackground;
     self.selectedBackground = selectedBackground;
@@ -81,7 +86,7 @@ class List extends Component implements contracts.Interactive {
 
   /** Returns the list with item `index` disabled. */
   fn withDisabledItem(index: int, disabled: bool) {
-    if (index < 0 || index >= len(self.items)) {
+    if (index < 0 || index >= self._itemCount()) {
       return self;
     }
     self.disabledItems[str(index)] = disabled;
@@ -99,16 +104,58 @@ class List extends Component implements contracts.Interactive {
     return self;
   }
 
+  // Builds rows on demand: `count` is the number of rows and `builder(index)`
+  // returns one row's text. Only the rows inside the visible range are built
+  // and painted, so a 100 000-row list costs the viewport, not the data. The
+  // list must be the content of a `Scroll` (directly or through a plain
+  // container) for the viewport to reach it; a standalone list paints every
+  // row, exactly as before.
+  /** Returns the list with `count` rows built by `builder`. */
+  fn withRowBuilder(count: int, builder: function) {
+    if (builder == nil || count < 0) {
+      self.rowCount = -1;
+      self.rowBuilder = nil;
+      return self;
+    }
+    self.rowCount = count;
+    self.rowBuilder = builder;
+    if (self.rowCount == 0) {
+      self.selected = -1;
+    } else if (self.selected < 0) {
+      self.selected = 0;
+    } else if (self.selected >= self.rowCount) {
+      self.selected = self.rowCount - 1;
+    }
+    return self;
+  }
+
+  /** Returns the text of row `index`, from the array or the builder. */
+  fn itemAt(index: int): string {
+    if (self.rowBuilder != nil) {
+      return self.rowBuilder(index);
+    }
+    return self.items[index];
+  }
+
   /** True when item `index` is disabled. */
   fn isItemDisabled(index: int): bool {
-    if (index < 0 || index >= len(self.items)) {
+    if (index < 0 || index >= self._itemCount()) {
       return false;
     }
     return self.disabledItems[str(index)] == true;
   }
 
-  fn _rowCount(): int {
+  // The number of source items. `Menu` overrides `_rowCount` with the number
+  // of visible rows, so the per-item lookups must use this one instead.
+  fn _itemCount(): int {
+    if (self.rowBuilder != nil) {
+      return self.rowCount;
+    }
     return len(self.items);
+  }
+
+  fn _rowCount(): int {
+    return self._itemCount();
   }
 
   fn _rowDisabled(index: int): bool {
@@ -118,29 +165,48 @@ class List extends Component implements contracts.Interactive {
   /** Measures the widget within `maxWidth` using `measure` for text. */
   fn measure(maxWidth: int, measure: function): array {
     return [self.preferredWidth,
-            self._rowCount() * self.rowHeight + self.padding * 2];
+    self._rowCount() * self.rowHeight + self.padding * 2];
   }
 
   /** Appends the widget's display-list commands to `out`. */
   fn collect(out: array) {
     let background = self.disabled ? self.disabledBackground : self.background;
     internal.pushRound(out, "rect", self.x, self.y, self.w, self.h, background,
-          "", 0, self.radius);
+    "", 0, self.radius);
     var textWidth = self.w - self.padding * 2;
     if (textWidth < 0) {
       textWidth = 0;
     }
-    var rowY = self.y + self.padding;
-    var index = 0;
-    for item in self.items {
+    let count = self._rowCount();
+    var first = 0;
+    var last = count;
+    if (self.visibleH < 0) {
+      last = 0;
+    } else if (self.visibleH > 0 && self.rowHeight > 0) {
+      let top = self.y + self.padding;
+      first = int((self.visibleY - top) / self.rowHeight) - 1;
+      last = int((self.visibleY + self.visibleH - top) / self.rowHeight) + 2;
+      if (first < 0) {
+        first = 0;
+      }
+      if (last > count) {
+        last = count;
+      }
+      if (first > last) {
+        first = last;
+      }
+    }
+    var rowY = self.y + self.padding + first * self.rowHeight;
+    for index in range(first, last) {
+      let item = self.itemAt(index);
       let itemDisabled = self.isItemDisabled(index);
       if (!self.disabled && !itemDisabled) {
         if (index == self.selected) {
           internal.push(out, "rect", self.x, rowY, self.w, self.rowHeight,
-                self.selectedBackground, "", 0);
+          self.selectedBackground, "", 0);
         } else if (index == self.hoverIndex) {
           internal.push(out, "rect", self.x, rowY, self.w, self.rowHeight,
-                self.hoverBackground, "", 0);
+          self.hoverBackground, "", 0);
         }
       }
       var textColor = self.color;
@@ -150,14 +216,13 @@ class List extends Component implements contracts.Interactive {
         textColor = self.selectedColor;
       }
       internal.push(out, "text", self.x + self.padding,
-            rowY + int((self.rowHeight + self.size) / 2),
-            textWidth, self.size, textColor, item, self.size);
+      rowY + int((self.rowHeight + self.size) / 2),
+      textWidth, self.size, textColor, item, self.size);
       rowY = rowY + self.rowHeight;
-      index = index + 1;
     }
     if (self.focus && !self.disabled) {
       internal.push(out, "focus", self.x, self.y, self.w, self.h, self.focusColor, "",
-            self.focusWidth);
+      self.focusWidth);
     }
   }
 
@@ -292,7 +357,10 @@ class List extends Component implements contracts.Interactive {
       return false;
     }
     var rows = 1;
-    let usable = self.h - self.padding * 2;
+    var usable = self.h - self.padding * 2;
+    if (self.visibleH > 0) {
+      usable = self.visibleH - self.padding * 2;
+    }
     if (self.rowHeight > 0 && usable >= self.rowHeight) {
       rows = int(usable / self.rowHeight);
     }

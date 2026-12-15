@@ -8,6 +8,7 @@
 #include <new>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -78,6 +79,22 @@ struct RefCounted {
  * @param object the object whose strong count just reached zero
  */
 void destroyRefCounted(RefCounted* object) noexcept;
+
+/**
+ * The `(container, container)` pairs `Value::equalsImpl` has already compared.
+ * An unordered set keeps the cycle check O(1) instead of the O(n) linear scan a
+ * vector needs, so comparing heavily nested arrays or maps is linear in the
+ * number of containers rather than quadratic.
+ */
+struct EqualityPairHash {
+  std::size_t operator()(const std::pair<const RefCounted*, const RefCounted*>& pair) const {
+    const std::size_t first = std::hash<const void*>()(pair.first);
+    const std::size_t second = std::hash<const void*>()(pair.second);
+    return first ^ (second + 0x9e3779b97f4a7c15ULL + (first << 6) + (first >> 2));
+  }
+};
+using EqualityVisited =
+    std::unordered_set<std::pair<const RefCounted*, const RefCounted*>, EqualityPairHash>;
 
 /**
  * Strong reference handle to a `RefCounted` object.
@@ -217,6 +234,38 @@ Ref<T> makeRef(Args&&... args) {
 struct StringObj : RefCounted {
   std::string value;
   explicit StringObj(std::string s) : value(std::move(s)) {}
+  ~StringObj();
+
+  /**
+   * Number of code points in `value`, computed once and then cached.
+   *
+   * `len(s)` used to rescan the text on every call, which made `while (i <
+   * len(s))` quadratic -- the shape every scanner is written in.
+   */
+  std::size_t length() const;
+
+  /**
+   * The code point at `index`, which must be in range.
+   *
+   * The byte offset table is built on the first call and then reused, so a loop
+   * that walks a string is linear. It used to rebuild `utf8Chars` per access,
+   * which made parsing a 43 KB JSON document take minutes. The body is
+   * immutable, so the table never goes stale; it is published with a
+   * compare-and-swap because `std.thread` workers share one string.
+   *
+   * @param index the code-point index, already normalized by the caller
+   * @return the code point as its own string
+   */
+  std::string charAt(std::int64_t index) const;
+
+ private:
+  const std::vector<std::size_t>& codePointStarts() const;
+
+  // Both are caches written through a `const` method, so they are `mutable`.
+  /** Code-point count, or -1 until the first `length()` computes it. */
+  mutable std::atomic<std::int64_t> codePointCount{-1};
+  /** Byte offset of each code point, or null until the first `charAt`. */
+  mutable std::atomic<const std::vector<std::size_t>*> starts_{nullptr};
 };
 
 /**
@@ -455,6 +504,7 @@ struct Value {
    */
   FuncPtr& funcRef() { return data.function; }
 
+  StringObj& str() const;
   Array& arr() const;
   Map& map() const;
   Function& func() const;
@@ -486,8 +536,7 @@ struct Value {
    * stack are assumed equal, which terminates on cyclic (self-referential)
    * arrays and maps and yields the expected result on them.
    */
-  bool equalsImpl(const Value& other,
-                  std::vector<std::pair<const RefCounted*, const RefCounted*>>& visited) const;
+  bool equalsImpl(const Value& other, EqualityVisited& visited) const;
 
   static StringPtr makeString(std::string s) {
     return makeRef<StringObj>(std::move(s));
@@ -818,6 +867,7 @@ struct Range : RefCounted {
   int64_t length() const;
 };
 
+inline StringObj& Value::str() const { return *data.string; }
 inline Array& Value::arr() const { return *data.array; }
 inline Map& Value::map() const { return *data.map; }
 inline Function& Value::func() const { return *data.function; }

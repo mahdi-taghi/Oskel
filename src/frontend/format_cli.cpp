@@ -1,8 +1,10 @@
 // The command line behind `oskel-fmt` and `oskel fmt`. The layout lives in
 // `format.cpp`; this file owns the arguments, the file I/O and the exit codes.
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -21,22 +23,38 @@
 namespace oskel_fmt {
 namespace {
 
+namespace fs = std::filesystem;
+
+// Directories a recursive walk never enters. `build` and `target` hold
+// generated trees and `.oskel` the materialised dependencies; formatting any of
+// them would rewrite a copy that the next build throws away.
+const char* const kSkipDirectories[] = {".git", ".oskel", "build", "node_modules", "target"};
+
 std::string usage(const std::string& program) {
   return "usage: " + program +
-         " [--check] <file.oskl>...\n"
+         " [--check] <file.oskl|dir>...\n"
          "       " +
          program +
          " -                 read standard input, write standard output\n"
          "\n"
          "  --check    report the files that would change; write nothing\n"
          "  -h, --help print this help and stop\n"
-         "  --version  print the version and stop\n";
+         "  --version  print the version and stop\n"
+         "\n"
+         "A directory stands for every .oskl file below it.\n";
 }
 
 bool readFile(const std::string& path, std::string& out) {
   std::ifstream file(path, std::ios::binary);
   if (!file) return false;
-  out.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+  try {
+    out.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+  } catch (const std::ios_base::failure&) {
+    // A directory, a device or a file that shrank mid-read throws here; the
+    // caller reports it as a plain read error rather than letting the
+    // exception reach `main` and abort the process.
+    return false;
+  }
   return true;
 }
 
@@ -49,6 +67,33 @@ bool writeFile(const std::string& path, const std::string& text) {
 
 std::string readStdin() {
   return std::string(std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>());
+}
+
+bool isSkippedDirectory(const fs::path& path) {
+  const std::string name = path.filename().string();
+  for (const char* skip : kSkipDirectories) {
+    if (name == skip) return true;
+  }
+  return false;
+}
+
+// A directory argument stands for every `.oskl` below it. The answer is sorted
+// so the report does not depend on the file system's iteration order, which
+// differs between Linux, macOS and Windows.
+void collectOskelFiles(const fs::path& directory, std::vector<std::string>& out) {
+  std::error_code error;
+  fs::recursive_directory_iterator entry(directory, fs::directory_options::skip_permission_denied,
+                                         error);
+  const fs::recursive_directory_iterator end;
+  for (; !error && entry != end; entry.increment(error)) {
+    std::error_code kindError;
+    if (entry->is_directory(kindError)) {
+      if (isSkippedDirectory(entry->path())) entry.disable_recursion_pending();
+      continue;
+    }
+    if (entry->path().extension() == ".oskl") out.push_back(entry->path().string());
+  }
+  std::sort(out.begin(), out.end());
 }
 
 }  // namespace
@@ -93,8 +138,22 @@ int runCommand(const std::vector<std::string>& args, const std::string& program)
     return 2;
   }
 
-  bool different = false;
+  std::vector<std::string> inputs;
   for (const std::string& path : paths) {
+    if (path == "-") {
+      inputs.push_back(path);
+      continue;
+    }
+    std::error_code error;
+    if (fs::is_directory(path, error)) {
+      collectOskelFiles(path, inputs);
+      continue;
+    }
+    inputs.push_back(path);
+  }
+
+  bool different = false;
+  for (const std::string& path : inputs) {
     std::string source;
     if (path == "-") {
       if (check) {

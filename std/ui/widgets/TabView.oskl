@@ -70,9 +70,9 @@ class TabView extends Component {
 
   /** Returns the widget with its colours set. */
   fn withStyle(background: int, activeBackground: int, hoverBackground: int,
-               color: int, activeColor: int) {
+  color: int, activeColor: int) {
     _ = self.tabs.withStyle(background, activeBackground, hoverBackground,
-                            color, activeColor);
+    color, activeColor);
     return self;
   }
 
@@ -100,7 +100,9 @@ class TabView extends Component {
     if (bodyH < 0) {
       bodyH = 0;
     }
+    internal.inheritViewport(self, self.tabs);
     self.tabs.place(x, y, w, header[1], measure);
+    internal.inheritViewport(self, self.body);
     self.body.place(x, bodyY, w, bodyH, measure);
     return self;
   }

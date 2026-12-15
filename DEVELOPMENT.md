@@ -3752,6 +3752,38 @@ three lowerings.
   <file.oskl>` prints the same sets for a real file, and `dump_liveness` checks
   the query writes no image.
 
+- **14.13 (done) — an inline cache at a fused method call site.** The fused
+  `GETTABLE`+`CALL` still ran `oskel_bound_call` on every call, and the helper
+  re-walked the class's method table by name — a linear `mapFind` over up to
+  twenty entries, ~270 instructions for `p.m()` — which is the dispatch the
+  `classes` row measures. A site whose name is a method of a **shareable** class
+  now gets a two-slot hidden cache entry (the class's method-table pointer and
+  the body) and checks it inline: receiver tag is `Map`, `methods` is not nil,
+  `methods == key`, `body` is not nil, then `oskel_call_unbound`. That is 17
+  instructions at the site plus the 47 of the window builder, against the whole
+  name dispatch. The key is sound because the table is immutable per class — a
+  method write copies it first (`memberSet`'s copy-on-write) — and a field
+  cannot share a method's name (an unknown field on an instance is an error), so
+  a pointer match proves the cached body is what this name resolves to. A miss
+  runs the existing `bound_call` path and publishes, so a site that sees two
+  classes alternates between them with one entry, while a map, an array or a
+  name no shareable class owns never publishes.
+  `oskel_call_unbound` is the argument-window builder that used to be inlined in
+  `bound_call`'s shared branch; extracting it is what keeps the two paths from
+  drifting, and it also trims that branch from ~70 instructions to ~10. Publish
+  order is body-then-key and the read order is key-then-body, so a worker that
+  reaches the same site concurrently cannot validate a key against the previous
+  class's body. A program with no shareable class gets no cache slot and no
+  publish block; the window builder is shared code, so such an image differs
+  only by where that one helper sits. Test:
+  `tests/native_build_dispatch_ic.oskl` (a monomorphic loop, a two-class site, a
+  map field of the same name, an array at a class-method name, a method
+  reassignment, inheritance, a method named `length` and a twenty-method table).
+  Measured on `benchmarks/classes.oskl`: 56.4 -> 47.0 ms, and
+  `benchmarks/classes-shared.oskl`: 48.8 -> 41.2 ms (median of 15 runs of the
+  whole process; the "before" is the same tree at HEAD, built beside it). The
+  checksums are identical, which is the correctness half.
+
 ### PHASE 15 — Real threads (`std.thread`) ✅
 
 `async fn` stays the cooperative layer: one interpreter thread, tasks that

@@ -8,12 +8,19 @@ line, so they cannot drift. The formatter links no VM.
 ## Usage
 
 ```sh
-oskel-fmt [--check] <file.oskl>...
-oskel fmt [--check] <file.oskl>...
+oskel-fmt [--check] <file.oskl|dir>...
+oskel fmt [--check] <file.oskl|dir>...
 oskel-fmt -                 # read standard input, write standard output
 oskel fmt -                 # the same, through the engine
-oskel-fmt --check src/      # not yet: directories are not walked
+oskel-fmt --check std/      # every .oskl below std/, recursively
 ```
+
+A directory argument stands for every `.oskl` file below it, in sorted order.
+The walk does not enter `.git`, `.oskel`, `build`, `node_modules` or `target`:
+those hold generated or materialised trees, and rewriting a copy the next build
+discards is never what a caller wants. A directory with no `.oskl` file is not
+an error -- `--check` simply reports nothing -- while a path that does not exist
+is one (exit `2`).
 
 | Option | Meaning |
 | --- | --- |
@@ -79,6 +86,22 @@ The whole tree is not reformatted yet. Running `oskel-fmt --check` over
 item 20 #17 of `docs/BACKLOG.md` describes; the core landed first so that gate
 can be added without a second formatter.
 
+## The formatting gate
+
+The corpus a contributor edits stays formatted. CTest `oskel.fmt_corpus` runs
+`oskel-fmt --check std examples tools/oskelp/src` from the source root, so it
+runs in every job of `cmake-multi-platform.yml` -- Linux, Windows and macOS --
+instead of in one workflow step, and a pull request that leaves a file
+unformatted fails the suite.
+
+When it fails, the output names the files; run `oskel fmt <file>` (or
+`oskel fmt std examples tools/oskelp/src`) and commit the result. Do not
+hand-edit whitespace to satisfy it.
+
+`.gitattributes` pins `*.oskl` to `eol=lf`. `--check` compares bytes, and a
+checkout that materialises CRLF would report every file as unformatted -- a
+false failure on the Windows runner that says nothing about the source.
+
 ## Tests
 
 - `tests/format_test.cpp` (CTest `format_test`): exact layout, indentation,
@@ -86,4 +109,7 @@ can be added without a second formatter.
   ternaries, optional types and the lexer error path.
 - `tests/run_fmt_case.cmake` (CTest `oskel.fmt_cli`): `--check` exits `1` on a
   messy file, the rewrite matches `tests/fmt/expected.oskl`, `--check` then
-  exits `0`, and a second run is a no-op.
+  exits `0`, and a second run is a no-op. It also drives a fixture tree: a
+  nested file is found, a `build/` directory is skipped, an empty directory
+  exits `0` and a missing path exits `2` with a message instead of aborting.
+- `oskel.fmt_corpus` is the gate described above.

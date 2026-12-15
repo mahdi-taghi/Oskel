@@ -20,6 +20,202 @@ may change between minor versions.
   `tests/157_std_collection_advanced.oskl`,
   `tests/native_build_concurrent_collections.oskl` and
   `examples/collections_stdlib.oskl`.
+- **Form-wide validation.** `FormField.withValidator(check)` installs a
+  callback that receives the child and answers `""` when it passes or the
+  message to show; `FormField.validate()` runs it and shows or clears the
+  error. `ui.validate(root)` walks every `FormField`, runs each validator,
+  focuses the first field that fails and returns whether the whole form
+  passed. A field without a validator passes unless it already shows an error,
+  so a program-set message survives the sweep. Fixture:
+  `tests/native_build_ui_form_field.oskl` (VM, AOT and WASM).
+- **`FormField` validation states.** `withRequired(true)` appends `*` to the
+  label, `withHelp(text)` adds a hint below the child and `withError(text)`
+  replaces it with a validation message; `clearError()` removes it and
+  `hasError()` reports it. The label keeps its size and colour across the
+  rebuild, and the hint and error use their own muted and red defaults. Fixture:
+  `tests/native_build_ui_form_field.oskl` (VM, AOT and WASM).
+- **Anchored tooltips.** `Tooltip.withAnchor(widgetOrRect, gap)` places the
+  label centered above its anchor, flips it below when the top overflows and
+  clamps it to the viewport; `withPlacement("bottom")` starts below. The
+  position is recomputed on every layout, so a resize or a scroll keeps the
+  tooltip attached. Fixture: `tests/native_build_ui_application.oskl` (VM, AOT
+  and WASM); `examples/ui/gallery.oskl` anchors its tooltip to the dialog
+  button.
+- **The diagnostic `code` reaches the editor.** `oskel_frontend_check` now
+  carries the file name and the diagnostic `code` in its JSON
+  (`{ok, file, diagnostics:[{file, severity, line, col, code, message}]}`), and
+  both language servers (`_diagnostic` in the Oskel server and `diagnostic` in
+  the C++ one) set `Diagnostic.code`, so an editor on the LSP sees the same
+  stable code an editor on `oskel -c --json` does.
+- **arm64: `repeat` and `reversed`.** `s.repeat(n)` copies the text `n` times
+  (a negative count and a result over 64 MiB fail like the VM; an empty receiver
+  or a zero count is `""`), and `s.reversed()` reverses the code points, not the
+  bytes, so a multibyte character stays whole. Both were verified against the VM
+  under Unicorn and are pinned by `arm64_runtime_test`.
+- **arm64: `contains`, `startsWith`, `endsWith` and `indexOf`.** A `s.method(arg)`
+  call is lowered by fusing the `GETTABLE` with the `CALL` (the shared
+  `fusedMemberCalls` analysis), so no bound-method closure is built; a method
+  read as a value still fails cleanly. `contains`/`startsWith`/`endsWith` are
+  byte comparisons and `indexOf` answers the code-point index of the first byte
+  match, matching the VM (including a multibyte needle). A method the backend
+  does not lower yet (any other string method, or an array/map method) exits 70
+  with a dedicated message instead of mis-compiling. `arm64_runtime_test` runs
+  the fixture on an arm64 macOS host; the image was also emulated under Unicorn
+  and matches the VM byte for byte.
+
+- **`std.zstd` compresses.** `encode` now writes compressed blocks: a block
+  that is not one repeated byte is Huffman-coded as a literals section with
+  `Number_of_Sequences = 0`, with the tree in the direct weight description
+  and one stream for a small block or four for a large one. A block that does
+  not shrink, a block whose highest byte is above 128 (the direct description
+  names at most 129 symbols) and a code longer than 11 bits keep the raw or
+  RLE form, so a frame never grows past its payload plus the framing.
+  `tests/check_zstd_encoder_interop.py` decompresses every frame with Python's
+  `zstandard`.
+
+- **`oskel -c --json`, a structured check report.** `--check --json` prints one
+  object to stdout -- `{ok, file, diagnostics:[{file, line, column, severity,
+  code, message}]}` -- instead of the text report, with the same exit codes
+  (0 clean, 65 compile error) and a usage error (64) when `--json` comes
+  without `--check`. The column stays the compiler's UTF-8 byte column. The VS
+  Code extension now runs `-c --json` and falls back to the stderr parser when
+  the output is not the document (an engine that predates the flag), so the
+  diagnostic carries `Diagnostic.code` and a tool can select it without
+  matching its prose. `tests/run_check_json_case.cmake` pins the document.
+- **Every diagnostic carries a stable code.** The `code` field of
+  `CompileError` and `Warning` now comes from a closed vocabulary in
+  `src/core/errors.h` (`diag::`): the errors are `syntax`, `lex`, `semantic`,
+  `unknown-name`, `unknown-type`, `arity`, `not-assignable`,
+  `duplicate-declaration`, `unsupported`, `constant`, `module` and `internal`,
+  and the warnings `unused-must-use`, `deprecated`, `no-such-field`,
+  `duplicate-case` and `int-overflow`. A `CompileError` raised without a
+  code is `syntax`, because the parser owns most of the sites; `Compiler::fail`
+  defaults to `semantic` and the lexer passes `lex`, and the actionable
+  families are named where they are raised. The vocabulary is documented in
+  `docs/language.md` beside the JSON report.
+
+- **`std.ui` reactivity: signals, computed values and effects.** `ui.signal`
+  holds mutable state, `ui.computed` a lazily memoized derived value and
+  `ui.effect` a side effect; dependency tracking is automatic, `ui.flush` runs
+  the queue once per frame and `ui.bind` updates a widget in place and marks
+  the tree for a new layout. The window loop calls `ui.flush`, so a `set` from
+  a callback repaints without rebuilding the tree. The layer is pure Oskel, so
+  the VM, the compiled image and WebAssembly agree
+  (`tests/native_build_ui_reactive.oskl`, `oskel.build_binary_ui_reactive`,
+  `oskel.build_wasm_ui_reactive`); `examples/ui/reactive.oskl` is the counter
+  reference.
+- **`std.ui`: virtualized `List`.** `List.withRowBuilder(count, builder)`
+  builds rows on demand instead of holding an array, and a `List` inside a
+  `Scroll` (directly or through a plain container) now paints only the rows
+  inside the visible viewport. A 100 000-row list costs the viewport, not the
+  data, and `itemAt(index)` reads any row. A standalone list keeps painting
+  every row. A `Scroll` nested inside another now intersects its child's
+  visible range with the inherited one, so a list that an outer scroll has
+  not reached builds no rows and one that is partly clipped builds only the
+  intersection. Fixtures: `tests/native_build_ui_virtual_list.oskl`,
+  `oskel.build_binary_ui_virtual_list` and
+  `oskel.build_wasm_ui_virtual_list`.
+- **`std.ui`: sibling z-order.** `Component.withZIndex(n)` orders a child
+  inside its layout: a higher value paints later and wins the pointer, and equal
+  values keep insertion order. It applies to `Overlay`, `StackLayout`, `Column`,
+  `Row` and every `Layout` subclass, so a modal can sit above a toast without
+  depending on insertion order. Fixture:
+  `tests/native_build_ui_z_order.oskl` (VM, AOT and WASM).
+- **`std.ui`: virtualized `Table` and culled `TreeView`.**
+  `Table.withRowBuilder(count, builder)` builds one cell array per visible row,
+  and both `Table` and `TreeView` paint only the rows inside their `Scroll`
+  viewport; the tree still flattens its nodes, but its display list is bounded
+  by the viewport. Sorting and editing stay on the array form of a table.
+  Fixtures: `tests/native_build_ui_virtual_views.oskl`,
+  `oskel.build_binary_ui_virtual_views` and
+  `oskel.build_wasm_ui_virtual_views`.
+
+- **`std.ui`: event routing and bubbling.** `Component.on(kind, fn)` installs a
+  handler and `off` removes it; a pointer event captures from the root to the
+  hit widget, runs the target, then bubbles back. `Event.stopPropagation()` ends
+  the walk and `preventDefault()` marks it handled, and `ui.dispatch` routes a
+  custom kind. `pointerdown`, `pointerup`, `pointermove`, `click` and `wheel`
+  are dispatched automatically; `keyDown` routes a `keydown` from the focused
+  widget to the root, and a handler's `preventDefault` suppresses the window's
+  own action. Fixture: `tests/native_build_ui_events.oskl` (VM, AOT and WASM).
+
+- **`std.xml`, the XML reader and writer.** A document is a tree of maps
+  (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
+  comments, processing instructions, a `DOCTYPE` and `CDATA`, decodes the
+  named and numeric entities and reports a malformed document with its line
+  and column, while `tryParse` answers it as an `error` value. `child`,
+  `children`, `findAll`, `attr`, `text` and `allText` walk the tree,
+  `escape`/`unescape` handle the entities and `toText` writes it back.
+  `tests/check_xml_interop.py` compares the tree and the serialisation with
+  Python's `xml.etree`.
+
+- **Widget queries and `scrollIntoView`.** `Component.withId(id)` names a
+  widget, `ui.findById` reads it back, and `ui.find`/`ui.findAll` search the
+  tree by predicate or `type()`. The walk covers `children`, `child`, `overlay`
+  and `menuBar`, so a popup is part of the query. `ui.scrollIntoView(root,
+  target)` moves every ancestor `Scroll`, inner first, until the widget is
+  visible and reports whether an offset changed. Fixture:
+  `tests/native_build_ui_query.oskl` (VM, AOT and WASM).
+
+- **`codegen_test` executes the `ucomisd`, all-register `push`/`pop` and
+  x87 paths.** The byte-exact encodings were already pinned; the new cases run
+  the emitted code: `ucomisd` + `setp` reports a NaN through PF, `push`/`pop`
+  of `rbx`, `rdi`, `rsi` and `r12`-`r15` writes and restores every saved
+  register, and the `%` body for doubles (`fld`/`fprem`/`fnstsw`/`test ah, 4`/
+  `jne`) matches `std::fmod` across one reduction, an exact multiple, a
+  negative dividend, a multi-`fprem` pair and a 1e300 dividend (BACKLOG §19
+  #15).
+
+- **Accessibility semantics.** `ui.accessibility(root)` returns the semantic
+  tree in paint order: one entry per meaningful widget with its role, label,
+  current value, `disabled`/`focused` state and window-relative bounds. Standard
+  widgets get their role automatically (`Button` is a `button`, `TextField` a
+  `textbox`, `Slider` a `slider`, `Table` a `table`, ...), and
+  `Component.withAccessibility(role, label)` overrides both fields. A widget
+  with no role is decorative and stays out, so the tree carries only what a
+  screen reader needs. Fixture: `tests/native_build_ui_accessibility.oskl` (VM,
+  AOT and WASM).
+
+- **`oskeldoc`: the generated `docs/std` tree, HTML tables and nested lists, and
+  a `.oskc` mode (BACKLOG §20 #23).** The standard library is now documented by
+  a checked-in, generated tree: `docs/std` is rendered from the modules' own doc
+  comments, and the `std_docs` test re-renders it and compares every page, so a
+  comment edited without regenerating fails the suite and so does a page no
+  module produces any more. The HTML renderer converts a pipe table into
+  `<table>`/`<thead>`/`<tbody>` and a deeper `-` item into a nested `<ul>`
+  (a heading, a block quote or a numbered list still stays in its paragraph),
+  and the index summary is the module doc's first sentence instead of its first
+  wrapped line. `oskelc -c file.oskl --emit-docs` embeds the documentation model
+  in the image (`.oskc` version 11), so `oskeldoc`/`--docs-json` render an
+  installed `.oskc` whose source is gone; a plain image keeps the erasure
+  contract and is refused by name with exit 65 instead of printing `{}`.
+  `tests/run_oskeldoc_case.cmake` drives the blocks, the summary and the image
+  round trip.
+
+- **arm64: array and string slicing.** `$slice` lowers for both receivers: an
+  array answers a fresh `AotArray` of the selected items and a string a fresh
+  `AotString` of the selected code points, following Python's slice rule (a
+  nil bound is absent, a negative bound counts from the end, the step defaults
+  to 1 and a negative step reverses). A positive step walks the string's code
+  points once; a negative step indexes with the existing `oskel_string_index`.
+  The receiver, bound and zero-step errors carry the VM's wording
+  (`cannot slice a value of type 'int'`, `slice start must be an integer`,
+  `slice step must not be zero`). `arm64_runtime_test` runs the fixture on an
+  arm64 macOS host; the image was also emulated under Unicorn and matches the
+  VM byte for byte.
+- **Annotation processing runs in rounds (BACKLOG §20 #24).** A processor may
+  now consume another processor's output: each round re-collects the model, so
+  a module generated in one round is an ordinary module of the next, and a
+  processor never reads back its *own* output. The model carries a `generated`
+  list (`{module, processor}`) naming who wrote each generated module, which is
+  both what removes a processor's own output from the document it reads and how
+  a processor can see that a module is generated. A round whose processors leave
+  the output directory byte for byte unchanged ends the pass; a processor that
+  keeps generating new modules is stopped after eight rounds with
+  `annotation processing did not settle after 8 rounds: a processor keeps
+  generating new modules` and exit 1 instead of looping forever.
+  `tests/run_oskelp_case.cmake` drives a two-stage chain (a generated module's
+  own annotation feeds a second processor) and the runaway case.
 - **`std.collections`: seven more stateful classes.** `LinkedList` (doubly
   linked with recycled slots), `SortedSet`/`SortedMap` (comparator-ordered),
   `MultiMap` (key to many values), `Trie` (string prefix tree), `UnionFind`
@@ -35,6 +231,15 @@ may change between minor versions.
   delimiters, and RFC 3492 punycode over one label, which is what turns a
   non-ASCII host name into its `xn--` form. Every decoder refuses a character
   outside its alphabet by name.
+- **`oskel fmt` walks a directory.** A directory argument now stands for every
+  `.oskl` file below it, in sorted order, so `oskel-fmt --check std` is one
+  command instead of a `find | xargs` pipeline. The walk skips `.git`,
+  `.oskel`, `build`, `node_modules` and `target`: those hold generated or
+  materialised trees, and rewriting a copy the next build discards is never
+  what a caller wants. A directory with no `.oskl` file reports nothing and
+  exits `0`; a path that does not exist is a usage error (exit `2`).
+  `tests/run_fmt_case.cmake` covers the nested file, the skipped `build/`, the
+  empty directory and the missing path.
 - **arm64: `str()` and string interpolation.** The `str`/`$str` builtins
   render their argument exactly like `print` renders a value (a string is
   shared, an int/bool/nil/float/double/function is formatted into a fresh
@@ -504,7 +709,6 @@ may change between minor versions.
   (`feed`/`hasNext`/`next`/`close`) yields `{name, table}` per section block,
   so a large document is read one section at a time.
 
-
 - **`std.io` text helpers.** `splitOnce` (`{found, head, tail}`),
   `indent`/`dedent` and `copy(reader, writer)`, plus
   `StringReader.readUntil(delimiter)`; all pure Oskel, so the VM, the AOT
@@ -932,7 +1136,31 @@ may change between minor versions.
   presentation follows `std::to_chars` (the shorter form, fixed on a tie).
   `inf`/`-inf`/`nan` and the signed zero have their own paths.
 
+### Fixed
+- **The front-end C ABI answers paths with forward slashes, so `frontend_c_test`
+  passes on Windows.** A Windows path reaches the ABI as
+  `C:\Users\x\AppData\Local\Temp/oskel-frontend-c-project/helper.oskl`: the
+  caller's directory keeps backslashes and the module resolver joins the leaf
+  with `/`. `jsonPath` in the test built the expectation from the raw path and
+  the comparison could never match, so the assertion aborted the binary on every
+  Windows run. `frontend_c.cpp` now normalizes every `file` it emits
+  (`slashedPath`), which is the spelling the two consumers already produce --
+  the C++ `pathToUri` and the Oskel `_pathToUri` both turn `\` into `/` before
+  they build a `file://` URI -- and the test normalizes its expectation the same
+  way.
+
 ### Changed
+- **The Oskel corpus is formatted, and the suite enforces it.** `std`,
+  `examples` and `tools/oskelp/src` were reformatted with `oskel-fmt` in one
+  whitespace-only commit, and CTest `oskel.fmt_corpus` now runs
+  `oskel-fmt --check` over the three trees from the source root, so every job of
+  the CI matrix fails on an unformatted file instead of leaving it to review.
+  `.gitattributes` pins `*.oskl` to `eol=lf`: `--check` compares bytes, and a
+  checkout that materialises CRLF would report every file as unformatted. The
+  full suite is green over the reformatted tree, which is what proves the layout
+  rules change no program.
+
+- **`pe_test` prints nothing when it passes.** `check()` printed `ok: <name>` for every passing assertion, so a green run buried a failure among forty-four lines of noise; it now prints only the failure and still names the check it broke. `vm_test.cpp`'s `testRegisterCount` and `compiler_test.cpp`'s `testLeftAssociativePrecedence` had already lost their debug output (BACKLOG §19 #16).
 
 - **The loop register promotion covers an `int` global.** A loop whose body
   keeps its accumulator in a top-level `var` -- the shape every script has --
@@ -1041,7 +1269,40 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
+- **`std.zstd.decode` reads a Huffman table whose shortest code is longer than
+  one bit.** The table log was taken from the largest weight instead of the
+  smallest power of two that holds the described weights, so a frame `zstd`
+  itself writes for four equally frequent symbols (every weight 1) was
+  rejected as `corrupt huffman tree`. The regression is pinned by the
+  equal-frequency case in `tests/144_std_zstd.oskl`.
 
+- **The Windows CI job no longer fails on line endings.** Every text file is
+  checked out with LF (`.gitattributes`), because `oskel fmt --check` treats a
+  CRLF file as one it would rewrite and `std_docs` compares the committed
+  `docs/std` pages byte for byte; `.bat`/`.cmd` keep CRLF for cmd.exe.
+- **The NetBeans self test accepts `oskelp.exe` and the engine's startup
+  advisory**, and the NetBeans CI job builds `oskelp` beside `oskel`, so the
+  project cases run instead of falling back to a bare `oskelp` on `PATH`.
+- **`oskel-fmt <directory>` aborted instead of reporting an error.** An
+  `ifstream` on a directory opens on Linux and throws
+  `std::ios_base::failure` on the first read, which reached `main` as an
+  uncaught exception: `terminate called ... basic_filebuf::underflow error
+  reading the file: Is a directory`. The reader catches it and answers the
+  ordinary `cannot read '<path>'` message with exit `2`.
+
+- **`len(s)` and `s[i]` are linear again.** Both rescanned the whole string on
+  every call -- `len` through `utf8Chars`/`utf8Len`, an index through
+  `utf8Chars` rebuilt per access -- so every scanner written as
+  `while (i < len(s))` was O(n^2): `oskeldoc` took 44 s on one standard-library
+  module and over three minutes to parse its own 43 KB JSON model. The string
+  body is immutable, so it now caches the code-point count and, on the first
+  index, the byte offset of every code point
+  (`StringObj::length`/`charAt`, published with a compare-and-swap because
+  `std.thread` workers share a string). The same 43 KB parse is 0.14 s and the
+  whole `std` tree renders in 8.6 s. `tests/json_large.oskl` parses a ~17 KB
+  document under a 30 s cap, and `tests/22_slicing.oskl` pins multibyte `len`
+  and indexing on the VM and in a compiled image; the AOT and WebAssembly
+  backends still rescan (BACKLOG §6 #51).
 - **A callback's returned struct names the missing field in a native image.**
   The hosted AOT backend used to stop at `the struct returned by a callback is
   missing field`, while the VM appends the field name and, for a nested struct,
@@ -1890,7 +2151,6 @@ may change between minor versions.
   the messages and the `INT64_MIN / -1` guards. `classes` 1219 ms -> 1047 ms,
   `arrays` 142 ms -> 122 ms, `strings` 27 ms -> 24 ms, and a 20M-iteration `%`
   loop, which the JIT rejects, 4573 ms -> 2429 ms.
-
 
 - **`CALL` no longer allocates an argument vector per call.** The arguments
   travel as the caller's own register window `R[a+1 .. a+argc]`:

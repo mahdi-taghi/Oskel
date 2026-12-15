@@ -43,13 +43,11 @@ bool Value::truthy() const {
 }
 
 bool Value::equals(const Value& other) const {
-  std::vector<std::pair<const RefCounted*, const RefCounted*>> visited;
+  EqualityVisited visited;
   return equalsImpl(other, visited);
 }
 
-bool Value::equalsImpl(
-    const Value& other,
-    std::vector<std::pair<const RefCounted*, const RefCounted*>>& visited) const {
+bool Value::equalsImpl(const Value& other, EqualityVisited& visited) const {
   if (isNumber() && other.isNumber()) {
     if (isInt() && other.isInt()) return asInt() == other.asInt();
     return number() == other.number();
@@ -77,10 +75,8 @@ bool Value::equalsImpl(
       // forever.
       const RefCounted* self = data.array.get();
       const RefCounted* that = other.data.array.get();
-      for (const auto& pair : visited) {
-        if (pair.first == self && pair.second == that) return true;
-      }
-      visited.emplace_back(self, that);
+      if (visited.count({self, that}) != 0) return true;
+      visited.emplace(self, that);
       const auto& a = arr().items;
       const auto& b = other.arr().items;
       if (a.size() != b.size()) return false;
@@ -101,10 +97,8 @@ bool Value::equalsImpl(
       if (!a.className.empty() || !b.className.empty()) {
         if (a.className != b.className) return false;
       }
-      for (const auto& pair : visited) {
-        if (pair.first == self && pair.second == that) return true;
-      }
-      visited.emplace_back(self, that);
+      if (visited.count({self, that}) != 0) return true;
+      visited.emplace(self, that);
       if (a.size() != b.size()) return false;
       for (const auto& entry : a.entries) {
         const Value* v = b.getCanonical(entry.first);
@@ -542,6 +536,48 @@ size_t utf8Length(const std::string& s) {
     if ((c & 0xC0) != 0x80) ++count;
   }
   return count;
+}
+
+StringObj::~StringObj() { delete starts_.load(std::memory_order_relaxed); }
+
+std::size_t StringObj::length() const {
+  std::int64_t count = codePointCount.load(std::memory_order_acquire);
+  if (count < 0) {
+    count = static_cast<std::int64_t>(utf8Length(value));
+    codePointCount.store(count, std::memory_order_release);
+  }
+  return static_cast<std::size_t>(count);
+}
+
+const std::vector<std::size_t>& StringObj::codePointStarts() const {
+  const std::vector<std::size_t>* table = starts_.load(std::memory_order_acquire);
+  if (!table) {
+    auto* built = new std::vector<std::size_t>();
+    built->reserve(value.size());
+    for (std::size_t i = 0; i < value.size(); ++i) {
+      if ((static_cast<unsigned char>(value[i]) & 0xC0) != 0x80) {
+        built->push_back(i);
+      }
+    }
+    codePointCount.store(static_cast<std::int64_t>(built->size()), std::memory_order_release);
+    const std::vector<std::size_t>* expected = nullptr;
+    if (!starts_.compare_exchange_strong(expected, built, std::memory_order_acq_rel)) {
+      // Another thread published the table first; both compute the same one.
+      delete built;
+      table = expected;
+    } else {
+      table = built;
+    }
+  }
+  return *table;
+}
+
+std::string StringObj::charAt(std::int64_t index) const {
+  const auto& starts = codePointStarts();
+  const std::size_t i = static_cast<std::size_t>(index);
+  const std::size_t begin = starts[i];
+  const std::size_t end = i + 1 < starts.size() ? starts[i + 1] : value.size();
+  return value.substr(begin, end - begin);
 }
 
 std::vector<std::string> utf8Chars(const std::string& s) {

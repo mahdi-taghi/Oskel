@@ -60,15 +60,16 @@ class Panel extends Component {
     if (innerHeight < 0) {
       innerHeight = 0;
     }
+    internal.inheritViewport(self, self.child);
     self.child.place(x + self.padding, y + self.padding, innerWidth,
-                     innerHeight, measure);
+    innerHeight, measure);
     return self;
   }
 
   /** Appends the widget's display-list commands to `out`. */
   fn collect(out: array) {
     internal.pushRound(out, "rect", self.x, self.y, self.w, self.h,
-          self.background, "", 0, self.radius);
+    self.background, "", 0, self.radius);
     self.child.collect(out);
   }
 

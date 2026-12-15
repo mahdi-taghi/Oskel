@@ -20,12 +20,19 @@ namespace {
 
 // A path reaches the JSON through `jsonEscape`, so on Windows `C:\dir\file`
 // arrives as `C:\\dir\\file` and a raw comparison never matches.
+// The ABI answers every path with forward slashes (frontend_c.cpp's
+// slashedPath), so the expectation is normalized the same way before it is
+// escaped; a raw Windows path mixes separators (`C:\Temp/x.oskl`).
 std::string jsonPath(const std::string& path) {
   std::string out;
   out.reserve(path.size() + 8);
   for (char c : path) {
-    if (c == '\\' || c == '"') out += '\\';
-    out += c;
+    if (c == '\\') {
+      out += '/';
+    } else {
+      if (c == '"') out += '\\';
+      out += c;
+    }
   }
   return out;
 }
@@ -78,6 +85,7 @@ void testAbiVersion() { assert(oskel_frontend_abi_version() == OSKEL_FRONTEND_C_
 void testCleanCheck() {
   const std::string json = callCheck("fn main(): void {\n  let x: int = 1;\n}\n");
   assert(contains(json, "\"ok\":true"));
+  assert(contains(json, "\"file\":\"test.oskl\""));
   assert(contains(json, "\"diagnostics\":[]"));
 }
 
@@ -92,6 +100,8 @@ void testCheckReportsAWarning() {
   const std::string json = callCheck("@MustUse fn f(): int { return 1; }\nf();\n");
   assert(contains(json, "\"ok\":true"));
   assert(contains(json, "\"severity\":2"));
+  assert(contains(json, "\"code\":\"unused-must-use\""));
+  assert(contains(json, "\"file\":\"test.oskl\""));
   assert(contains(json, "f"));
 }
 

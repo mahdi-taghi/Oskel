@@ -550,6 +550,25 @@ the ones that only ever had a one-line record.
 
 ### 10. Errors and diagnostics (`src/core/errors.h`, `src/frontend/diagnostic.cpp`)
 
+3. **[P2]** `Warning` carried no code, so a tool could not suppress one warning
+   without matching its prose. Every warning now carries a `code` from the
+   closed `diag::` vocabulary in `src/core/errors.h` -- `unused-must-use`,
+   `deprecated`, `no-such-field`, `duplicate-case` and `int-overflow` --
+   assigned at the funnel that builds it (`Compiler::warn`, `Parser::warn`), so
+   a new call site has to choose one.
+
+4. **[P2]** `CompileError` carried no code either, so callers matched strings to
+   classify an error. Every error now carries one. The default is
+   `diag::kSyntax`: the large majority of the throw sites live in the parser, and
+   a new site is most likely a syntax error. `Compiler::fail` defaults to
+   `semantic`, the lexer passes `lex`, and the families a tool acts on are named
+   at the site -- `unknown-name`, `unknown-type`, `arity`, `not-assignable`,
+   `duplicate-declaration`, `unsupported`, `constant`, `internal`. The
+   vocabulary is coarse on purpose (one code per kind of problem, not per
+   message) so it stays stable while messages are reworded, and adding a code is
+   additive. `tests/run_check_json_case.cmake` pins a `syntax`, an
+   `unknown-type` and a `deprecated` code through `oskel -c --json`.
+
 2. **[P2]** `printSnippet` counts the caret column from the **code
    points** of the prefix (`displayColumns` counts non-continuation bytes) while
    `col` is in bytes, so a multibyte character before the token lands the caret
@@ -582,7 +601,101 @@ the ones that only ever had a one-line record.
    emitter cannot produce. `.pdata`/`.xdata` are still generated from
    `FunctionUnwind`.
 
+### 20. Tooling and project
+
+18. **[P2]** `oskel check --json` for editors. `oskel -c --json` prints one
+    object -- `{ok, file, diagnostics:[{file, line, column, severity, code,
+    message}]}` -- to stdout, with the text mode's exit codes (0 clean, 65
+    compile error) and a usage error (64) when `--json` comes without `--check`.
+    `checkResultJson` sits beside the text printers in
+    `src/frontend/diagnostic.cpp`, `jsonEscape` moved to `src/core/util.h` so the
+    CLI and the C ABI share one escaper, and the document and the whole `diag::`
+    vocabulary are documented in `docs/language.md`. The VS Code extension runs
+    `-c --json` and reads the document (`parseCheckJson` in
+    `editors/vscode/src/diagnostics.js`), falling back to the stderr parser when
+    the output is not one -- an engine that predates the flag answers "unknown
+    option" on stderr and prints nothing. The code reaches the editor as
+    `Diagnostic.code`, so a suppression or a quick fix can select it.
+    `tests/run_check_json_case.cmake` pins a parse error, a compile error, a
+    warning, a clean file, an escaped message and the usage error, and the
+    extension tests assert the code arrives. The C ABI and `oskel-lsp` keep
+    their own schema for now: carrying the code through them is BACKLOG §20 #23.
+
+23. **[P2]** `oskeldoc` renders Markdown, a semantic HTML page and the JSON
+    model. Remaining: a generated `docs/std/` tree checked in by a test, so the
+    standard library stays documented; the HTML renderer's Markdown subset
+    (tables and nested lists are left as text); and a `.oskc` mode, which needs
+    the model serialized in the image -- doc comments are compile-time metadata
+    and the bytecode contract deliberately does not carry them.
+
+    All three landed. `docs/std` is generated from the modules' own doc comments
+    and checked in; the `std_docs` test re-renders the tree and compares it page
+    by page, so an edited comment that was not regenerated fails, and so does a
+    page no module produces any more. The HTML renderer now turns a pipe table
+    into `<table>`/`<thead>`/`<tbody>` and a deeper `-` item into a nested
+    `<ul>` inside the item above it; a construct outside the subset (a heading,
+    a block quote, a numbered list) still stays in its paragraph. The image mode
+    is opt-in on the *writer*: `oskelc -c file.oskl --emit-docs` embeds the model
+    after the chunk (`.oskc` version 11) and `--docs-json`/`oskeldoc` read it
+    back without the source, while a plain image keeps the erasure contract
+    (`docs_erasure`) and is refused by name, with exit 65, instead of printing
+    `{}`. Generating the tree exposed a real defect on the way: `len(s)` and
+    `s[i]` rescanned the text per access, so `oskeldoc`'s own JSON path took
+    minutes on one module. The VM now caches the code-point count and the
+    byte-offset table on the immutable string body
+    (`StringObj::length`/`charAt`), which took a 43 KB model from 3m13s to
+    0.14 s; the AOT and WebAssembly backends still rescan (§6 #51), and
+    `tests/json_large.oskl` is the fixture that fails when the VM regresses.
+    `tests/run_oskeldoc_case.cmake` drives the table, the nested list, the
+    first-sentence index summary and the image round trip;
+    `bytecode_io_test` pins that a plain image carries no model.
+
+24. **[P3]** Annotation processing was **one round per invocation**: `oskelp`
+    collected the model of the sources that exist when the command starts, ran
+    the processors once, and compiled. A processor therefore could not generate
+    a module whose own annotations feed a later processor in the same run; the
+    generated module's uses were read on the next command, and a processor that
+    needed two passes had to say so in its own output.
+
+    The pass now runs in **rounds** (`kMaxRounds = 8`). Each round re-collects
+    the model, so a module one processor generated is an ordinary module of the
+    next round, and the document a processor receives leaves out the modules it
+    wrote itself -- the `generated` list (`{module, processor}`) names who wrote
+    each one, which is both the marker and the filter. A round whose processors
+    leave the output directory byte for byte unchanged ends the pass, so a
+    processor that regenerates identical output does not restart it; a processor
+    that keeps generating new modules is stopped after eight rounds with
+    `annotation processing did not settle after 8 rounds: a processor keeps
+    generating new modules` and exit 1, never an endless loop.
+    `tests/run_oskelp_case.cmake` drives a two-stage chain (a generated module's
+    `@Next` use feeds a second processor, which generates the module the program
+    imports) and the runaway processor that hits the cap.
+
 ---
+
+### 20. Tooling and project
+
+17. **[P2]** `oskel fmt` is the gate the corpus needed. The formatter core
+    landed earlier as `oskel-fmt`, with `oskel fmt` handing it the same command
+    line; what was missing was the ability to point it at a tree. A directory
+    argument now stands for every `.oskl` below it, recursively and in sorted
+    order (the sort is what makes the report identical on Linux, macOS and
+    Windows, whose iteration orders differ), skipping `.git`, `.oskel`, `build`,
+    `node_modules` and `target` -- generated trees whose reformat the next build
+    throws away. A directory with no `.oskl` is not an error (exit `0`) while a
+    path that does not exist is (exit `2`). The same change fixed a crash: an
+    `ifstream` on a directory opens on Linux and throws on the first read, and
+    the uncaught `std::ios_base::failure` reached `main`, so the documented
+    `oskel-fmt --check src/` aborted with `terminate called ... Is a directory`.
+    The corpus was then reformatted in one commit (whitespace only) and the gate
+    is `oskel.fmt_corpus`, a CTest test that runs
+    `oskel-fmt --check std examples tools/oskelp/src` from the source root, so it
+    covers every platform the matrix builds instead of one workflow step.
+    `.gitattributes` pins `*.oskl` to `eol=lf`, because a checkout that
+    materialises CRLF would report every file as unformatted. The full suite is
+    green over the reformatted tree, which is the evidence that the layout rules
+    change no program. `tests/run_fmt_case.cmake` covers the walk, the skipped
+    `build/`, the empty directory and the missing path.
 
 ## Closed item index
 
@@ -782,6 +895,14 @@ numbers are stable and never reused.
 - #3 — `GcNode::track()` does not validate that the object is not already tracked (`link()` does). (not a bug).
 - #4 — `gcCollect` does not handle objects created during collection: a `clear` that creates an object moves `registryHead` and can invalidate the... (closed).
 
+### 10. Errors and diagnostics (`src/core/errors.h`, `src/frontend/diagnostic.cpp`)
+
+- #3 — `Warning` carries a `code` (`unused-must-use`, `deprecated`, `no-such-field`,
+  `duplicate-case`, `int-overflow`), assigned where the warning is built. (closed).
+- #4 — `CompileError` carries a `code` from the closed `diag::` vocabulary; the
+  default is `syntax` for the parser, `semantic` for the compiler and `lex` for the
+  lexer, with the actionable families named at the site. (closed).
+
 ### 11. Lexer (`src/frontend/lexer.cpp`)
 
 - #1 — `normalizeNewlines` rewrites the whole source before lexing, so `col` counts the normalized source, not the original (`\r\n` is 2 bytes but 1 column). (not a bug).
@@ -858,9 +979,21 @@ numbers are stable and never reused.
 - #10 — Add `compiler_test.cpp` cases for a `Point` alias plus a `struct Point`, `try` inside a block with a `defer`, and `catch` with a fallback block... (closed).
 - #11 — Add `module_test.cpp` cases for two `extern "C"` of the same name in different modules and for `import` with `from` as a user variable. (closed).
 - #14 — Add `pe_test.cpp` error-path tests. (closed).
+- #15 — Add `codegen_test.cpp` coverage for `callRel`, `emitBytes`, `ucomisd`, all-register `push`/`pop` and the x87 ops. The byte-exact halves already existed (`test_callrel_bytes`, `test_emitbytes_bytes`, `test_ucomisd_bytes`, `test_push_pop_all_registers`, `test_x87`); what was missing is execution, and the three added cases run the emitted code: `ucomisd` + `setp` reports a NaN through PF and clears it for an ordered value and for negative zero, `push`/`pop` of `rbx`, `rdi`, `rsi` and `r12`-`r15` writes and restores every saved register (127, and an unbalanced stack would fault on the `ret`), and the `%` body for doubles -- `fld`/`fprem`/`fnstsw ax`/`test ah, 4`/`jne` -- is compared against `std::fmod` over one reduction, an exact multiple, a negative dividend, pairs that need several `fprem`s and a 1e300 dividend. The last one is what pins `finalize()`: emitting without it leaves the backward `jcc` unpatched, so the loop runs once and returns the partial remainder. (closed).
+- #16 — Remove the debug `printf`s from the C++ test binaries. `testRegisterCount` (`vm_test.cpp`) and `testLeftAssociativePrecedence` (`compiler_test.cpp`) had already lost theirs; the one left was `pe_test.cpp`'s `check()`, which printed `ok: <name>` for every passing assertion. It now prints only the failure, so a green run says nothing beyond the skip line and `all pe tests passed`, and a failure still names the check it broke. (closed).
 
 ### 20. Tooling and project
 
+- #18 — `oskel -c --json` prints `{ok, file, diagnostics:[{file, line, column,
+  severity, code, message}]}`; the VS Code extension consumes it and sets
+  `Diagnostic.code`. (closed).
+- #32 — `oskel fmt` walks a directory, never aborts on a read error, and the
+  corpus is reformatted; `oskel.fmt_corpus` gates it on every platform. (closed).
+- #23 — `oskel_frontend_check` now carries the file name and the diagnostic
+  `code` (`{ok, file, diagnostics:[{file, severity, line, col, code, message}]}`),
+  and both LSP servers (`tools/lsp/src/oskel_lsp`'s `_diagnostic` and the C++
+  `tools/oskel_lsp_main.cpp`) set `Diagnostic.code`, so an editor on the
+  language server and one on `oskel -c --json` agree. (closed).
 - #1 — Add `clang-format` with a committed config and a check in CI. (closed).
 - #3 — `Env` was deleted; the VM keeps locals in reference-counted `Cell`s. (closed).
 - #4 — The JIT stays on by default in the development engine and is never in `oskelc` or `oskel build`. (decision).

@@ -33,6 +33,9 @@ constexpr std::uint64_t kTagDouble = static_cast<std::uint64_t>(AotTag::Double);
 constexpr std::uint64_t kTagStr = static_cast<std::uint64_t>(AotTag::Str);
 constexpr std::uint64_t kTagArray = static_cast<std::uint64_t>(AotTag::Array);
 constexpr std::uint64_t kTagMap = static_cast<std::uint64_t>(AotTag::Map);
+constexpr std::uint64_t kTagRange = static_cast<std::uint64_t>(AotTag::Range);
+constexpr std::uint64_t kTagError = static_cast<std::uint64_t>(AotTag::Error);
+constexpr std::uint64_t kTagPtr = static_cast<std::uint64_t>(AotTag::Ptr);
 constexpr std::uint64_t kTagFunc = static_cast<std::uint64_t>(AotTag::Func);
 constexpr std::uint64_t kTagUnset = static_cast<std::uint64_t>(AotTag::Unset);
 
@@ -98,6 +101,7 @@ struct Runtime {
   Encoder::Label bnot;
   Encoder::Label printBody;
   Encoder::Label toStr;  // str()/$str() builtin body
+  Encoder::Label slice;  // $slice() builtin body
   Encoder::Label formatDouble;
   Encoder::Label packRest;
   Encoder::Label arrayNew;    // AotArray* oskel_array_new(long capacity)
@@ -114,12 +118,25 @@ struct Runtime {
   Encoder::Label stringIndex;    // (AotString* s, long i) -> x0 AotString*
   Encoder::Label stringStep;     // (AotString* s, long at) -> x0 nextAt| -1, x1 AotString*
   Encoder::Label stringCompare;  // (AotString* a, AotString* b) -> x0 -1/0/1
+  Encoder::Label strFind;        // (AotString* hay, AotString* needle) -> x0 offset|-1
+  Encoder::Label strContains;    // (hay, needle) -> x0 tag, x1 bool
+  Encoder::Label strStartsWith;
+  Encoder::Label strEndsWith;
+  Encoder::Label strIndexOf;
+  Encoder::Label strRepeat;
+  Encoder::Label strReverse;
   Message notCallable;
   Message badArith;
   Message divZero;
   Message undefinedVar;
   Message printBad;
   Message toStrBad;
+  Message sliceNotSliceable;
+  Message sliceStartInt;
+  Message sliceEndInt;
+  Message sliceStepInt;
+  Message sliceStepZero;
+  Message sliceArity;
   Message indexFail;
   Message memberFail;
   Message boundsFail;
@@ -128,6 +145,10 @@ struct Runtime {
   Message iterFail;
   Message mapKeyTypeFail;
   Message strBoundsFail;
+  Message methodUnsupported;
+  Message methodArgType;
+  Message repeatNegative;
+  Message repeatLarge;
   Message strIndexTypeFail;
 };
 
@@ -205,6 +226,7 @@ struct GlobalPlan {
   int printSlot = -1;
   int strSlot = -1;
   int dollarStrSlot = -1;
+  int sliceSlot = -1;
 };
 
 const std::string& nameOf(const Bytecode& proto, int index) {
@@ -1048,6 +1070,701 @@ std::size_t emitToStr(Encoder& e, const Runtime& rt, const Message& trueText,
   emitArityFailCall(e, rt.arityFail, arity);
   e.bind(bad);
   emitFailCall(e, rt.fail, rt.toStrBad);
+  return mallocCall;
+}
+
+// AotValue oskel_slice(AotValue* args, long argc, AotValue self): the `$slice`
+// builtin. `$slice(receiver, start, end, step)` follows Python's slice rule
+// over an array's items or a string's code points: a nil bound is "absent", a
+// negative bound counts from the end, the step defaults to 1 and a negative
+// step reverses. An array answers a fresh array, a string a fresh string.
+std::size_t emitSlice(Encoder& e, const Runtime& rt, const Message& notSliceable,
+                      const std::vector<std::pair<std::uint32_t, Message>>& receiverFails,
+                      const Message& startInt, const Message& endInt, const Message& stepInt,
+                      const Message& stepZero, const Message& arity) {
+  constexpr std::uint32_t kHasStart = 0, kStart = 8, kHasEnd = 16, kEnd = 24, kHasStep = 32,
+                          kStep = 40;
+
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failNotSliceable = e.newLabel();
+  Encoder::Label failStartInt = e.newLabel();
+  Encoder::Label failEndInt = e.newLabel();
+  Encoder::Label failStepInt = e.newLabel();
+  Encoder::Label failStepZero = e.newLabel();
+  Encoder::Label arrayPath = e.newLabel();
+  Encoder::Label strPath = e.newLabel();
+  Encoder::Label lengthDone = e.newLabel();
+  Encoder::Label clampDone = e.newLabel();
+  Encoder::Label stepPresent = e.newLabel();
+  Encoder::Label startPresent = e.newLabel();
+  Encoder::Label startLow = e.newLabel();
+  Encoder::Label startHigh = e.newLabel();
+  Encoder::Label startNoPos = e.newLabel();
+  Encoder::Label startSet = e.newLabel();
+  Encoder::Label endPresent = e.newLabel();
+  Encoder::Label endLow = e.newLabel();
+  Encoder::Label endHigh = e.newLabel();
+  Encoder::Label endNoPos = e.newLabel();
+  Encoder::Label endSet = e.newLabel();
+  Encoder::Label arrayLoop = e.newLabel();
+  Encoder::Label arrayDone = e.newLabel();
+  Encoder::Label arrayNeg = e.newLabel();
+  Encoder::Label arrayBody = e.newLabel();
+  Encoder::Label strForward = e.newLabel();
+  Encoder::Label fwdLoop = e.newLabel();
+  Encoder::Label fwdLenDone = e.newLabel();
+  Encoder::Label fwdSkip = e.newLabel();
+  Encoder::Label fwdCopyLoop = e.newLabel();
+  Encoder::Label fwdCopyDone = e.newLabel();
+  Encoder::Label bwdLoop = e.newLabel();
+  Encoder::Label bwdCopyLoop = e.newLabel();
+  Encoder::Label bwdCopyDone = e.newLabel();
+  Encoder::Label strDone = e.newLabel();
+  Encoder::Label finish = e.newLabel();
+
+  e.bind(rt.slice);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.stpPre(25, 26, 31, -2);
+  e.stpPre(27, 28, 31, -2);
+  e.subImm(31, 31, 96);
+  e.movReg(19, 0);  // args
+
+  e.cmpImm(1, 4);
+  e.bCond(Encoder::Ne, failArity);
+
+  e.ldrUoff(21, 19, 0);  // receiver tag
+  e.ldrUoff(22, 19, 8);  // receiver payload
+  e.cmpImm(21, static_cast<std::uint32_t>(kTagArray));
+  e.bCond(Encoder::Eq, arrayPath);
+  e.cmpImm(21, static_cast<std::uint32_t>(kTagStr));
+  e.bCond(Encoder::Eq, strPath);
+  std::vector<std::pair<Encoder::Label, Message>> recvFails;
+  for (const auto& entry : receiverFails) {
+    Encoder::Label target = e.newLabel();
+    recvFails.push_back({target, entry.second});
+    e.cmpImm(21, entry.first);
+    e.bCond(Encoder::Eq, target);
+  }
+  e.b(failNotSliceable);
+
+  // Parse a bound: nil is "absent", an int is the value, anything else fails.
+  const auto parseBound = [&](int argIndex, std::uint32_t hasSlot, std::uint32_t valueSlot,
+                              Encoder::Label failLabel) {
+    const std::uint32_t off = static_cast<std::uint32_t>(16 * argIndex);
+    Encoder::Label absent = e.newLabel();
+    Encoder::Label ok = e.newLabel();
+    e.ldrUoff(9, 19, off);
+    e.ldrUoff(10, 19, off + 8);
+    e.cmpImm(9, static_cast<std::uint32_t>(kTagNil));
+    e.bCond(Encoder::Eq, absent);
+    e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
+    e.bCond(Encoder::Ne, failLabel);
+    e.movz(11, 1);
+    e.strUoff(11, 31, hasSlot);
+    e.strUoff(10, 31, valueSlot);
+    e.b(ok);
+    e.bind(absent);
+    e.movz(11, 0);
+    e.strUoff(11, 31, hasSlot);
+    e.movz(10, 0);
+    e.strUoff(10, 31, valueSlot);
+    e.bind(ok);
+  };
+
+  e.bind(arrayPath);
+  parseBound(1, kHasStart, kStart, failStartInt);
+  parseBound(2, kHasEnd, kEnd, failEndInt);
+  parseBound(3, kHasStep, kStep, failStepInt);
+  e.ldrUoff(23, 22, static_cast<std::uint32_t>(kAotArrayLengthOffset));
+  e.b(lengthDone);
+
+  e.bind(strPath);
+  parseBound(1, kHasStart, kStart, failStartInt);
+  parseBound(2, kHasEnd, kEnd, failEndInt);
+  parseBound(3, kHasStep, kStep, failStepInt);
+  e.movReg(0, 22);
+  e.bl(rt.utf8Length);
+  e.movReg(23, 0);
+  e.b(lengthDone);
+
+  e.bind(lengthDone);
+  // step = hasStep ? value : 1; a present 0 is an error.
+  e.ldrUoff(12, 31, kHasStep);
+  e.cbnz(12, stepPresent);
+  e.movz(26, 1);
+  e.b(clampDone);
+  e.bind(stepPresent);
+  e.ldrUoff(26, 31, kStep);
+  e.cbnz(26, clampDone);
+  e.b(failStepZero);
+  e.bind(clampDone);
+
+  // lower (x10) and upper (x11) depend on the step sign.
+  Encoder::Label lowerDone = e.newLabel();
+  Encoder::Label lowerPos = e.newLabel();
+  e.cmpImm(26, 0);
+  e.bCond(Encoder::Gt, lowerPos);
+  e.movz(10, 0);
+  e.subImm(10, 10, 1);  // lower = -1
+  e.subImm(11, 23, 1);  // upper = length - 1
+  e.b(lowerDone);
+  e.bind(lowerPos);
+  e.movz(10, 0);     // lower = 0
+  e.movReg(11, 23);  // upper = length
+  e.bind(lowerDone);
+
+  // from = clamp(start, hasStart, isStart=true)
+  e.ldrUoff(12, 31, kHasStart);
+  e.cbnz(12, startPresent);
+  e.cmpImm(26, 0);
+  e.bCond(Encoder::Gt, startNoPos);
+  e.movReg(24, 11);
+  e.b(startSet);
+  e.bind(startNoPos);
+  e.movReg(24, 10);
+  e.b(startSet);
+  e.bind(startPresent);
+  e.ldrUoff(24, 31, kStart);
+  e.cmpImm(24, 0);
+  e.bCond(Encoder::Ge, startLow);
+  e.addReg(24, 24, 23);
+  e.bind(startLow);
+  e.cmpReg(24, 10);
+  e.bCond(Encoder::Ge, startHigh);
+  e.movReg(24, 10);
+  e.bind(startHigh);
+  e.cmpReg(24, 11);
+  e.bCond(Encoder::Le, startSet);
+  e.movReg(24, 11);
+  e.bind(startSet);
+
+  // to = clamp(end, hasEnd, isStart=false)
+  e.ldrUoff(12, 31, kHasEnd);
+  e.cbnz(12, endPresent);
+  e.cmpImm(26, 0);
+  e.bCond(Encoder::Gt, endNoPos);
+  e.movReg(25, 10);
+  e.b(endSet);
+  e.bind(endNoPos);
+  e.movReg(25, 11);
+  e.b(endSet);
+  e.bind(endPresent);
+  e.ldrUoff(25, 31, kEnd);
+  e.cmpImm(25, 0);
+  e.bCond(Encoder::Ge, endLow);
+  e.addReg(25, 25, 23);
+  e.bind(endLow);
+  e.cmpReg(25, 10);
+  e.bCond(Encoder::Ge, endHigh);
+  e.movReg(25, 10);
+  e.bind(endHigh);
+  e.cmpReg(25, 11);
+  e.bCond(Encoder::Le, endSet);
+  e.movReg(25, 11);
+  e.bind(endSet);
+
+  // Which receiver?
+  e.cmpImm(21, static_cast<std::uint32_t>(kTagArray));
+  Encoder::Label toArray = e.newLabel();
+  Encoder::Label toStr = e.newLabel();
+  e.bCond(Encoder::Eq, toArray);
+  e.b(toStr);
+
+  e.bind(toArray);
+  e.movReg(0, 23);
+  e.bl(rt.arrayNew);
+  e.movReg(27, 0);  // result
+  e.movz(28, 0);    // k
+  e.movReg(9, 24);  // i = from
+  e.bind(arrayLoop);
+  e.cmpImm(26, 0);
+  e.bCond(Encoder::Le, arrayNeg);
+  e.cmpReg(9, 25);
+  e.bCond(Encoder::Ge, arrayDone);
+  e.b(arrayBody);
+  e.bind(arrayNeg);
+  e.cmpReg(9, 25);
+  e.bCond(Encoder::Le, arrayDone);
+  e.bind(arrayBody);
+  e.ldrUoff(10, 22, static_cast<std::uint32_t>(kAotArrayItemsOffset));
+  e.lslImm(11, 9, 4);
+  e.addReg(11, 10, 11);
+  e.ldrUoff(12, 11, 0);
+  e.ldrUoff(13, 11, 8);
+  e.ldrUoff(14, 27, static_cast<std::uint32_t>(kAotArrayItemsOffset));
+  e.lslImm(15, 28, 4);
+  e.addReg(15, 14, 15);
+  e.strUoff(12, 15, 0);
+  e.strUoff(13, 15, 8);
+  e.addImm(28, 28, 1);
+  e.addReg(9, 9, 26);
+  e.b(arrayLoop);
+  e.bind(arrayDone);
+  e.strUoff(28, 27, static_cast<std::uint32_t>(kAotArrayLengthOffset));
+  e.movz(0, static_cast<std::uint16_t>(kTagArray));
+  e.movReg(1, 27);
+  e.b(finish);
+
+  e.bind(toStr);
+  // Allocate the result with the source's byte length as the upper bound.
+  e.ldrUoff(10, 22, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.addImm(0, 10, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  const std::size_t mallocCall = e.blExternal();
+  e.movReg(27, 0);
+  e.movz(28, 0);  // cursor
+  e.cmpImm(26, 0);
+  e.bCond(Encoder::Gt, strForward);
+  // Negative step: walk the selected indices with string_index (rare).
+  e.movReg(23, 24);  // i = from (callee-saved across the call)
+  e.bind(bwdLoop);
+  e.cmpReg(23, 25);
+  e.bCond(Encoder::Le, strDone);
+  e.movReg(0, 22);
+  e.movReg(1, 23);
+  e.bl(rt.stringIndex);
+  e.movReg(11, 0);  // tmp
+  e.ldrUoff(14, 11, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.movz(16, 0);
+  e.bind(bwdCopyLoop);
+  e.cmpReg(16, 14);
+  e.bCond(Encoder::Ge, bwdCopyDone);
+  e.addReg(15, 11, 16);
+  e.ldrb(12, 15, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.addReg(15, 27, 28);
+  e.addReg(15, 15, 16);
+  e.strb(12, 15, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.addImm(16, 16, 1);
+  e.b(bwdCopyLoop);
+  e.bind(bwdCopyDone);
+  e.addReg(28, 28, 14);
+  e.addReg(23, 23, 26);
+  e.b(bwdLoop);
+
+  e.bind(strForward);
+  // Forward walk over the source's code points, selecting `from, from+step, ...`
+  // while the index is below `to`.
+  e.ldrUoff(10, 22, static_cast<std::uint32_t>(kAotStringLengthOffset));  // byteLen
+  e.movz(9, 0);                                                           // bytePos
+  e.movz(12, 0);                                                          // j
+  e.movReg(13, 24);                                                       // nextSel = from
+  e.bind(fwdLoop);
+  e.cmpReg(9, 10);
+  e.bCond(Encoder::Ge, strDone);
+  e.addReg(15, 22, 9);
+  e.ldrb(11, 15, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.movz(14, 1);
+  e.movz(16, 0x80);
+  e.andReg(16, 11, 16);
+  e.cbz(16, fwdLenDone);
+  e.movz(14, 2);
+  e.movz(16, 0xE0);
+  e.andReg(16, 11, 16);
+  e.cmpImm(16, 0xC0);
+  e.bCond(Encoder::Eq, fwdLenDone);
+  e.movz(14, 3);
+  e.movz(16, 0xF0);
+  e.andReg(16, 11, 16);
+  e.cmpImm(16, 0xE0);
+  e.bCond(Encoder::Eq, fwdLenDone);
+  e.movz(14, 4);
+  e.bind(fwdLenDone);
+  e.cmpReg(12, 13);
+  e.bCond(Encoder::Ne, fwdSkip);
+  e.cmpReg(13, 25);
+  e.bCond(Encoder::Ge, fwdSkip);
+  e.movz(16, 0);
+  e.bind(fwdCopyLoop);
+  e.cmpReg(16, 14);
+  e.bCond(Encoder::Ge, fwdCopyDone);
+  e.addReg(15, 22, 9);
+  e.addReg(15, 15, 16);
+  e.ldrb(11, 15, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.addReg(15, 27, 28);
+  e.addReg(15, 15, 16);
+  e.strb(11, 15, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.addImm(16, 16, 1);
+  e.b(fwdCopyLoop);
+  e.bind(fwdCopyDone);
+  e.addReg(28, 28, 14);
+  e.addReg(13, 13, 26);
+  e.bind(fwdSkip);
+  e.addReg(9, 9, 14);
+  e.addImm(12, 12, 1);
+  e.b(fwdLoop);
+
+  e.bind(strDone);
+  e.strUoff(28, 27, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 27);
+  e.b(finish);
+
+  e.bind(finish);
+  e.addImm(31, 31, 96);
+  e.ldpPost(27, 28, 31, 2);
+  e.ldpPost(25, 26, 31, 2);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+  e.bind(failNotSliceable);
+  emitFailCall(e, rt.fail, notSliceable);
+  for (const auto& entry : recvFails) {
+    e.bind(entry.first);
+    emitFailCall(e, rt.fail, entry.second);
+  }
+  e.bind(failStartInt);
+  emitFailCall(e, rt.fail, startInt);
+  e.bind(failEndInt);
+  emitFailCall(e, rt.fail, endInt);
+  e.bind(failStepInt);
+  emitFailCall(e, rt.fail, stepInt);
+  e.bind(failStepZero);
+  emitFailCall(e, rt.fail, stepZero);
+  return mallocCall;
+}
+
+// x0 = hay (AotString*), x1 = needle (AotString*) -> x0 = byte offset of the
+// first occurrence, or -1. A byte search, so `contains`/`indexOf` agree with
+// the VM, whose `std::string::find` works on bytes.
+std::size_t emitStrFind(Encoder& e, Encoder::Label label) {
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.movReg(19, 0);       // hay
+  e.movReg(20, 1);       // needle
+  e.ldrUoff(21, 19, 0);  // hayLen
+  e.ldrUoff(22, 20, 0);  // needleLen
+  Encoder::Label notFound = e.newLabel();
+  Encoder::Label found = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.cmpReg(22, 21);
+  e.bCond(Encoder::Gt, notFound);  // needle longer than hay
+  e.subReg(23, 21, 22);            // limit = hayLen - needleLen
+  e.movz(9, 0);                    // i
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label cmpLoop = e.newLabel();
+  Encoder::Label mismatch = e.newLabel();
+  e.bind(loop);
+  e.cmpReg(9, 23);
+  e.bCond(Encoder::Gt, notFound);
+  e.movz(10, 0);  // j
+  e.bind(cmpLoop);
+  e.cmpReg(10, 22);
+  e.bCond(Encoder::Ge, found);
+  e.addReg(11, 19, 9);
+  e.addReg(11, 11, 10);
+  e.addImm(11, 11, 8);  // hay + 8 + i + j
+  e.ldrb(12, 11, 0);
+  e.addReg(13, 20, 10);
+  e.addImm(13, 13, 8);  // needle + 8 + j
+  e.ldrb(14, 13, 0);
+  e.cmpReg(12, 14);
+  e.bCond(Encoder::Ne, mismatch);
+  e.addImm(10, 10, 1);
+  e.b(cmpLoop);
+  e.bind(mismatch);
+  e.addImm(9, 9, 1);
+  e.b(loop);
+  e.bind(found);
+  e.movReg(0, 9);
+  e.b(done);
+  e.bind(notFound);
+  e.movImm64(0, static_cast<std::uint64_t>(-1));
+  e.bind(done);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return 0;
+}
+
+// x0 = hay, x1 = needle -> (x0 = tag, x1 = payload) of the boolean answer.
+std::size_t emitStringContains(Encoder& e, const Runtime& rt, Encoder::Label label) {
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.movReg(19, 0);
+  e.movReg(20, 1);
+  e.movReg(0, 19);
+  e.movReg(1, 20);
+  e.bl(rt.strFind);
+  e.movImm64(1, 0);  // payload = false
+  Encoder::Label notNeg = e.newLabel();
+  e.movImm64(9, static_cast<std::uint64_t>(-1));
+  e.cmpReg(0, 9);
+  e.bCond(Encoder::Ne, notNeg);
+  Encoder::Label done = e.newLabel();
+  e.b(done);
+  e.bind(notNeg);
+  e.movImm64(1, 1);  // payload = true
+  e.bind(done);
+  e.movz(0, static_cast<std::uint16_t>(kTagBool));
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return 0;
+}
+
+// x0 = hay, x1 = needle -> boolean. `x4` selects the end (endsWith) or the
+// start (startsWith) of `hay` as the comparison origin.
+std::size_t emitStringAffix(Encoder& e, Encoder::Label label, bool fromEnd) {
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.movReg(19, 0);       // hay
+  e.movReg(20, 1);       // needle
+  e.ldrUoff(9, 19, 0);   // hayLen
+  e.ldrUoff(10, 20, 0);  // needleLen
+  e.movImm64(1, 0);      // payload = false
+  Encoder::Label done = e.newLabel();
+  e.cmpReg(10, 9);
+  e.bCond(Encoder::Gt, done);  // needle longer -> false
+  e.movz(11, 0);               // origin
+  if (fromEnd) {
+    e.subReg(11, 9, 10);  // origin = hayLen - needleLen
+  }
+  e.movz(12, 0);  // i
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label success = e.newLabel();
+  e.bind(loop);
+  e.cmpReg(12, 10);
+  e.bCond(Encoder::Ge, success);
+  e.addReg(13, 19, 11);
+  e.addReg(13, 13, 12);
+  e.addImm(13, 13, 8);  // hay + 8 + origin + i
+  e.ldrb(14, 13, 0);
+  e.addReg(15, 20, 12);
+  e.addImm(15, 15, 8);  // needle + 8 + i
+  e.ldrb(16, 15, 0);
+  e.cmpReg(14, 16);
+  e.bCond(Encoder::Ne, done);  // mismatch -> false
+  e.addImm(12, 12, 1);
+  e.b(loop);
+  e.bind(success);
+  e.movImm64(1, 1);  // payload = true
+  e.bind(done);
+  e.movz(0, static_cast<std::uint16_t>(kTagBool));
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return 0;
+}
+
+// x0 = hay, x1 = needle -> (x0 = tag, x1 = payload) of the code-point index of
+// the first byte match, or -1. The VM counts the code points in the prefix.
+std::size_t emitStringIndexOf(Encoder& e, const Runtime& rt, Encoder::Label label) {
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.movReg(19, 0);
+  e.movReg(20, 1);
+  e.movReg(0, 19);
+  e.movReg(1, 20);
+  e.bl(rt.strFind);
+  Encoder::Label neg = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.movImm64(9, static_cast<std::uint64_t>(-1));
+  e.cmpReg(0, 9);
+  e.bCond(Encoder::Eq, neg);
+  e.movReg(21, 0);  // byte offset of the match
+  e.addImm(22, 19, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.movz(9, 0);   // i
+  e.movz(10, 0);  // code point count
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label countDone = e.newLabel();
+  Encoder::Label skip = e.newLabel();
+  e.bind(loop);
+  e.cmpReg(9, 21);
+  e.bCond(Encoder::Ge, countDone);
+  e.addReg(11, 22, 9);
+  e.ldrb(12, 11, 0);
+  e.movz(13, 0xC0);
+  e.andReg(12, 12, 13);
+  e.cmpImm(12, 0x80);
+  e.bCond(Encoder::Eq, skip);  // a continuation byte is not a new code point
+  e.addImm(10, 10, 1);
+  e.bind(skip);
+  e.addImm(9, 9, 1);
+  e.b(loop);
+  e.bind(countDone);
+  e.movz(0, static_cast<std::uint16_t>(kTagInt));
+  e.movReg(1, 10);
+  e.b(done);
+  e.bind(neg);
+  e.movz(0, static_cast<std::uint16_t>(kTagInt));
+  e.movImm64(1, static_cast<std::uint64_t>(-1));
+  e.bind(done);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return 0;
+}
+
+// x0 = receiver, x1 = count -> (x0 tag, x1 payload). Negative counts and a
+// result over 64 MiB fail like the VM; an empty receiver or a zero count is "".
+// Returns the two `malloc` call offsets (empty, non-empty) for `ExternalRef`.
+std::pair<std::size_t, std::size_t> emitStringRepeat(Encoder& e, const Runtime& rt,
+                                                     Encoder::Label label) {
+  std::size_t emptyMalloc = 0;
+  std::size_t mallocCall = 0;
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.movReg(19, 0);  // receiver
+  e.movReg(20, 1);  // count
+  e.movz(9, 0);
+  e.cmpReg(20, 9);
+  Encoder::Label countOk = e.newLabel();
+  e.bCond(Encoder::Ge, countOk);
+  emitFailCall(e, rt.fail, rt.repeatNegative);
+  e.bind(countOk);
+  e.ldrUoff(21, 19, 0);  // len
+  Encoder::Label empty = e.newLabel();
+  Encoder::Label nonEmpty = e.newLabel();
+  e.cbz(20, empty);
+  e.cbz(21, empty);
+  e.b(nonEmpty);
+  e.bind(empty);
+  e.movz(0, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  emptyMalloc = e.blExternal();
+  e.movReg(23, 0);
+  e.movz(9, 0);
+  e.strUoff(9, 23, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 23);
+  Encoder::Label done = e.newLabel();
+  e.b(done);
+  e.bind(nonEmpty);
+  e.mul(22, 21, 20);  // total = len * count
+  e.movImm64(9, 64ull * 1024ull * 1024ull);
+  e.cmpReg(22, 9);
+  Encoder::Label sizeOk = e.newLabel();
+  e.bCond(Encoder::Ls, sizeOk);
+  emitFailCall(e, rt.fail, rt.repeatLarge);
+  e.bind(sizeOk);
+  e.addImm(0, 22, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  mallocCall = e.blExternal();
+  e.movReg(23, 0);  // result
+  e.strUoff(22, 23, 0);
+  e.movz(10, 0);                                                       // k
+  e.addImm(24, 19, static_cast<std::uint32_t>(kAotStringDataOffset));  // src
+  Encoder::Label copyLoop = e.newLabel();
+  Encoder::Label copyDone = e.newLabel();
+  e.bind(copyLoop);
+  e.cmpReg(10, 20);
+  e.bCond(Encoder::Ge, copyDone);
+  e.mul(11, 10, 21);
+  e.addReg(11, 23, 11);
+  e.addImm(11, 11, static_cast<std::uint32_t>(kAotStringDataOffset));  // dst
+  e.movz(12, 0);                                                       // j
+  Encoder::Label byteLoop = e.newLabel();
+  Encoder::Label byteDone = e.newLabel();
+  e.bind(byteLoop);
+  e.cmpReg(12, 21);
+  e.bCond(Encoder::Ge, byteDone);
+  e.addReg(13, 24, 12);
+  e.ldrb(14, 13, 0);
+  e.addReg(15, 11, 12);
+  e.strb(14, 15, 0);
+  e.addImm(12, 12, 1);
+  e.b(byteLoop);
+  e.bind(byteDone);
+  e.addImm(10, 10, 1);
+  e.b(copyLoop);
+  e.bind(copyDone);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 23);
+  e.bind(done);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return {emptyMalloc, mallocCall};
+}
+
+// x0 = receiver -> (x0 tag, x1 payload). Reverses code points, not bytes.
+// Returns the `malloc` call offset for `ExternalRef`.
+std::size_t emitStringReverse(Encoder& e, Encoder::Label label) {
+  std::size_t mallocCall = 0;
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.movReg(19, 0);
+  e.ldrUoff(20, 19, 0);  // len
+  e.addImm(0, 20, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  mallocCall = e.blExternal();
+  e.movReg(21, 0);  // out
+  e.strUoff(20, 21, 0);
+  e.addImm(22, 19, static_cast<std::uint32_t>(kAotStringDataOffset));  // src
+  e.addImm(23, 21, static_cast<std::uint32_t>(kAotStringDataOffset));  // dst
+  e.movReg(24, 20);  // end (byte index, exclusive)
+  e.movz(9, 0);      // outPos
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(loop);
+  e.cbz(24, done);
+  e.subImm(10, 24, 1);  // start = end - 1
+  Encoder::Label backLoop = e.newLabel();
+  Encoder::Label backDone = e.newLabel();
+  e.bind(backLoop);
+  e.cbz(10, backDone);
+  e.addReg(11, 22, 10);
+  e.ldrb(12, 11, 0);
+  e.movz(13, 0xC0);
+  e.andReg(12, 12, 13);
+  e.cmpImm(12, 0x80);
+  e.bCond(Encoder::Ne, backDone);
+  e.subImm(10, 10, 1);
+  e.b(backLoop);
+  e.bind(backDone);
+  e.movReg(11, 10);  // j = start
+  Encoder::Label copyLoop = e.newLabel();
+  Encoder::Label copyDone = e.newLabel();
+  e.bind(copyLoop);
+  e.cmpReg(11, 24);
+  e.bCond(Encoder::Ge, copyDone);
+  e.addReg(12, 22, 11);
+  e.ldrb(13, 12, 0);
+  e.addReg(14, 23, 9);
+  e.strb(13, 14, 0);
+  e.addImm(11, 11, 1);
+  e.addImm(9, 9, 1);
+  e.b(copyLoop);
+  e.bind(copyDone);
+  e.movReg(24, 10);  // end = start
+  e.b(loop);
+  e.bind(done);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 21);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
   return mallocCall;
 }
 
@@ -2495,8 +3212,29 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
   };
 
   std::vector<Encoder::Label> labels(proto.code.size());
-  for (const std::size_t index : jumpTargetIndices(proto)) {
+  const std::unordered_set<std::size_t> arm64Targets = jumpTargetIndices(proto);
+  for (const std::size_t index : arm64Targets) {
     if (index < labels.size()) labels[index] = e.newLabel();
+  }
+  // A `GETTABLE R[a], R[b], <name>` whose result is consumed by `CALL R[a], n`
+  // is a method call. Lowering the pair directly avoids a bound-method closure
+  // for the common `s.method(...)` shape; a method read as a value is not
+  // fused and keeps the normal member path.
+  std::unordered_set<std::size_t> skipGet;
+  std::unordered_map<std::size_t, std::pair<int, std::string>> callInfo;
+  {
+    const std::vector<int> fused = fusedMemberCalls(proto, arm64Targets);
+    for (std::size_t i = 0; i < proto.code.size(); ++i) {
+      if (fused[i] == 0 || proto.code[i].op != OpCode::GETTABLE) continue;
+      const std::string name = proto.constants[static_cast<std::size_t>(-fused[i] - 1)].asStr();
+      for (std::size_t j = i + 1; j < proto.code.size() && j <= i + 32; ++j) {
+        if (fused[j] == fused[i] && proto.code[j].op == OpCode::CALL) {
+          skipGet.insert(i);
+          callInfo[j] = {proto.code[i].b, name};
+          break;
+        }
+      }
+    }
   }
 
   const auto targetOf = [&](int index) -> Encoder::Label {
@@ -2755,6 +3493,62 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
       }
       case OpCode::CALL: {
         const Runtime& rt = requireRuntime();
+        if (callInfo.count(i) != 0) {
+          const auto& info = callInfo.at(i);
+          const int recvReg = info.first;
+          const std::string& name = info.second;
+          const auto slot = [](int reg) { return static_cast<std::uint32_t>(kSlotSize * reg); };
+          Encoder::Label unsupported = e.newLabel();
+          Encoder::Label done = e.newLabel();
+          e.ldrUoff(9, kRegFileBase, slot(recvReg));
+          e.cmpImm(9, static_cast<std::uint32_t>(kTagStr));
+          e.bCond(Encoder::Ne, unsupported);
+          if (name == "contains" || name == "startsWith" || name == "endsWith" ||
+              name == "indexOf") {
+            e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
+            e.ldrUoff(10, kRegFileBase, slot(ins.a + 1));
+            e.cmpImm(10, static_cast<std::uint32_t>(kTagStr));
+            Encoder::Label argOk = e.newLabel();
+            e.bCond(Encoder::Eq, argOk);
+            emitFailCall(e, rt.fail, rt.methodArgType);
+            e.bind(argOk);
+            e.ldrUoff(1, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
+            if (name == "contains") {
+              e.bl(rt.strContains);
+            } else if (name == "startsWith") {
+              e.bl(rt.strStartsWith);
+            } else if (name == "endsWith") {
+              e.bl(rt.strEndsWith);
+            } else {
+              e.bl(rt.strIndexOf);
+            }
+            emitStore(e, ins.a, 0, 1);
+            e.b(done);
+          } else if (name == "repeat") {
+            e.ldrUoff(10, kRegFileBase, slot(ins.a + 1));
+            e.cmpImm(10, static_cast<std::uint32_t>(kTagInt));
+            Encoder::Label argOk = e.newLabel();
+            e.bCond(Encoder::Eq, argOk);
+            emitFailCall(e, rt.fail, rt.methodArgType);
+            e.bind(argOk);
+            e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
+            e.ldrUoff(1, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
+            e.bl(rt.strRepeat);
+            emitStore(e, ins.a, 0, 1);
+            e.b(done);
+          } else if (name == "reversed") {
+            e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
+            e.bl(rt.strReverse);
+            emitStore(e, ins.a, 0, 1);
+            e.b(done);
+          } else {
+            e.b(unsupported);
+          }
+          e.bind(unsupported);
+          emitFailCall(e, rt.fail, rt.methodUnsupported);
+          e.bind(done);
+          break;
+        }
         e.ldrUoff(0, kRegFileBase, static_cast<std::uint32_t>(kSlotSize * ins.a));
         e.ldrUoff(1, kRegFileBase, static_cast<std::uint32_t>(kSlotSize * ins.a + kSlotPayload));
         e.movImm64(2, static_cast<std::uint64_t>(ins.b));
@@ -2865,6 +3659,7 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
         break;
       }
       case OpCode::GETTABLE: {
+        if (skipGet.count(i) != 0) break;
         // R[a] = R[b][R[c]] or R[b].<name>. An array takes an int index (a
         // negative one counts back) and `length`; a map takes a string key
         // (dynamic, or the constant member name) and `length`.
@@ -3359,6 +4154,8 @@ void collectGlobalsWalk(const Bytecode& proto, GlobalPlan& plan) {
       plan.strSlot = slotFor("str");
     else if (name == "$str")
       plan.dollarStrSlot = slotFor("$str");
+    else if (name == "$slice")
+      plan.sliceSlot = slotFor("$slice");
   }
   for (const auto& child : proto.children) collectGlobalsWalk(*child, plan);
 }
@@ -3397,6 +4194,7 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
     if (globals.printSlot >= 0) ++closures;
     if (globals.strSlot >= 0) ++closures;
     if (globals.dollarStrSlot >= 0) ++closures;
+    if (globals.sliceSlot >= 0) ++closures;
     globalsFrame = globalsBytes + 32 * static_cast<std::uint32_t>(closures);
     adjustStack(e, globalsFrame, false);  // the table and the builtin closures
     e.addImm(kGlobalsBase, 31, 0);        // mov x22, sp
@@ -3423,6 +4221,7 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
     if (globals.printSlot >= 0) seed(globals.printSlot, rt.printBody);
     if (globals.strSlot >= 0) seed(globals.strSlot, rt.toStr);
     if (globals.dollarStrSlot >= 0) seed(globals.dollarStrSlot, rt.toStr);
+    if (globals.sliceSlot >= 0) seed(globals.sliceSlot, rt.slice);
   }
   e.bl(program);
   e.movz(0, 0);
@@ -3563,6 +4362,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.bnot = e.newLabel();
   rt.printBody = e.newLabel();
   rt.toStr = e.newLabel();
+  rt.slice = e.newLabel();
 
   std::vector<Blob> blobs;
   rt.notCallable = addMessage(e, blobs, "arm64: cannot call a value that is not a function");
@@ -3571,6 +4371,12 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.undefinedVar = addMessage(e, blobs, "arm64: undefined variable");
   rt.printBad = addMessage(e, blobs, "arm64: print cannot render this value yet");
   rt.toStrBad = addMessage(e, blobs, "arm64: str cannot convert this value yet");
+  rt.sliceNotSliceable = addMessage(e, blobs, "arm64: cannot slice this value");
+  rt.sliceStartInt = addMessage(e, blobs, "slice start must be an integer");
+  rt.sliceEndInt = addMessage(e, blobs, "slice end must be an integer");
+  rt.sliceStepInt = addMessage(e, blobs, "slice step must be an integer");
+  rt.sliceStepZero = addMessage(e, blobs, "slice step must not be zero");
+  rt.sliceArity = addMessage(e, blobs, "slice expects 4 arguments");
   rt.indexFail = addMessage(e, blobs, "arm64: cannot index this value yet");
   rt.memberFail = addMessage(e, blobs, "arm64: this member is not lowered yet");
   rt.boundsFail = addMessage(e, blobs, "arm64: an array index is out of range");
@@ -3596,6 +4402,13 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.stringIndex = e.newLabel();
   rt.stringStep = e.newLabel();
   rt.stringCompare = e.newLabel();
+  rt.strFind = e.newLabel();
+  rt.strContains = e.newLabel();
+  rt.strStartsWith = e.newLabel();
+  rt.strEndsWith = e.newLabel();
+  rt.strIndexOf = e.newLabel();
+  rt.strRepeat = e.newLabel();
+  rt.strReverse = e.newLabel();
   const Message space = addMessage(e, blobs, " ");
   const Message newline = addMessage(e, blobs, "\n");
   const Message trueText = addMessage(e, blobs, "true");
@@ -3628,6 +4441,31 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   emitPrint(e, rt, space, newline, trueText, falseText, nilText, fnText);
   const Message strArity = addMessage(e, blobs, "str() expects 1 argument");
   const std::size_t toStrMalloc = emitToStr(e, rt, trueText, falseText, nilText, fnText, strArity);
+  const std::vector<std::pair<std::uint32_t, Message>> sliceReceiverFails = {
+      {static_cast<std::uint32_t>(kTagNil),
+       addMessage(e, blobs, "cannot slice a value of type 'nil'")},
+      {static_cast<std::uint32_t>(kTagBool),
+       addMessage(e, blobs, "cannot slice a value of type 'bool'")},
+      {static_cast<std::uint32_t>(kTagInt),
+       addMessage(e, blobs, "cannot slice a value of type 'int'")},
+      {static_cast<std::uint32_t>(kTagFloat),
+       addMessage(e, blobs, "cannot slice a value of type 'float'")},
+      {static_cast<std::uint32_t>(kTagDouble),
+       addMessage(e, blobs, "cannot slice a value of type 'double'")},
+      {static_cast<std::uint32_t>(kTagFunc),
+       addMessage(e, blobs, "cannot slice a value of type 'function'")},
+      {static_cast<std::uint32_t>(kTagMap),
+       addMessage(e, blobs, "cannot slice a value of type 'map'")},
+      {static_cast<std::uint32_t>(kTagRange),
+       addMessage(e, blobs, "cannot slice a value of type 'range'")},
+      {static_cast<std::uint32_t>(kTagError),
+       addMessage(e, blobs, "cannot slice a value of type 'error'")},
+      {static_cast<std::uint32_t>(kTagPtr),
+       addMessage(e, blobs, "cannot slice a value of type 'ptr'")},
+  };
+  const std::size_t sliceMalloc =
+      emitSlice(e, rt, rt.sliceNotSliceable, sliceReceiverFails, rt.sliceStartInt, rt.sliceEndInt,
+                rt.sliceStepInt, rt.sliceStepZero, rt.sliceArity);
   const std::size_t closureMalloc = emitClosure(e, rt.closure);
   const std::size_t cellMalloc = emitCellNew(e, rt.cellNew);
   const std::size_t packMalloc = emitPackRest(e, rt.packRest);
@@ -3645,6 +4483,17 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   const std::size_t stringIndexMalloc = emitStringIndex(e, rt.stringIndex, rt, rt.utf8Length);
   const std::size_t stringStepMalloc = emitStringStep(e, rt.stringStep);
   emitStringCompare(e, rt.stringCompare);
+  rt.methodUnsupported = addMessage(e, blobs, "arm64: this method is not lowered yet");
+  rt.methodArgType = addMessage(e, blobs, "string method argument must be a string");
+  rt.repeatNegative = addMessage(e, blobs, "repeat count cannot be negative");
+  rt.repeatLarge = addMessage(e, blobs, "repeat result is too large");
+  emitStrFind(e, rt.strFind);
+  emitStringContains(e, rt, rt.strContains);
+  emitStringAffix(e, rt.strStartsWith, false);
+  emitStringAffix(e, rt.strEndsWith, true);
+  emitStringIndexOf(e, rt, rt.strIndexOf);
+  const auto repeatMallocs = emitStringRepeat(e, rt, rt.strRepeat);
+  const std::size_t reverseMalloc = emitStringReverse(e, rt.strReverse);
 
   const Encoder::Label program = e.newLabel();
   e.bind(program);
@@ -3682,6 +4531,10 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
       ExternalRef{stringIndexMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{stringStepMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{toStrMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{sliceMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{repeatMallocs.first, "malloc", true, RelocKind::Branch26},
+      ExternalRef{repeatMallocs.second, "malloc", true, RelocKind::Branch26},
+      ExternalRef{reverseMalloc, "malloc", true, RelocKind::Branch26},
   };
   return image;
 }

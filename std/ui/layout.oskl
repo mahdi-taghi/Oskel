@@ -146,7 +146,7 @@ fn _lineMax(values: array, line: array): int {
 // `shrink` removes the overflow; the last participant takes the rounding
 // remainder so the sizes add up exactly.
 fn _resolveMain(bases: array, grows: array, shrinks: array,
-                line: array, available: int, gap: int): array {
+line: array, available: int, gap: int): array {
   let mains = [];
   for i in 0..len(bases) {
     mains[i] = bases[i];
@@ -306,10 +306,14 @@ class Layout extends Component {
     return self;
   }
 
+  fn _paintOrder(): array {
+    return internal.paintOrder(self.children);
+  }
+
   /** Appends the widget's display-list commands to `out`. */
   fn collect(out: array) {
-    for child in self.children {
-      child.collect(out);
+    for index in self._paintOrder() {
+      self.children[index].collect(out);
     }
   }
 
@@ -318,11 +322,14 @@ class Layout extends Component {
     if (!internal.contains(self, x, y)) {
       return nil;
     }
-    for child in self.children {
-      let hit = child.hitTest(x, y);
+    let order = self._paintOrder();
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let hit = self.children[order[position]].hitTest(x, y);
       if (hit != nil) {
         return hit;
       }
+      position = position - 1;
     }
     return nil;
   }
@@ -372,7 +379,7 @@ class FlexLayout extends Layout {
   /** Creates the widget. */
   fn init(direction: Direction, children: array) {
     self.direction = direction;
-    super(children);
+    super (children);
   }
 
   /** Returns the widget with `direction`. */
@@ -513,7 +520,7 @@ class FlexLayout extends Layout {
       lineUsed = lineUsed + value;
     }
     let lineDist = _lineDist(self.alignContent, crossAvail - lineUsed,
-                             len(lines), self.gap);
+    len(lines), self.gap);
     var lineStart = lineDist[0];
     let lineY = [];
     for i in 0..len(lines) {
@@ -539,13 +546,15 @@ class FlexLayout extends Layout {
           itemCross = lineCrosses[li];
         }
         let crossPos = crossBase + lineY[li] +
-                       _alignOffset(self.align, lineCrosses[li], itemCross);
+        _alignOffset(self.align, lineCrosses[li], itemCross);
         if (row) {
+          internal.inheritViewport(self, self.children[index]);
           self.children[index].place(cursor, crossPos, mains[index],
-                                     itemCross, measure);
+          itemCross, measure);
         } else {
+          internal.inheritViewport(self, self.children[index]);
           self.children[index].place(crossPos, cursor, itemCross,
-                                     mains[index], measure);
+          mains[index], measure);
         }
         cursor = cursor + mains[index];
       }
@@ -566,7 +575,7 @@ class GridLayout extends Layout {
   /** Creates the widget. */
   fn init(columns: int, children: array) {
     self.columns = columns > 0 ? columns : 1;
-    super(children);
+    super (children);
   }
 
   /** Returns the widget with `columns` columns. */
@@ -684,8 +693,9 @@ class GridLayout extends Layout {
       for column in 0..count {
         let index = row * count + column;
         if (index < total) {
+          internal.inheritViewport(self, self.children[index]);
           self.children[index].place(cursorX, cursorY, cell,
-                                     rowHeights[row], measure);
+          rowHeights[row], measure);
         }
         cursorX = cursorX + cell + self.gap;
       }
@@ -706,7 +716,7 @@ class StackLayout extends Layout {
 
   /** Creates the widget. */
   fn init(children: array) {
-    super(children);
+    super (children);
   }
 
   /** Returns the widget aligned along the main axis. */
@@ -760,18 +770,21 @@ class StackLayout extends Layout {
       }
       let itemX = innerX + _alignOffset(self.align, innerW, itemW);
       let itemY = innerY + _alignOffset(self.align, innerH, itemH);
+      internal.inheritViewport(self, child);
       child.place(itemX, itemY, itemW, itemH, measure);
     }
     return self;
   }
 
   fn _childFor(target: any): any {
-    var i = len(self.children) - 1;
-    while (i >= 0) {
-      if (self.children[i].hitTest(target.x, target.y) == target) {
-        return self.children[i];
+    let order = self._paintOrder();
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let child = self.children[order[position]];
+      if (child.hitTest(target.x, target.y) == target) {
+        return child;
       }
-      i = i - 1;
+      position = position - 1;
     }
     return nil;
   }
@@ -781,13 +794,14 @@ class StackLayout extends Layout {
     if (!internal.contains(self, x, y)) {
       return nil;
     }
-    var i = len(self.children) - 1;
-    while (i >= 0) {
-      let hit = self.children[i].hitTest(x, y);
+    let order = self._paintOrder();
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let hit = self.children[order[position]].hitTest(x, y);
       if (hit != nil) {
         return hit;
       }
-      i = i - 1;
+      position = position - 1;
     }
     return nil;
   }
@@ -846,7 +860,7 @@ class Overlay extends Layout {
 
   /** Creates the widget. */
   fn init(children: array) {
-    super(children);
+    super (children);
     var i = 0;
     while (i < len(children)) {
       self.positions[len(self.positions)] = nil;
@@ -912,10 +926,12 @@ class Overlay extends Layout {
       let size = child.measure(innerW, measure);
       let position = self._position(i);
       if (position == nil) {
+        internal.inheritViewport(self, child);
         child.place(innerX, innerY, innerW, innerH, measure);
       } else {
+        internal.inheritViewport(self, child);
         child.place(innerX + position[0], innerY + position[1],
-                    size[0], size[1], measure);
+        size[0], size[1], measure);
       }
       i = i + 1;
     }
@@ -923,12 +939,14 @@ class Overlay extends Layout {
   }
 
   fn _childFor(target: any): any {
-    var i = len(self.children) - 1;
-    while (i >= 0) {
-      if (self.children[i].hitTest(target.x, target.y) == target) {
-        return self.children[i];
+    let order = self._paintOrder();
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let child = self.children[order[position]];
+      if (child.hitTest(target.x, target.y) == target) {
+        return child;
       }
-      i = i - 1;
+      position = position - 1;
     }
     return nil;
   }
@@ -938,13 +956,14 @@ class Overlay extends Layout {
     if (!internal.contains(self, x, y)) {
       return nil;
     }
-    var i = len(self.children) - 1;
-    while (i >= 0) {
-      let hit = self.children[i].hitTest(x, y);
+    let order = self._paintOrder();
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let hit = self.children[order[position]].hitTest(x, y);
       if (hit != nil) {
         return hit;
       }
-      i = i - 1;
+      position = position - 1;
     }
     return nil;
   }
@@ -1007,7 +1026,7 @@ class CenterLayout extends Layout {
   /** Creates the widget. */
   fn init(child) {
     self.child = child;
-    super([child]);
+    super ([child]);
   }
 
   /** Returns the widget aligned horizontally and vertically. */
@@ -1049,6 +1068,7 @@ class CenterLayout extends Layout {
     }
     let itemX = innerX + _alignOffset(self.horizontal, innerW, itemW);
     let itemY = innerY + _alignOffset(self.vertical, innerH, itemH);
+    internal.inheritViewport(self, self.child);
     self.child.place(itemX, itemY, itemW, itemH, measure);
     return self;
   }
@@ -1071,7 +1091,7 @@ class SplitLayout extends Layout {
   /** Creates the widget. */
   fn init(direction: Direction, first: any, second: any) {
     self.direction = direction;
-    super([first, second]);
+    super ([first, second]);
   }
 
   /** Returns the widget with `direction`. */
@@ -1124,10 +1144,10 @@ class SplitLayout extends Layout {
     let second = self.children[1].measure(innerMax, measure);
     if (self._row()) {
       return [first[0] + self.gap + second[0] + self.padding * 2,
-              internal.max(first[1], second[1]) + self.padding * 2];
+      internal.max(first[1], second[1]) + self.padding * 2];
     }
     return [internal.max(first[0], second[0]) + self.padding * 2,
-            first[1] + self.gap + second[1] + self.padding * 2];
+    first[1] + self.gap + second[1] + self.padding * 2];
   }
 
   fn place(x: int, y: int, w: int, h: int, measure: function) {
@@ -1157,13 +1177,17 @@ class SplitLayout extends Layout {
     self._firstMain = firstMain;
     let secondMain = available - firstMain;
     if (self._row()) {
+      internal.inheritViewport(self, self.children[0]);
       self.children[0].place(innerX, innerY, firstMain, innerH, measure);
+      internal.inheritViewport(self, self.children[1]);
       self.children[1].place(innerX + firstMain + self.gap, innerY,
-                             secondMain, innerH, measure);
+      secondMain, innerH, measure);
     } else {
+      internal.inheritViewport(self, self.children[0]);
       self.children[0].place(innerX, innerY, innerW, firstMain, measure);
+      internal.inheritViewport(self, self.children[1]);
       self.children[1].place(innerX, innerY + firstMain + self.gap,
-                             innerW, secondMain, measure);
+      innerW, secondMain, measure);
     }
     return self;
   }
@@ -1177,14 +1201,14 @@ class SplitLayout extends Layout {
     let halfGap = self.gap / 2;
     if (self._row()) {
       internal.push(out, "rect",
-            self.x + self.padding + self._firstMain + halfGap,
-            self.y + self.padding, 1,
-            self.h - self.padding * 2, self.dividerColor, "", 0);
+      self.x + self.padding + self._firstMain + halfGap,
+      self.y + self.padding, 1,
+      self.h - self.padding * 2, self.dividerColor, "", 0);
     } else {
       internal.push(out, "rect",
-            self.x + self.padding,
-            self.y + self.padding + self._firstMain + halfGap,
-            self.w - self.padding * 2, 1, self.dividerColor, "", 0);
+      self.x + self.padding,
+      self.y + self.padding + self._firstMain + halfGap,
+      self.w - self.padding * 2, 1, self.dividerColor, "", 0);
     }
   }
 }
@@ -1204,7 +1228,7 @@ class BorderLayout extends Layout {
   /** Creates the widget. */
   fn init(center: any) {
     self.center = center;
-    super([]);
+    super ([]);
     self._refresh();
   }
 
@@ -1304,7 +1328,7 @@ class BorderLayout extends Layout {
       middleWidth = middleWidth + self.gap * (middleCount - 1);
     }
     let width = internal.max(internal.max(north[0], south[0]), middleWidth) +
-                self.padding * 2;
+    self.padding * 2;
     let middleHeight = internal.max(internal.max(west[1], center[1]), east[1]);
     var height = self.padding * 2;
     var vertical = 0;
@@ -1347,6 +1371,7 @@ class BorderLayout extends Layout {
     let westW = self.west == nil ? 0 : west[0];
     let eastW = self.east == nil ? 0 : east[0];
     if (self.north != nil) {
+      internal.inheritViewport(self, self.north);
       self.north.place(innerX, innerY, innerW, northH, measure);
     }
     var middleY = innerY;
@@ -1365,6 +1390,7 @@ class BorderLayout extends Layout {
     }
     var cursorX = innerX;
     if (self.west != nil) {
+      internal.inheritViewport(self, self.west);
       self.west.place(cursorX, middleY, westW, middleH, measure);
       cursorX = cursorX + westW + self.gap;
     }
@@ -1379,15 +1405,18 @@ class BorderLayout extends Layout {
       centerW = 0;
     }
     if (self.center != nil) {
+      internal.inheritViewport(self, self.center);
       self.center.place(cursorX, middleY, centerW, middleH, measure);
     }
     if (self.east != nil) {
+      internal.inheritViewport(self, self.east);
       self.east.place(innerX + innerW - eastW, middleY, eastW, middleH,
-                      measure);
+      measure);
     }
     if (self.south != nil) {
+      internal.inheritViewport(self, self.south);
       self.south.place(innerX, innerY + innerH - southH, innerW, southH,
-                       measure);
+      measure);
     }
     return self;
   }
@@ -1412,7 +1441,7 @@ class DockLayout extends Layout {
 
   /** Creates the widget. */
   fn init() {
-    super([]);
+    super ([]);
   }
 
   /** Returns the widget with `gap` pixels between children. */
@@ -1495,9 +1524,9 @@ class DockLayout extends Layout {
       stackH = stackH + self.gap * (vertical - 1);
     }
     let width = internal.max(internal.max(topW, bottomW), stackW) +
-                self.padding * 2;
+    self.padding * 2;
     let height = internal.max(internal.max(leftH, rightH), stackH) +
-                 self.padding * 2;
+    self.padding * 2;
     return [width, height];
   }
 
@@ -1527,18 +1556,23 @@ class DockLayout extends Layout {
       }
       let size = child.measure(width, measure);
       if (edge == Edge.TOP) {
+        internal.inheritViewport(self, child);
         child.place(left, top, width, size[1], measure);
         top = top + size[1] + self.gap;
       } else if (edge == Edge.BOTTOM) {
+        internal.inheritViewport(self, child);
         child.place(left, bottom - size[1], width, size[1], measure);
         bottom = bottom - size[1] - self.gap;
       } else if (edge == Edge.LEFT) {
+        internal.inheritViewport(self, child);
         child.place(left, top, size[0], height, measure);
         left = left + size[0] + self.gap;
       } else if (edge == Edge.RIGHT) {
+        internal.inheritViewport(self, child);
         child.place(right - size[0], top, size[0], height, measure);
         right = right - size[0] - self.gap;
       } else {
+        internal.inheritViewport(self, child);
         child.place(left, top, width, height, measure);
       }
       i = i + 1;
@@ -1559,7 +1593,7 @@ class FlowLayout extends Layout {
 
   /** Creates the widget. */
   fn init(children: array) {
-    super(children);
+    super (children);
   }
 
   /** Returns the widget with `gap` pixels between children. */
@@ -1636,7 +1670,7 @@ class FlowLayout extends Layout {
       let lineCross = _lineMax(crosses, line);
       let used = _lineMain(bases, line, self.gap);
       let dist = _justifyDist(self.justify, innerW - used, len(line),
-                              self.gap);
+      self.gap);
       var cursor = innerX + dist[0];
       for j in 0..len(line) {
         if (j > 0) {
@@ -1648,8 +1682,9 @@ class FlowLayout extends Layout {
           itemH = crosses[index] > lineCross ? lineCross : crosses[index];
         }
         let itemY = lineY + _alignOffset(self.align, lineCross, itemH);
+        internal.inheritViewport(self, self.children[index]);
         self.children[index].place(cursor, itemY, bases[index], itemH,
-                                   measure);
+        measure);
         cursor = cursor + bases[index];
       }
       lineY = lineY + lineCross + self.lineGap;
@@ -1671,7 +1706,7 @@ class AspectRatioLayout extends Layout {
   fn init(ratio: double, child: any) {
     self.ratio = ratio > 0.0 ? ratio : 1.0;
     self.child = child;
-    super([child]);
+    super ([child]);
   }
 
   /** Returns the widget with `percent` progress. */
@@ -1733,6 +1768,7 @@ class AspectRatioLayout extends Layout {
     }
     let itemX = innerX + _alignOffset(self.horizontal, innerW, width);
     let itemY = innerY + _alignOffset(self.vertical, innerH, height);
+    internal.inheritViewport(self, self.child);
     self.child.place(itemX, itemY, width, height, measure);
     return self;
   }

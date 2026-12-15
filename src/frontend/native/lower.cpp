@@ -4163,8 +4163,8 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
                       std::vector<StringConstant>& stringConstants,
                       const std::unordered_set<std::size_t>& checkedReads, int& lastPublishedLine,
                       int& lastPublishedCol, bool isJumpTarget,
-                      const std::vector<int>& fusedMembers,
-                      const std::vector<const Bytecode*>& directCall,
+                      const std::vector<int>& fusedMembers, const std::vector<int>& icSlots,
+                      bool hasInlineCaches, const std::vector<const Bytecode*>& directCall,
                       const std::unordered_map<const Bytecode*, CodeGen::Label>& scalarEntry,
                       const std::vector<std::vector<SlotTy>>& types, int& carrySlot,
                       const ProtoSlots& slots, const FoldedOperand& folded = FoldedOperand{}) {
@@ -4522,6 +4522,50 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
         // `oskel_call`, so no closure is built on the way.
         const Value& memberName =
             proto.constants.at(static_cast<std::size_t>(-fusedMembers.at(index) - 1));
+        // PHASE 14.13: the site's inline-cache entry, or -1. The key slot's
+        // address travels in r10 to `bound_call`, which publishes into it on a
+        // miss; a site with no entry passes 0 so the helper never writes
+        // through a register it was not handed.
+        const int cacheSlot = index < icSlots.size() ? icSlots[index] : -1;
+        auto passCacheSlot = [&]() {
+          if (cacheSlot >= 0) {
+            cg.leaMem(X64Reg::R10, kAotGlobalBase, kSlotSize * cacheSlot);
+          } else if (hasInlineCaches) {
+            cg.xorReg(X64Reg::R10, X64Reg::R10);
+          }
+        };
+        CodeGen::Label cacheDone = cg.newLabel();
+        if (cacheSlot >= 0) {
+          // The key is the class's method-table pointer: every instance of a
+          // shareable class shares it, and a method write copies the table, so
+          // a pointer match proves the cached body is what this name resolves
+          // to (a field cannot share a method's name, and an instance cannot
+          // gain fields). Publish order is body-then-key and the read order is
+          // key-then-body, so on x86-64's store order a worker can never
+          // validate a key against the previous class's body.
+          CodeGen::Label miss = cg.newLabel();
+          loadValue(cg, instr.a, X64Reg::Rdi, X64Reg::Rsi);
+          cg.cmpImm32(X64Reg::Rdi, static_cast<std::int32_t>(AotTag::Map));
+          cg.jcc(Jcc::Ne, miss);
+          cg.movFromMem(X64Reg::R10, X64Reg::Rsi, kAotMapMethodsOffset);
+          cg.testReg(X64Reg::R10);
+          cg.jcc(Jcc::Eq, miss);
+          cg.movFromMem(X64Reg::R11, kAotGlobalBase, kSlotSize * cacheSlot + kSlotPayload);
+          cg.cmpReg(X64Reg::R10, X64Reg::R11);
+          cg.jcc(Jcc::Ne, miss);
+          cg.movFromMem(X64Reg::Rdx, kAotGlobalBase, kSlotSize * (cacheSlot + 1) + kSlotPayload);
+          cg.testReg(X64Reg::Rdx);
+          cg.jcc(Jcc::Eq, miss);
+          materializeWindow(instr.a + 1, instr.a + instr.b);
+          cg.movReg(X64Reg::Rcx, X64Reg::Rdi);
+          cg.movReg(X64Reg::R8, X64Reg::Rsi);
+          cg.leaMem(X64Reg::Rdi, kFileBase, slotOffset(instr.a + 1));
+          cg.movImm(X64Reg::Rsi, instr.b);
+          cg.callLabel(rt.callUnbound);
+          storeValue(cg, instr.a, X64Reg::Rax, X64Reg::Rdx);
+          cg.jmp(cacheDone);
+          cg.bind(miss);
+        }
         if (memberName.isStr() && memberName.asStr() == "push" && instr.b == 1) {
           // PHASE 14.8: `xs.push(v)` on an array with spare capacity is the
           // same store as `xs[len] = v`, so it is written inline instead of
@@ -4557,9 +4601,11 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
           materializeWindow(instr.a + 1, instr.a + instr.b);
           cg.movImm(X64Reg::R8, instr.b);
           cg.leaMem(X64Reg::R9, kFileBase, slotOffset(instr.a + 1));
+          passCacheSlot();
           cg.callLabel(rt.boundCall);
           cg.bind(finish);
           storeValue(cg, instr.a, X64Reg::Rax, X64Reg::Rdx);
+          if (cacheSlot >= 0) cg.bind(cacheDone);
           break;
         }
         loadValue(cg, instr.a, X64Reg::Rdi, X64Reg::Rsi);
@@ -4568,8 +4614,10 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
         materializeWindow(instr.a + 1, instr.a + instr.b);
         cg.movImm(X64Reg::R8, instr.b);
         cg.leaMem(X64Reg::R9, kFileBase, slotOffset(instr.a + 1));
+        passCacheSlot();
         cg.callLabel(rt.boundCall);
         storeValue(cg, instr.a, X64Reg::Rax, X64Reg::Rdx);
+        if (cacheSlot >= 0) cg.bind(cacheDone);
         break;
       }
       if (index < directCall.size() && directCall[index] != nullptr) {
@@ -4994,6 +5042,9 @@ struct SharedMethodTable {
   std::string className;
   int cacheSlot = -1;
   std::vector<const Bytecode*> methods;
+  // The names `methods` is keyed by, in table order. The inline cache gates a
+  // call site on this set: a name no shareable class owns cannot hit.
+  std::vector<std::string> methodNames;
 };
 
 bool isMethodBuilder(const Bytecode& proto) { return proto.name.rfind("$class$methods$", 0) == 0; }
@@ -5036,8 +5087,10 @@ void detectSharedMethodTables(const std::vector<const Bytecode*>& protos,
     const std::size_t index = tables.size();
     tables.push_back(std::move(table));
     tableOf[p] = index;
-    for (const auto& entry : shape.methods)
+    for (const auto& entry : shape.methods) {
       unboundSelfSlots[entry.second] = entry.second->numLocals;
+      tables.back().methodNames.push_back(entry.first);
+    }
   }
 }
 
@@ -5608,6 +5661,35 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     table.cacheSlot = globals.count++;
     globals.slotOfName[table.builder->name + "$cache"] = table.cacheSlot;
   }
+  // PHASE 14.13: one inline-cache entry (two hidden slots) per fused method
+  // call site whose name is a method of a shareable class. The key slot holds
+  // the class's method-table pointer and the next one the body; both live in
+  // the payload word and keep the seeded `Unset` tag, so "empty" is a zero
+  // table pointer and no program can observe them. A site whose name no
+  // shareable class owns keeps its byte-for-byte code, which is what leaves the
+  // array and string rows untouched.
+  std::unordered_set<std::string> shareableMethodNames;
+  for (const SharedMethodTable& table : sharedTables)
+    for (const std::string& name : table.methodNames) shareableMethodNames.insert(name);
+  std::unordered_map<const Bytecode*, std::vector<int>> inlineCaches;
+  bool hasInlineCaches = false;
+  if (!shareableMethodNames.empty()) {
+    for (const Bytecode* p : protos) {
+      const std::vector<int> fused = fusedMemberCalls(*p, jumpTargetIndices(*p));
+      std::vector<int> slots(p->code.size(), -1);
+      for (std::size_t i = 0; i < p->code.size() && i < fused.size(); ++i) {
+        if (fused[i] == 0 || p->code[i].op != OpCode::CALL) continue;
+        const Value& name = p->constants.at(static_cast<std::size_t>(-fused[i] - 1));
+        if (!name.isStr() || shareableMethodNames.count(name.asStr()) == 0) continue;
+        slots[i] = globals.count;
+        globals.count += 2;
+        hasInlineCaches = true;
+      }
+      inlineCaches.emplace(p, std::move(slots));
+    }
+  }
+  // The empty slot table a proto with no cached site reads.
+  const std::vector<int> kNoCacheSlots;
   // An export's closure is read from the global the module body stored it in, so
   // the slot is resolved here, where the table exists. The signatures were
   // appended in declaration order after `librarySigBase`.
@@ -5930,6 +6012,9 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     const std::unordered_set<std::size_t> jumpTargets = jumpTargetIndices(proto);
     const std::vector<std::vector<SlotTy>> rootTypes = slotTypes(proto);
     const std::vector<int> rootFusedMembers = fusedMemberCalls(proto, jumpTargets);
+    const auto rootCacheIt = inlineCaches.find(&proto);
+    const std::vector<int>& rootCacheSlots =
+        rootCacheIt != inlineCaches.end() ? rootCacheIt->second : kNoCacheSlots;
     const std::vector<const Bytecode*> rootDirect =
         directCalls(proto, knownFunctions, functionWrites);
     const std::vector<PromotedLoop> rootPromoted =
@@ -5973,8 +6058,9 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
         emitConcatStep(cg, proto, step, rt, [&](std::size_t k) {
           lowerInstruction(k, proto.code[k], proto, cg, labels, rt, globals, frame, protoEntry,
                            displayOf, stringConstants, checked, lastPublishedLine, lastPublishedCol,
-                           jumpTargets.count(k) != 0, rootFusedMembers, rootDirect,
-                           protoScalarEntry, rootTypes, carrySlot, rootSlots);
+                           jumpTargets.count(k) != 0, rootFusedMembers, rootCacheSlots,
+                           hasInlineCaches, rootDirect, protoScalarEntry, rootTypes, carrySlot,
+                           rootSlots);
         });
         if (step.index + 1 == step.chain.adds.size()) {
           cg.bind(step.fallback);
@@ -5989,8 +6075,9 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
             } else {
               lowerInstruction(k, in, proto, cg, labels, rt, globals, frame, protoEntry, displayOf,
                                stringConstants, checked, lastPublishedLine, lastPublishedCol,
-                               jumpTargets.count(k) != 0, rootFusedMembers, rootDirect,
-                               protoScalarEntry, rootTypes, carrySlot, rootSlots);
+                               jumpTargets.count(k) != 0, rootFusedMembers, rootCacheSlots,
+                               hasInlineCaches, rootDirect, protoScalarEntry, rootTypes, carrySlot,
+                               rootSlots);
             }
           }
           cg.bind(step.done);
@@ -6011,8 +6098,9 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
       }
       lowerInstruction(i, proto.code[i], proto, cg, labels, rt, globals, frame, protoEntry,
                        displayOf, stringConstants, checked, lastPublishedLine, lastPublishedCol,
-                       jumpTargets.count(i) != 0, rootFusedMembers, rootDirect, protoScalarEntry,
-                       rootTypes, carrySlot, rootSlots, rootFolded.operand[i]);
+                       jumpTargets.count(i) != 0, rootFusedMembers, rootCacheSlots, hasInlineCaches,
+                       rootDirect, protoScalarEntry, rootTypes, carrySlot, rootSlots,
+                       rootFolded.operand[i]);
     }
     // Falling off the end of the root chunk is an implicit nil result.
     cg.bind(labels.back());
@@ -6243,6 +6331,9 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     const FoldedConstants fnFolded =
         foldedConstants(fn, fnPlan, jumpTargets, chainedIndices(fn, fnChains));
     const std::vector<int> fnFusedMembers = fusedMemberCalls(fn, jumpTargets);
+    const auto fnCacheIt = inlineCaches.find(&fn);
+    const std::vector<int>& fnCacheSlots =
+        fnCacheIt != inlineCaches.end() ? fnCacheIt->second : kNoCacheSlots;
     int carrySlot = -1;
     for (std::size_t i = 0; i < fn.code.size(); ++i) {
       const PromotedLoop* entering = promotedLoopEntering(promoted, i);
@@ -6269,8 +6360,8 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
         emitConcatStep(cg, fn, step, rt, [&](std::size_t k) {
           lowerInstruction(k, fn.code[k], fn, cg, labels, rt, globals, frame, protoEntry, displayOf,
                            stringConstants, fnChecked, lastPublishedLine, lastPublishedCol,
-                           jumpTargets.count(k) != 0, fnFusedMembers, fnDirect, protoScalarEntry,
-                           fnTypes, carrySlot, fnSlots);
+                           jumpTargets.count(k) != 0, fnFusedMembers, fnCacheSlots, hasInlineCaches,
+                           fnDirect, protoScalarEntry, fnTypes, carrySlot, fnSlots);
         });
         if (step.index + 1 == step.chain.adds.size()) {
           // The fused path never wrote the accumulator, so re-running the range
@@ -6288,8 +6379,9 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
             } else {
               lowerInstruction(k, in, fn, cg, labels, rt, globals, frame, protoEntry, displayOf,
                                stringConstants, fnChecked, lastPublishedLine, lastPublishedCol,
-                               jumpTargets.count(k) != 0, fnFusedMembers, fnDirect,
-                               protoScalarEntry, fnTypes, carrySlot, fnSlots);
+                               jumpTargets.count(k) != 0, fnFusedMembers, fnCacheSlots,
+                               hasInlineCaches, fnDirect, protoScalarEntry, fnTypes, carrySlot,
+                               fnSlots);
             }
           }
           cg.bind(step.done);
@@ -6306,8 +6398,9 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
       }
       lowerInstruction(i, fn.code[i], fn, cg, labels, rt, globals, frame, protoEntry, displayOf,
                        stringConstants, fnChecked, lastPublishedLine, lastPublishedCol,
-                       jumpTargets.count(i) != 0, fnFusedMembers, fnDirect, protoScalarEntry,
-                       fnTypes, carrySlot, fnSlots, fnFolded.operand[i]);
+                       jumpTargets.count(i) != 0, fnFusedMembers, fnCacheSlots, hasInlineCaches,
+                       fnDirect, protoScalarEntry, fnTypes, carrySlot, fnSlots,
+                       fnFolded.operand[i]);
     }
     // Falling off the end of a function body is an implicit `return nil`.
     cg.bind(labels.back());
@@ -6415,6 +6508,10 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
   // names, so a program that does not keeps its byte-for-byte image.
   extras.dynamicLoader =
       mode == LinkMode::Hosted && (unassignedRead("dlopen") || unassignedRead("dlsym"));
+  // PHASE 14.13: `bound_call` publishes into the calling site's cache entry only
+  // when the program has one, so a program with no shareable class keeps its
+  // image byte for byte.
+  extras.inlineCaches = hasInlineCaches;
   // `cfn` needs a body wherever the program reads it: with no literal prototype
   // in the image every call must fail at run time, not leave the label unbound.
   extras.hasCfn = hasCfn;
