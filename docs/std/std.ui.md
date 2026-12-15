@@ -119,6 +119,10 @@ Returns the deepest interactive widget at `x, y`, or `nil`.
 
 Dispatches `kind` at `x, y`; true when a handler ran.
 
+### `keyDown(root: any, key: string, ctrl: bool, shift: bool, alt: bool): bool`
+
+Routes a key event; true when a handler suppressed the default action.
+
 ### `focusNext(root: any): any`
 
 Moves the focus to the next focusable widget and returns it.

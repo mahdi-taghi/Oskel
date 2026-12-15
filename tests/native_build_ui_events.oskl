@@ -65,4 +65,19 @@ _ = button.on("focusin", mark("T"));
 assert(ui.dispatch(root, "focusin", 30, 30));
 assert(log == "RCTCR");
 
+// A key event starts at the focused widget and bubbles; `preventDefault`
+// reports that the window's own action must be skipped.
+log = "";
+_ = root.on("keydown", (event: any) => {
+  log = log + event.key;
+  if (event.key == "Escape") {
+    _ = event.preventDefault();
+  }
+});
+_ = ui.focusNext(root);
+assert(ui.keyDown(root, "Escape", false, false, false));
+assert(log == "EscapeEscape");
+assert(!ui.keyDown(root, "a", true, false, false));
+assert(log == "EscapeEscapeaa");
+
 print("events " + log);

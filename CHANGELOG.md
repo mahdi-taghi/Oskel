@@ -80,8 +80,9 @@ may change between minor versions.
   hit widget, runs the target, then bubbles back. `Event.stopPropagation()` ends
   the walk and `preventDefault()` marks it handled, and `ui.dispatch` routes a
   custom kind. `pointerdown`, `pointerup`, `pointermove`, `click` and `wheel`
-  are dispatched automatically. Fixture:
-  `tests/native_build_ui_events.oskl` (VM, AOT and WASM).
+  are dispatched automatically; `keyDown` routes a `keydown` from the focused
+  widget to the root, and a handler's `preventDefault` suppresses the window's
+  own action. Fixture: `tests/native_build_ui_events.oskl` (VM, AOT and WASM).
 
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,

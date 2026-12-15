@@ -29,6 +29,8 @@ the facade never re-exports it.
 
 ### `dispatchWheel(root: any, x: int, y: int, delta: int): bool`
 
+### `dispatchKey(root: any, key: string, ctrl: bool, shift: bool, alt: bool): bool`
+
 ### `fixedAdvance(text: string, size: int): int`
 
 ### `wrapText(content: string, size: int, maxWidth: int, measure: function): array`

@@ -1452,6 +1452,18 @@ fn dispatch(root: any, kind: string, x: int, y: int): bool {
   return internal.dispatchNamed(root, kind, x, y, true);
 }
 
+// Routes a `keydown` to the focused widget (or to the root when nothing is
+// focused) and lets it bubble. `key` is `Escape`, `Enter`, `Tab`, `Space`,
+// `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Left`, `Right`,
+// `Up`, `Down`, a lowercase letter or digit, or `key:<code>` for anything
+// else. A handler that calls `preventDefault()` suppresses the window's own
+// handling of the key; the return value says whether that happened.
+/** Routes a key event; true when a handler suppressed the default action. */
+@MustUse
+fn keyDown(root: any, key: string, ctrl: bool, shift: bool, alt: bool): bool {
+  return internal.dispatchKey(root, key, ctrl, shift, alt);
+}
+
 // Focus traversal and keyboard activation. `focusNext`/`focusPrevious` cycle
 // through `Button`, `Checkbox`, `Chip`, `Select`, `TextField`, `Input`,
 // `Slider`, `Pagination`, `Stepper`, `List` and `Menu` in tree order;

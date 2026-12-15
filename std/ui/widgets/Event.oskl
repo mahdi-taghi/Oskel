@@ -14,6 +14,10 @@ class Event {
   x: int;
   y: int;
   delta: int = 0;
+  key: string = "";
+  ctrl: bool = false;
+  shift: bool = false;
+  alt: bool = false;
   target: any = nil;
   currentTarget: any = nil;
   phase: string = "target";

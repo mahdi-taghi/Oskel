@@ -18,6 +18,10 @@ as handled without stopping the walk.
 - `x: int`
 - `y: int`
 - `delta: int`
+- `key: string`
+- `ctrl: bool`
+- `shift: bool`
+- `alt: bool`
 - `target: any`
 - `currentTarget: any`
 - `phase: string`
