@@ -10,6 +10,17 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **WebAssembly: the file surface.** `std.fs` and `std.fs.dir` now build and run
+  on the WebAssembly backend: the 16 `readFile`/`writeFile`/`fileExists`/`fs*`
+  builtins are lowered and reach the host through `oskel.fs*` imports. The Node
+  runner backs them with `node:fs` (`hosts/wasm/node_fs.mjs`) and the WASI
+  adapter with `path_open`/`fd_read`/`fd_seek`/`fd_readdir`/`path_filestat_get`
+  over its preopens, so `tests/native_build_wasm_fs.oskl` produces the VM's
+  output byte for byte on both (`oskel.build_wasm_fs` and
+  `oskel.build_wasm_fs_wasi`). The builtin catalogue records the family as
+  `Files`, `isCore` includes it, and `builtin_catalogue` now requires the module
+  to implement those names, so a builtin added to the VM or the x86-64 backend
+  without a WASM body fails the suite instead of trapping at run time.
 - **Form-wide validation.** `FormField.withValidator(check)` installs a
   callback that receives the child and answers `""` when it passes or the
   message to show; `FormField.validate()` runs it and shows or clears the

@@ -9,7 +9,9 @@
 #   * the VM registers every catalogued name (`addNative("...")`),
 #   * the x86-64 lowerer seeds every catalogued name (the `{"name", rt....}`
 #     table, `builtins.emplace("name"` and `builtins["name"] = ...`),
-#   * the WebAssembly backend implements exactly the `Core` family,
+#   * the WebAssembly backend implements exactly the `Core` and `Files`
+#     families (the file system arrives through the host's `oskel.fs*`
+#     imports; a host without one fails at run time, not at build time),
 #
 # and no engine has a name the catalogue does not declare.
 #
@@ -51,16 +53,22 @@ if(row_count LESS 90)
 endif()
 set(catalogued "")
 set(core "")
+set(files "")
 foreach(row IN LISTS rows)
   string(REGEX MATCH "\"([A-Za-z_][A-Za-z0-9_]*)\"" matched "${row}")
   set(name "${CMAKE_MATCH_1}")
   list(APPEND catalogued "${name}")
   if(row MATCHES "Family::Core")
     list(APPEND core "${name}")
+  elseif(row MATCHES "Family::Files")
+    list(APPEND files "${name}")
   endif()
 endforeach()
 list(SORT catalogued)
 list(SORT core)
+list(SORT files)
+set(wasm_expected ${core} ${files})
+list(SORT wasm_expected)
 
 extract(vm_names "addNative\\(\"([A-Za-z_][A-Za-z0-9_]*)\"" "${vm}")
 extract(aot_table "\\{\"([A-Za-z_][A-Za-z0-9_]*)\", rt\\." "${aot}")
@@ -95,7 +103,7 @@ endfunction()
 
 compare("the VM" catalogued vm_names)
 compare("the x86-64 backend" catalogued aot_names)
-compare("the WebAssembly backend" core wasm_names)
+compare("the WebAssembly backend" wasm_expected wasm_names)
 
 if(problems)
   message(FATAL_ERROR "the builtin catalogue and the engines disagree:${problems}")
@@ -103,8 +111,9 @@ endif()
 
 list(LENGTH catalogued catalogued_count)
 list(LENGTH core core_count)
+list(LENGTH files files_count)
 list(LENGTH wasm_names wasm_count)
 message(STATUS
-  "${catalogued_count} builtins catalogued (${core_count} core); the VM and the "
-  "x86-64 backend implement all of them, the WebAssembly backend implements the "
-  "${wasm_count} core ones")
+  "${catalogued_count} builtins catalogued (${core_count} core, ${files_count} files); "
+  "the VM and the x86-64 backend implement all of them, the WebAssembly backend "
+  "implements the ${wasm_count} core and file ones")

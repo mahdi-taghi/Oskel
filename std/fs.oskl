@@ -9,9 +9,10 @@
  *
  * `std.io` is the in-memory stream module; this module is the disk one. File
  * access is built on the `fs*` primitives, which the VM implements on every
- * platform and the AOT backend implements for every target with a file system.
- * Directory and metadata operations live in `std.fs.dir`, which the AOT
- * backend implements on every target with a file system.
+ * platform, the AOT backend implements for every target with a file system and
+ * the WebAssembly backend implements through the host's file imports (Node's
+ * `node:fs` and WASI preopens). Directory and metadata operations live in
+ * `std.fs.dir`, which has the same coverage.
  *
  * A path is an ordinary string, so `std.path.join` composes with every
  * function here. Paths are UTF-8 and a NUL byte is rejected at the primitive.
