@@ -521,15 +521,32 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     interop fixtures against real frames), then write the encoder against that
     single rule. Doing it the other way round is what produced the
     reference-rejected frame.
-    **A real frame already fails to decode.** While checking the tail rule, a
-    6000-byte payload of skewed random bytes compressed by Python's
-    `zstandard` at level 19 fails with `corrupt huffman tree` on the weights
-    the FSE branch decodes (189 weights whose sum does not leave a power of
-    two), with the loop in either order, so the defect predates the tail
-    work. Reproduce with
-    `zstandard.ZstdCompressor(level=19).compress(bytes(random.choices(range(256), weights=[200]*20+[1]*236, k=6000)))`
-    and seed 7. It is the first thing to chase: the encoder cannot be trusted
-    against a decoder that rejects a frame the reference wrote.
+    **The weights' bits are read high-first.** `zstd` assembles every
+    bitstream value from the top (`BIT_readBits` takes the high bits of its
+    container), and the sequences section of this module already used the
+    high-first reader; the weights reader used the low-first one, so a tree
+    with more than 128 symbols -- the only shape that needs FSE weights --
+    decoded to a weight list that failed the tree check. `skew` frames from
+    Python at level 19 are the reproduction and `check_zstd_interop.py`'s
+    `wide` case pins it.
+
+    **What is left: the count.** Frames whose literals use a large alphabet
+    can still decode *wrong* rather than failing. Reproduction: a 4000-byte
+    payload of `random.Random(11).randrange(128)` at level 19. Its literals
+    section is `10 10df4b 85ee26c78108` -- a 3-byte table description and a
+    7-byte stream -- and the weights loop returns **120** weights (all 2)
+    where the tree needs 127, so it builds a complete 256-slot table of the
+    wrong symbols and the literals come back wrong with no error at all.
+    `zstd` decodes those weights with `FSE_decompress_wksp`
+    (`lib/common/fse_decompress.c`), whose loop is four symbols per turn and
+    whose stop condition is `BIT_reloadDStream == BIT_DStream_overflow`
+    (`bitsConsumed > 64`), not "the first bit past the buffer start" as the
+    loop here does. The next step is a faithful port of that reader: the
+    section above is small enough to follow by hand, and a port that
+    reproduces the reference on `skew6000` (which decodes correctly today)
+    is the yardstick. Until then the decoder must not be trusted for
+    large-alphabet frames; the encoder is unaffected, since it writes the
+    direct description only.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
