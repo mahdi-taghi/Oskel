@@ -4537,7 +4537,7 @@ if(BUILD_TESTING)
       85_std_http 139_std_mem 92_generics 93_std_regex 99_bound_method_cache 100_map_index_threshold 101_std_sql 104_std_sql_builder 102_shared_method_table native_build_cli native_build_hash native_build_http native_build_log native_build_log_file
       native_build_net native_build_regex native_build_semver native_build_shared_methods native_build_string_iteration native_build_terminal native_build_url native_build_uuid native_build_dispatch_ic
       103_lambda_inference native_build_concat_chain 105_language_features 106_labeled_loops
-      109_annotations_import 110_union_narrowing 147_module_public 149_match 150_match_expr
+      109_annotations_import 110_union_narrowing union_member_common 147_module_public 149_match 150_match_expr
       151_imported_struct 154_unicode_whitespace statement_terminator native_build_memsize
     )
     foreach(oskel_parity_fixture IN LISTS oskel_aot_parity_fixtures)
@@ -5252,6 +5252,19 @@ endif()
         "-DOSKEL_TEST_NAME=oskel.build_wasm_classes"
         "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_wasm_classes.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
+    # The union member rule is a compile-time check with no runtime part, so the
+    # module it accepts has to run exactly like the VM: a class union, `length`
+    # on `string | array`, an error half and a `match` that narrows.
+    add_test(NAME oskel.build_wasm_union_member
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_union_member"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/union_member_common.oskl"
         "-DNODE_EXE=${OSKEL_NODE_EXE}"
         "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
         "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"

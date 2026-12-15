@@ -10,6 +10,20 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **A union member needs every alternative.** A member read, call or write on a
+  union is now checked statically: it is accepted only when every alternative
+  answers it, because the value narrows to one of them at run time and the
+  others would raise. `string | array` keeps `length` and `error | map` keeps
+  `message` (typed as the alternatives' common type), while `r.upper()` on
+  `int | string` is `type 'int | string' has no member 'upper'` with exit 65
+  instead of a runtime failure on the int half. An open type stays exempt (a
+  `map` stores any key, `any` is dynamic, a type the module does not declare is
+  not guessed at), the check is compile-time only -- the bytecode and the
+  runtime are unchanged, so the VM, `oskel build` and WASM agree by
+  construction -- and `if (isError(v))`, `match` or `v as error` is how the
+  member of a single alternative is reached. Fixture:
+  `tests/union_member_common.oskl` (VM, AOT and WASM); rejections in
+  `tests/errors/union_member_{missing,error,assign}.oskl`.
 - **Form-wide validation.** `FormField.withValidator(check)` installs a
   callback that receives the child and answers `""` when it passes or the
   message to show; `FormField.validate()` runs it and shows or clears the
