@@ -1000,6 +1000,15 @@ may change between minor versions.
   `inf`/`-inf`/`nan` and the signed zero have their own paths.
 
 ### Changed
+- **The Oskel corpus is formatted, and the suite enforces it.** `std`,
+  `examples` and `tools/oskelp/src` were reformatted with `oskel-fmt` in one
+  whitespace-only commit, and CTest `oskel.fmt_corpus` now runs
+  `oskel-fmt --check` over the three trees from the source root, so every job of
+  the CI matrix fails on an unformatted file instead of leaving it to review.
+  `.gitattributes` pins `*.oskl` to `eol=lf`: `--check` compares bytes, and a
+  checkout that materialises CRLF would report every file as unformatted. The
+  full suite is green over the reformatted tree, which is what proves the layout
+  rules change no program.
 
 - **`pe_test` prints nothing when it passes.** `check()` printed `ok: <name>` for every passing assertion, so a green run buried a failure among forty-four lines of noise; it now prints only the failure and still names the check it broke. `vm_test.cpp`'s `testRegisterCount` and `compiler_test.cpp`'s `testLeftAssociativePrecedence` had already lost their debug output (BACKLOG §19 #16).
 

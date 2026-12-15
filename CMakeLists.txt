@@ -1047,6 +1047,11 @@ if(BUILD_TESTING)
       "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fmt"
       "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/fmt_case"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_fmt_case.cmake")
+  # The corpus a contributor edits stays formatted. This is the gate, so a pull
+  # request that leaves a file unformatted fails the suite instead of review.
+  add_test(NAME oskel.fmt_corpus
+    COMMAND $<TARGET_FILE:oskel-fmt> --check std examples tools/oskelp/src
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME oskel.lsp_cli
     COMMAND ${CMAKE_COMMAND}
       "-DOSKEL_LSP=$<TARGET_FILE:oskel-lsp>"
