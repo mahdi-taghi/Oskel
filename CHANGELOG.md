@@ -1047,6 +1047,19 @@ may change between minor versions.
   presentation follows `std::to_chars` (the shorter form, fixed on a tie).
   `inf`/`-inf`/`nan` and the signed zero have their own paths.
 
+### Fixed
+- **The front-end C ABI answers paths with forward slashes, so `frontend_c_test`
+  passes on Windows.** A Windows path reaches the ABI as
+  `C:\Users\x\AppData\Local\Temp/oskel-frontend-c-project/helper.oskl`: the
+  caller's directory keeps backslashes and the module resolver joins the leaf
+  with `/`. `jsonPath` in the test built the expectation from the raw path and
+  the comparison could never match, so the assertion aborted the binary on every
+  Windows run. `frontend_c.cpp` now normalizes every `file` it emits
+  (`slashedPath`), which is the spelling the two consumers already produce --
+  the C++ `pathToUri` and the Oskel `_pathToUri` both turn `\` into `/` before
+  they build a `file://` URI -- and the test normalizes its expectation the same
+  way.
+
 ### Changed
 - **The Oskel corpus is formatted, and the suite enforces it.** `std`,
   `examples` and `tools/oskelp/src` were reformatted with `oskel-fmt` in one
