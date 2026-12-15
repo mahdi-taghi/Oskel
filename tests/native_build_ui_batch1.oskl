@@ -46,12 +46,13 @@ fn onSegment(index: int): void {
 }
 
 let icon = ui.Icon("M").withSize(18);
-let iconButton = ui.IconButton("+", () => bumpIcon()).withSize(18);
+let vectorIcon = ui.Icon("check").withSize(18);
+let iconButton = ui.IconButton("plus", () => bumpIcon()).withSize(18);
 let link = ui.Link("Documentation", () => bumpLink());
 let toggle = ui.ToggleButton("Bold", false, (checked: bool) => onToggle(checked));
 let segmented = ui.SegmentedControl(["Day", "Week", "Month"], 0,
                                    (index: int) => onSegment(index));
-let toolbar = ui.Toolbar([icon, iconButton, link, toggle, segmented])
+let toolbar = ui.Toolbar([icon, vectorIcon, iconButton, link, toggle, segmented])
   .withHeight(44).withPadding(8);
 let avatar = ui.Avatar("AL").withSize(36);
 let avatarImage = ui.Avatar("").withSource("missing.png").withSize(24);
@@ -78,6 +79,9 @@ assertEq(type(segmented), "SegmentedControl");
 assertEq(type(toggle), "ToggleButton");
 
 assertEq(icon.w > 0, true);
+assertEq(countKind(ui.commands(vectorIcon), "line") > 0, true);
+assertEq(countKind(ui.commands(iconButton), "text"), 0);
+assertEq(countKind(ui.commands(iconButton), "line") > 0, true);
 assertEq(iconButton.w, iconButton.h);
 assertEq(link.w > 0, true);
 assertEq(avatar.w, 36);

@@ -752,15 +752,21 @@ class Table extends List {
         if (innerW > 0) {
           let headerColor = self.disabled ? self.disabledColor
           : self.headerColor;
-          var label = self.columns[column];
+          let label = self.columns[column];
+          var sortIcon = "";
           if (self.sortable && self.sortColumn == column) {
-            label = label + (self.sortAscending ? " ^" : " v");
+            sortIcon = self.sortAscending ? "chevron-up" : "chevron-down";
           }
+          let labelW = self._textW(innerW - (sortIcon == "" ? 0 : 12),
+          label, column);
           internal.push(out, "clip", headerX, headerY, columnW, headerSize, 0, "", 0);
           internal.push(out, "text", self._textX(headerX, columnW, label, column),
-          headerY + int((headerSize + self.size) / 2),
-          self._textW(innerW, label, column), self.size, headerColor,
-          label, self.size);
+          headerY + int((headerSize + self.size) / 2), labelW, self.size,
+          headerColor, label, self.size);
+          if (sortIcon != "") {
+            internal.icon(out, sortIcon, headerX + columnW - self.padding - 10,
+            headerY + int((headerSize - 10) / 2), 10, headerColor);
+          }
           internal.push(out, "clipEnd", headerX, headerY, columnW, headerSize, 0, "",
           0);
         }

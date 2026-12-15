@@ -304,14 +304,15 @@ class Accordion extends Component implements contracts.Interactive {
       internal.pushRound(out, "rect", self.x + 1,
       self.y + row.headerY, self.w - 2, self.headerHeight, fill,
       "", 0, self.radius > 1 ? self.radius - 1 : 0);
-      let marker = self.isOpen(row.index) ? "v" : ">";
       let baseline = self.y + row.headerY +
       int((self.headerHeight + 14) / 2);
       let textColor = enabled && !self.disabled ? self.color : self.disabledColor;
       let markerColor = enabled && !self.disabled ? self.mutedColor :
       self.disabledColor;
-      internal.push(out, "text", self.x + self.padding, baseline, 14, 14,
-      markerColor, marker, 14);
+      internal.icon(out, self.isOpen(row.index) ? "chevron-down" :
+      "chevron-right", self.x + self.padding,
+      self.y + row.headerY + int((self.headerHeight - 12) / 2), 12,
+      markerColor);
       internal.push(out, "text", self.x + self.padding + 18, baseline,
       self.w - self.padding * 2 - 18, 14, textColor,
       self.items[row.index].title, 14);

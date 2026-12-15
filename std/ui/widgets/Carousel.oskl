@@ -50,12 +50,12 @@ class Carousel extends Column {
     } else {
       self.viewport.child = self.slides[self.index];
     }
-    let previous = Button("<", () => {
+    let previous = Button("", () => {
       _ = self.previous();
-    });
-    let next = Button(">", () => {
+    }).withIcon("chevron-left");
+    let next = Button("", () => {
       _ = self.next();
-    });
+    }).withIcon("chevron-right");
     previous.withDisabled(len(self.slides) < 2);
     next.withDisabled(len(self.slides) < 2);
     self.controls.children = [

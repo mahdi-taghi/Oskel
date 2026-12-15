@@ -146,18 +146,18 @@ class TransferList extends Row {
     self.leftList,
     ]),
     Column(6, [
-    Button(">", ((text: string) => {
+    Button("", ((text: string) => {
       _ = self.moveRight();
-    })),
-    Button("<", ((text: string) => {
+    })).withIcon("chevron-right"),
+    Button("", ((text: string) => {
       _ = self.moveLeft();
-    })),
-    Button(">>", ((text: string) => {
+    })).withIcon("chevron-left"),
+    Button("", ((text: string) => {
       _ = self.moveAllRight();
-    })),
-    Button("<<", ((text: string) => {
+    })).withIcon("chevrons-right"),
+    Button("", ((text: string) => {
       _ = self.moveAllLeft();
-    })),
+    })).withIcon("chevrons-left"),
     ]),
     Column(6, [
     Text(self.rightTitle, 14),

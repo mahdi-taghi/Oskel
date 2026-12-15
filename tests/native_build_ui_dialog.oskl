@@ -13,6 +13,15 @@ fn assert(ok: bool): void {
   }
 }
 
+fn findLine(commands: array): any {
+  for command in commands {
+    if (command.kind == "line") {
+      return command;
+    }
+  }
+  return nil;
+}
+
 fn findText(commands: array, text: string): any {
   for command in commands {
     if (command.kind == "text" && command.text == text) {
@@ -64,10 +73,11 @@ fn main(): void {
   assertEq(dialog.actionRow.y, cancel.y);
   assert(dialog.actionRow.y > dialog.messageText.y + dialog.messageText.h);
 
-  let close = findText(ui.commands(dialog), "x");
+  let close = findLine(ui.commands(dialog));
   assert(close != nil);
   let closeTop = dialog.cardY + (dialog.titleHeight - dialog.closeSize) / 2;
-  assert(close.y > closeTop + dialog.closeSize / 2);
+  assert(close.y > closeTop);
+  assert(close.y < closeTop + dialog.closeSize);
   assert(close.x >= innerRight - dialog.closeSize);
 
   _ = ui.focusNext(root);

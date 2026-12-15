@@ -1217,6 +1217,12 @@ Result generate(const std::string& descriptor, const std::string& sourceName) {
     result.functions += static_cast<int>(object.functions.size());
   }
   emitModule(bridge, sourceName, &result.text);
+  // The module ends on its last declaration; a trailing blank line is not
+  // canonical and fails `oskel-fmt --check`.
+  if (result.text.size() >= 2 &&
+      result.text[result.text.size() - 2] == '\n') {
+    result.text.pop_back();
+  }
   emitShimHeader(bridge, sourceName, &result.shimHeader);
   emitShimSource(bridge, sourceName, &result.shimSource);
   return result;

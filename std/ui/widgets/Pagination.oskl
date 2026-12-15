@@ -51,13 +51,13 @@ class Pagination extends Component implements contracts.Interactive {
   }
 
   fn _labels(): array {
-    let labels = ["<"];
+    let labels = [""];
     var i = 0;
     while (i < self.pageCount) {
       labels[len(labels)] = str(i + 1);
       i = i + 1;
     }
-    labels[len(labels)] = ">";
+    labels[len(labels)] = "";
     return labels;
   }
 
@@ -192,10 +192,17 @@ class Pagination extends Component implements contracts.Interactive {
       if (self.disabled || unavailable) {
         textColor = self.disabledColor;
       }
-      internal.push(out, "text", cursor + self.paddingX,
-      self.y + int((self.h + self.size) / 2),
-      width - self.paddingX * 2, self.size, textColor, labels[i],
-      self.size);
+      if (i == 0 || i == len(labels) - 1) {
+        let iconSize = internal.min(12, self.size);
+        internal.icon(out, i == 0 ? "chevron-left" : "chevron-right",
+        cursor + int((width - iconSize) / 2),
+        self.y + int((self.h - iconSize) / 2), iconSize, textColor);
+      } else {
+        internal.push(out, "text", cursor + self.paddingX,
+        self.y + int((self.h + self.size) / 2),
+        width - self.paddingX * 2, self.size, textColor, labels[i],
+        self.size);
+      }
       if (self.focus && !self.disabled && active) {
         internal.push(out, "focus", cursor, self.y, width, self.h,
         self.focusColor, "", self.focusWidth);

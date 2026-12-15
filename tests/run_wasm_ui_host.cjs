@@ -33,12 +33,16 @@ function fakeTarget(extra = {}) {
 function fakeCanvas() {
   const calls = [];
   const clearRects = [];
+  const strokes = [];
   const ctx = new Proxy({}, {
     get(target, key) {
       if (key in target) return target[key];
       return (...args) => {
         if (key === 'fillText') calls.push(args);
         if (key === 'clearRect') clearRects.push(args);
+        if (key === 'stroke') {
+          strokes.push({ width: target.lineWidth, cap: target.lineCap });
+        }
       };
     },
     set(target, key, value) {
@@ -59,7 +63,7 @@ function fakeCanvas() {
     setPointerCapture() {},
     releasePointerCapture() {},
   });
-  return { canvas, calls, clearRects };
+  return { canvas, calls, clearRects, strokes };
 }
 
 async function main() {
@@ -68,7 +72,7 @@ async function main() {
     fail('usage: run_wasm_ui_host.cjs <module.wasm>');
     return;
   }
-  const { canvas, calls, clearRects } = fakeCanvas();
+  const { canvas, calls, clearRects, strokes } = fakeCanvas();
   const ime = fakeTarget({ focus() {}, value: '', style: {} });
   let copied = '';
   const clipboard = {
@@ -202,6 +206,16 @@ async function main() {
     cmd.kind === 'text' && typeof cmd.text === 'string' &&
     cmd.text.includes('😀'))) {
     fail('the surrogate-pair key did not reach the field');
+    return;
+  }
+  // A vector icon is a stroked `line` command; the Canvas host must paint it
+  // with the round cap and the width the widget asked for.
+  const beforeLine = strokes.length;
+  ui.draw([{ kind: 'line', x: 0, y: 0, w: 10, h: 10,
+             color: 0xFF000000, size: 3 }], 760, 540, [0, 0, 760, 540]);
+  if (!strokes.slice(beforeLine).some((stroke) =>
+    stroke.width === 3 && stroke.cap === 'round')) {
+    fail('the Canvas host did not draw a line command');
     return;
   }
   ui.stop();
