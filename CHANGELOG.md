@@ -26,6 +26,16 @@ may change between minor versions.
   the fixture on an arm64 macOS host; the image was also emulated under Unicorn
   and matches the VM byte for byte.
 
+- **`std.ui` reactivity: signals, computed values and effects.** `ui.signal`
+  holds mutable state, `ui.computed` a lazily memoized derived value and
+  `ui.effect` a side effect; dependency tracking is automatic, `ui.flush` runs
+  the queue once per frame and `ui.bind` updates a widget in place and marks
+  the tree for a new layout. The window loop calls `ui.flush`, so a `set` from
+  a callback repaints without rebuilding the tree. The layer is pure Oskel, so
+  the VM, the compiled image and WebAssembly agree
+  (`tests/native_build_ui_reactive.oskl`, `oskel.build_binary_ui_reactive`,
+  `oskel.build_wasm_ui_reactive`); `examples/ui/reactive.oskl` is the counter
+  reference.
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
   comments, processing instructions, a `DOCTYPE` and `CDATA`, decodes the
@@ -1006,6 +1016,15 @@ may change between minor versions.
   `inf`/`-inf`/`nan` and the signed zero have their own paths.
 
 ### Changed
+- **The Oskel corpus is formatted, and the suite enforces it.** `std`,
+  `examples` and `tools/oskelp/src` were reformatted with `oskel-fmt` in one
+  whitespace-only commit, and CTest `oskel.fmt_corpus` now runs
+  `oskel-fmt --check` over the three trees from the source root, so every job of
+  the CI matrix fails on an unformatted file instead of leaving it to review.
+  `.gitattributes` pins `*.oskl` to `eol=lf`: `--check` compares bytes, and a
+  checkout that materialises CRLF would report every file as unformatted. The
+  full suite is green over the reformatted tree, which is what proves the layout
+  rules change no program.
 
 - **`pe_test` prints nothing when it passes.** `check()` printed `ok: <name>` for every passing assertion, so a green run buried a failure among forty-four lines of noise; it now prints only the failure and still names the check it broke. `vm_test.cpp`'s `testRegisterCount` and `compiler_test.cpp`'s `testLeftAssociativePrecedence` had already lost their debug output (BACKLOG §19 #16).
 

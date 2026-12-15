@@ -636,6 +636,30 @@ the ones that only ever had a one-line record.
 
 ---
 
+### 20. Tooling and project
+
+17. **[P2]** `oskel fmt` is the gate the corpus needed. The formatter core
+    landed earlier as `oskel-fmt`, with `oskel fmt` handing it the same command
+    line; what was missing was the ability to point it at a tree. A directory
+    argument now stands for every `.oskl` below it, recursively and in sorted
+    order (the sort is what makes the report identical on Linux, macOS and
+    Windows, whose iteration orders differ), skipping `.git`, `.oskel`, `build`,
+    `node_modules` and `target` -- generated trees whose reformat the next build
+    throws away. A directory with no `.oskl` is not an error (exit `0`) while a
+    path that does not exist is (exit `2`). The same change fixed a crash: an
+    `ifstream` on a directory opens on Linux and throws on the first read, and
+    the uncaught `std::ios_base::failure` reached `main`, so the documented
+    `oskel-fmt --check src/` aborted with `terminate called ... Is a directory`.
+    The corpus was then reformatted in one commit (whitespace only) and the gate
+    is `oskel.fmt_corpus`, a CTest test that runs
+    `oskel-fmt --check std examples tools/oskelp/src` from the source root, so it
+    covers every platform the matrix builds instead of one workflow step.
+    `.gitattributes` pins `*.oskl` to `eol=lf`, because a checkout that
+    materialises CRLF would report every file as unformatted. The full suite is
+    green over the reformatted tree, which is the evidence that the layout rules
+    change no program. `tests/run_fmt_case.cmake` covers the walk, the skipped
+    `build/`, the empty directory and the missing path.
+
 ## Closed item index
 
 The one-line record of every closed item, decided or out of scope. They keep
@@ -915,6 +939,8 @@ numbers are stable and never reused.
 
 ### 20. Tooling and project
 
+- #32 — `oskel fmt` walks a directory, never aborts on a read error, and the
+  corpus is reformatted; `oskel.fmt_corpus` gates it on every platform. (closed).
 - #1 — Add `clang-format` with a committed config and a check in CI. (closed).
 - #3 — `Env` was deleted; the VM keeps locals in reference-counted `Cell`s. (closed).
 - #4 — The JIT stays on by default in the development engine and is never in `oskelc` or `oskel build`. (decision).
