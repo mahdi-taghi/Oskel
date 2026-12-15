@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 6 | 2 | 28 | 8 |
-| | **Total** | **0** | **11** | **36** | **18** | **213** | **65** |
+| 20 | Tooling and project | 0 | 0 | 5 | 2 | 28 | 7 |
+| | **Total** | **0** | **11** | **35** | **18** | **213** | **64** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1429,21 +1429,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `@MustUse` stays a compiler warning, not a lint rule: `oskel` already
     reports a discarded call, and a second copy could disagree with it.
 
-17. **[P2]** `oskel fmt` is the highest-ROI tooling gap before 1.0. The
-    formatter core landed as the `oskel-fmt` executable and `oskel fmt` hands it
-    the same command line, so the two cannot drift. It consumes the compiler's
-    own token stream (`lexWithTrivia`), changes whitespace only, is idempotent
-    and preserves the ambiguous spellings (`<`/`>` generics against
-    comparisons, `?`/`:` ternary against optional type, inline `{`/`}` map
-    against block). A directory argument now stands for every `.oskl` below it,
-    so `oskel-fmt --check std` is one command. Remaining: add that `--check` to
-    CI over `std`, `examples` and `tools/oskelp/src`, which first needs the tree
-    reformatted once -- **364 of 999 files would change today** (`std` 136/163,
-    `examples` 54/76, `tools/oskelp/src` 9/13, `tests` 165/747), so the gate is
-    a policy decision, not a correctness one: the corpus was formatted and
-    recompiled with zero divergences when the formatter was written, but it has
-    drifted since and the one-time rewrite would touch most of the tree in a
-    single commit.
 19. **[P2]** Decide whether `oskelp` has a public registry. If it does, the
     lockfile must record a content hash per package before `oskelp` is called
     stable, or two builds of one lockfile can resolve to different bytes. If it
