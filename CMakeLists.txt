@@ -1983,6 +1983,20 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_error.cmake")
   endif()
 
+  # `std.collections.concurrent` imports `std.thread`, so a freestanding image
+  # must refuse the facade by the thread module's own message instead of
+  # reaching a half-bound mutex or channel symbol.
+  if((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WIN32) AND
+     CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+    add_test(NAME oskel.build_concurrent_collections_requires_vm
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_concurrent_collections_requires_vm"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/aot/concurrent_collections_requires_vm.oskl"
+        "-DEXPECTED_MESSAGE=std[.]thread requires a hosted binary"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_error.cmake")
+  endif()
+
   # `std.os.process` declares `getenv`/`system` and runs the host shell, so a
   # freestanding or WebAssembly image has nothing to bind. Both must be refused
   # by module name -- never by whichever symbol the lowerer reaches first, which
@@ -2068,6 +2082,18 @@ if(BUILD_TESTING)
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_thread_channel.oskl"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hosted_extern.cmake")
     set_tests_properties(oskel.build_hosted_thread_channel PROPERTIES TIMEOUT 60)
+
+    # `ConcurrentMap` and `BlockingQueue` are plain Oskel over `Mutex`,
+    # `Condition` and closures. Four workers increment one counter through a
+    # locked `update`; the exact total and the bounded queue's total catch a
+    # lost update or a lost wake-up on the hosted backend.
+    add_test(NAME oskel.build_hosted_concurrent_collections
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_hosted_concurrent_collections"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_concurrent_collections.oskl"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hosted_extern.cmake")
+    set_tests_properties(oskel.build_hosted_concurrent_collections PROPERTIES TIMEOUT 60)
 
     # `Atomic`, `Condition`, `RwLock` and `thread.scope` (PHASE 15.3) are plain
     # Oskel over the mutex and channel surface, so the hosted image must agree
@@ -4538,7 +4564,7 @@ if(BUILD_TESTING)
       native_build_net native_build_regex native_build_semver native_build_shared_methods native_build_string_iteration native_build_terminal native_build_url native_build_uuid native_build_dispatch_ic
       103_lambda_inference native_build_concat_chain 105_language_features 106_labeled_loops
       109_annotations_import 110_union_narrowing 147_module_public 149_match 150_match_expr
-      151_imported_struct 154_unicode_whitespace statement_terminator native_build_memsize
+      151_imported_struct 154_unicode_whitespace 158_std_collection_advanced statement_terminator native_build_memsize
     )
     foreach(oskel_parity_fixture IN LISTS oskel_aot_parity_fixtures)
       add_test(NAME oskel.build_binary_${oskel_parity_fixture}
@@ -5926,6 +5952,18 @@ endif()
         "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
 
+    # The AVL trees, graph algorithms and sorted bags are portable too, so the
+    # advanced fixture runs on the module without a special case.
+    add_test(NAME oskel.build_wasm_collection_advanced
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_collection_advanced"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/158_std_collection_advanced.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
     # `std.strings` is pure Oskel over indexing, slicing, `len` and closures, so
     # the WASM backend must reproduce it without a special case.
     add_test(NAME oskel.build_wasm_strings
@@ -7043,6 +7081,11 @@ endif()
   # A blocking loopback test must fail, not hang, when a platform refuses a
   # socket call. The hosted parity test has the same cap. Windows does not
   # register the fixture at all (the POSIX binding is not available there).
+  # The concurrent collection fixture parks a producer and a consumer on each
+  # other; a lost wake-up must fail, not hang the suite.
+  if(TEST oskel.native_build_concurrent_collections)
+    set_tests_properties(oskel.native_build_concurrent_collections PROPERTIES TIMEOUT 60)
+  endif()
   if(NOT WIN32)
     set_tests_properties(oskel.131_net_sockets PROPERTIES TIMEOUT 60)
     set_tests_properties(oskel.134_net_async PROPERTIES TIMEOUT 60)
