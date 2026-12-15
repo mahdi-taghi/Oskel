@@ -109,6 +109,7 @@ class Window extends Component {
         childH = 0;
       }
     }
+    internal.inheritViewport(self, self.child);
     self.child.place(x, childY, self.width, childH, measure);
     if (self.overlay != nil) {
       _ = self.overlay.withViewport(x, y, self.width, self.height);

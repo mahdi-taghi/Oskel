@@ -92,6 +92,7 @@ class Expander extends Component implements contracts.Interactive {
       if (innerHeight < 0) {
         innerHeight = 0;
       }
+      internal.inheritViewport(self, self.child);
       self.child.place(x + self.padding, y + self.headerHeight + self.padding,
       innerWidth, innerHeight, measure);
     }

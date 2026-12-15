@@ -270,6 +270,7 @@ class Accordion extends Component implements contracts.Interactive {
           if (innerHeight < 0) {
             innerHeight = 0;
           }
+          internal.inheritViewport(self, child);
           child.place(x + self.padding,
           y + row.headerY + self.headerHeight + self.padding,
           innerWidth, innerHeight, measure);

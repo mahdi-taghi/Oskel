@@ -100,6 +100,28 @@ class Scroll extends Component {
     if (self.horizontal && self.contentWidth > childWidth) {
       childWidth = self.contentWidth;
     }
+    // The child is translated by the scroll offset; its visible window is the
+    // scroll's own frame clipped by the window inherited from an outer scroll,
+    // so a virtualized List can skip the rows outside both. A negative height
+    // means the inherited window does not reach this scroll at all.
+    var visibleTop = self.y;
+    var visibleBottom = self.y + self.h;
+    if (self.visibleH < 0) {
+      visibleBottom = visibleTop;
+    } else if (self.visibleH > 0) {
+      if (self.visibleY > visibleTop) {
+        visibleTop = self.visibleY;
+      }
+      let inheritedBottom = self.visibleY + self.visibleH;
+      if (inheritedBottom < visibleBottom) {
+        visibleBottom = inheritedBottom;
+      }
+    }
+    var visibleHeight = visibleBottom - visibleTop;
+    if (visibleHeight <= 0) {
+      visibleHeight = -1;
+    }
+    _ = self.child.withVisibleRange(visibleTop, visibleHeight);
     self.child.place(x - self.offsetX, y - self.offset, childWidth,
     self.contentHeight, measure);
     return self;

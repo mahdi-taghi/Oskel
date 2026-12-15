@@ -550,6 +550,25 @@ the ones that only ever had a one-line record.
 
 ### 10. Errors and diagnostics (`src/core/errors.h`, `src/frontend/diagnostic.cpp`)
 
+3. **[P2]** `Warning` carried no code, so a tool could not suppress one warning
+   without matching its prose. Every warning now carries a `code` from the
+   closed `diag::` vocabulary in `src/core/errors.h` -- `unused-must-use`,
+   `deprecated`, `no-such-field`, `duplicate-case` and `int-overflow` --
+   assigned at the funnel that builds it (`Compiler::warn`, `Parser::warn`), so
+   a new call site has to choose one.
+
+4. **[P2]** `CompileError` carried no code either, so callers matched strings to
+   classify an error. Every error now carries one. The default is
+   `diag::kSyntax`: the large majority of the throw sites live in the parser, and
+   a new site is most likely a syntax error. `Compiler::fail` defaults to
+   `semantic`, the lexer passes `lex`, and the families a tool acts on are named
+   at the site -- `unknown-name`, `unknown-type`, `arity`, `not-assignable`,
+   `duplicate-declaration`, `unsupported`, `constant`, `internal`. The
+   vocabulary is coarse on purpose (one code per kind of problem, not per
+   message) so it stays stable while messages are reworded, and adding a code is
+   additive. `tests/run_check_json_case.cmake` pins a `syntax`, an
+   `unknown-type` and a `deprecated` code through `oskel -c --json`.
+
 2. **[P2]** `printSnippet` counts the caret column from the **code
    points** of the prefix (`displayColumns` counts non-continuation bytes) while
    `col` is in bytes, so a multibyte character before the token lands the caret
@@ -583,6 +602,24 @@ the ones that only ever had a one-line record.
    `FunctionUnwind`.
 
 ### 20. Tooling and project
+
+18. **[P2]** `oskel check --json` for editors. `oskel -c --json` prints one
+    object -- `{ok, file, diagnostics:[{file, line, column, severity, code,
+    message}]}` -- to stdout, with the text mode's exit codes (0 clean, 65
+    compile error) and a usage error (64) when `--json` comes without `--check`.
+    `checkResultJson` sits beside the text printers in
+    `src/frontend/diagnostic.cpp`, `jsonEscape` moved to `src/core/util.h` so the
+    CLI and the C ABI share one escaper, and the document and the whole `diag::`
+    vocabulary are documented in `docs/language.md`. The VS Code extension runs
+    `-c --json` and reads the document (`parseCheckJson` in
+    `editors/vscode/src/diagnostics.js`), falling back to the stderr parser when
+    the output is not one -- an engine that predates the flag answers "unknown
+    option" on stderr and prints nothing. The code reaches the editor as
+    `Diagnostic.code`, so a suppression or a quick fix can select it.
+    `tests/run_check_json_case.cmake` pins a parse error, a compile error, a
+    warning, a clean file, an escaped message and the usage error, and the
+    extension tests assert the code arrives. The C ABI and `oskel-lsp` keep
+    their own schema for now: carrying the code through them is BACKLOG §20 #23.
 
 23. **[P2]** `oskeldoc` renders Markdown, a semantic HTML page and the JSON
     model. Remaining: a generated `docs/std/` tree checked in by a test, so the
@@ -858,6 +895,14 @@ numbers are stable and never reused.
 - #3 — `GcNode::track()` does not validate that the object is not already tracked (`link()` does). (not a bug).
 - #4 — `gcCollect` does not handle objects created during collection: a `clear` that creates an object moves `registryHead` and can invalidate the... (closed).
 
+### 10. Errors and diagnostics (`src/core/errors.h`, `src/frontend/diagnostic.cpp`)
+
+- #3 — `Warning` carries a `code` (`unused-must-use`, `deprecated`, `no-such-field`,
+  `duplicate-case`, `int-overflow`), assigned where the warning is built. (closed).
+- #4 — `CompileError` carries a `code` from the closed `diag::` vocabulary; the
+  default is `syntax` for the parser, `semantic` for the compiler and `lex` for the
+  lexer, with the actionable families named at the site. (closed).
+
 ### 11. Lexer (`src/frontend/lexer.cpp`)
 
 - #1 — `normalizeNewlines` rewrites the whole source before lexing, so `col` counts the normalized source, not the original (`\r\n` is 2 bytes but 1 column). (not a bug).
@@ -939,8 +984,16 @@ numbers are stable and never reused.
 
 ### 20. Tooling and project
 
+- #18 — `oskel -c --json` prints `{ok, file, diagnostics:[{file, line, column,
+  severity, code, message}]}`; the VS Code extension consumes it and sets
+  `Diagnostic.code`. (closed).
 - #32 — `oskel fmt` walks a directory, never aborts on a read error, and the
   corpus is reformatted; `oskel.fmt_corpus` gates it on every platform. (closed).
+- #23 — `oskel_frontend_check` now carries the file name and the diagnostic
+  `code` (`{ok, file, diagnostics:[{file, severity, line, col, code, message}]}`),
+  and both LSP servers (`tools/lsp/src/oskel_lsp`'s `_diagnostic` and the C++
+  `tools/oskel_lsp_main.cpp`) set `Diagnostic.code`, so an editor on the
+  language server and one on `oskel -c --json` agree. (closed).
 - #1 — Add `clang-format` with a committed config and a check in CI. (closed).
 - #3 — `Env` was deleted; the VM keeps locals in reference-counted `Cell`s. (closed).
 - #4 — The JIT stays on by default in the development engine and is never in `oskelc` or `oskel build`. (decision).

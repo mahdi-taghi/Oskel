@@ -17,10 +17,13 @@ commands, so a list works inside a `Scroll` without a backend change.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -29,6 +32,10 @@ commands, so a list works inside a `Scroll` without a backend change.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
+- `listeners: map`
+- `visibleY: int`
+- `visibleH: int`
 - `items: array`
 - `selected: int`
 - `onSelect: function`
@@ -47,6 +54,8 @@ commands, so a list works inside a `Scroll` without a backend change.
 - `focusWidth: int`
 - `hoverIndex: int`
 - `disabledItems: map`
+- `rowCount: int`
+- `rowBuilder: any`
 
 **Methods**
 
@@ -58,6 +67,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -66,9 +79,33 @@ Returns the widget with its `disabled` flag set from `enabled`.
 
 Returns the component with its flex grow, shrink and basis factors set.
 
+#### `withId(id: string)`
+
+Returns the component with `id` as its stable identifier.
+
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -121,6 +158,14 @@ Returns the list with item `index` disabled.
 #### `withDisabledItems(indexes: array)`
 
 Returns the list with `indexes` disabled.
+
+#### `withRowBuilder(count: int, builder: function)`
+
+Returns the list with `count` rows built by `builder`.
+
+#### `itemAt(index: int): string`
+
+Returns the text of row `index`, from the array or the builder.
 
 #### `isItemDisabled(index: int): bool`
 

@@ -1360,6 +1360,24 @@ what is not true rather than reporting it as a caveat:
   (`oskel.build_binary_shared_methods`), which covers a method that reads and
   mutates `self`, parameters, a method calling a method, a nested closure
   capturing `self`, a `length` method, a reassignment and the non-shared path.
+- A fused call site whose name belongs to a shareable class carries an **inline
+  cache** (PHASE 14.13): two hidden slots, the class's method-table pointer and
+  the body, checked inline before the name dispatch. The key is the table
+  pointer because the table is immutable per class — `memberSet` copies it
+  before a method write — and a field cannot share a method's name, so a pointer
+  match proves the cached body is what the name resolves to. Publish order is
+  body-then-key and the read order is key-then-body; reversing either lets a
+  worker validate a key against the previous class's body. The site passes the
+  entry's address in **r10**, which `bound_call` parks in `kMemberPublishSlot`
+  before r10 becomes scratch — a site with no entry must still pass 0
+  (`xor r10d, r10d`) whenever the program has any cache, because the frame slot
+  is reserved only then. The window builder lives once, in
+  `oskel_call_unbound`: `bound_call`'s shared branch and the cache's hit path
+  both call it, and the hit path must materialize the argument window before it
+  overwrites rdi/rsi with the helper's own arguments.
+  `tests/native_build_dispatch_ic.oskl` pins the hit, the two-class site, a map
+  field of the same name, an array at a class-method name, a reassignment, a
+  child class and a twenty-method table.
 
 ## Classes in the VM (shared method tables)
 

@@ -153,6 +153,7 @@ class Drawer extends Component implements contracts.Interactive {
     if (innerHeight < 0) {
       innerHeight = 0;
     }
+    internal.inheritViewport(self, self.child);
     self.child.place(self.panelX + self.padding,
     self.panelY + self.padding, innerWidth, innerHeight,
     measure);

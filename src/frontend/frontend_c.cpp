@@ -28,6 +28,18 @@ struct oskel_frontend_result {
 
 namespace {
 
+// Every path the ABI answers is written with forward slashes, like the rest of
+// the JSON surfaces (`oskelp metadata`) and like the LSP's own `_pathToUri`,
+// which normalizes again. A Windows path reaching here mixes separators
+// (`C:\Users\x\proj/helper.oskl`) because the module resolver joins with '/'.
+std::string slashedPath(const std::string& path) {
+  std::string out(path);
+  for (char& c : out) {
+    if (c == '\\') c = '/';
+  }
+  return out;
+}
+
 std::string jsonEscape(const std::string& text) {
   std::string out;
   out.reserve(text.size() + 8);
@@ -68,9 +80,11 @@ std::string jsonEscape(const std::string& text) {
   return out;
 }
 
-std::string diagnosticJson(int severity, int line, int col, const std::string& message,
-                           const std::string& code) {
-  std::string out = "{\"severity\":";
+std::string diagnosticJson(const std::string& file, int severity, int line, int col,
+                           const std::string& message, const std::string& code) {
+  std::string out = "{\"file\":\"";
+  out += jsonEscape(file);
+  out += "\",\"severity\":";
   out += std::to_string(severity);
   out += ",\"line\":";
   out += std::to_string(line);
@@ -87,27 +101,35 @@ std::string diagnosticJson(int severity, int line, int col, const std::string& m
   return out;
 }
 
-std::string checkJson(const CompileCheck& checked) {
+std::string checkJson(const std::string& file, const CompileCheck& checked) {
   std::string out = "{\"ok\":";
   out += checked.ok ? "true" : "false";
-  out += ",\"diagnostics\":[";
+  out += ",\"file\":\"";
+  out += jsonEscape(file);
+  out += "\",\"diagnostics\":[";
   bool first = true;
   for (const Warning& warning : checked.warnings) {
     if (!first) out += ',';
     first = false;
-    out += diagnosticJson(2, warning.line, warning.col, warning.message, warning.code);
+    out += diagnosticJson(file, 2, warning.line, warning.col, warning.message, warning.code);
   }
   if (!checked.ok) {
     if (!first) out += ',';
-    out += diagnosticJson(1, checked.error.line, checked.error.col, checked.error.message,
+    out += diagnosticJson(file, 1, checked.error.line, checked.error.col, checked.error.message,
                           checked.error.code);
   }
   out += "]}";
   return out;
 }
 
-std::string errorJson(int line, int col, const std::string& message) {
-  std::string out = "{\"ok\":false,\"line\":";
+std::string errorJson(const std::string& file, int line, int col, const std::string& message) {
+  std::string out = "{\"ok\":false";
+  if (!file.empty()) {
+    out += ",\"file\":\"";
+    out += jsonEscape(file);
+    out += "\"";
+  }
+  out += ",\"line\":";
   out += std::to_string(line);
   out += ",\"col\":";
   out += std::to_string(col);
@@ -185,7 +207,7 @@ std::string hoverJson(const lsp_completion::Hover& info) {
 
 std::string definitionProjectJson(const lsp_project::Definition& definition) {
   if (!definition.valid) return "{\"valid\":false}";
-  return "{\"valid\":true,\"file\":\"" + jsonEscape(definition.file) +
+  return "{\"valid\":true,\"file\":\"" + jsonEscape(slashedPath(definition.file)) +
          "\",\"range\":" + rangeJson(definition.range) + "}";
 }
 
@@ -227,7 +249,7 @@ std::string filesJson(const std::vector<lsp_project::RenameEdit>& edits) {
   for (const auto& entry : files) {
     if (!firstFile) out += ',';
     firstFile = false;
-    out += "{\"file\":\"" + jsonEscape(entry.first) + "\",\"locations\":[";
+    out += "{\"file\":\"" + jsonEscape(slashedPath(entry.first)) + "\",\"locations\":[";
     bool firstLocation = true;
     for (const lsp_completion::Location& location : entry.second) {
       if (!firstLocation) out += ',';
@@ -331,8 +353,8 @@ std::string workspaceSymbolsJson(const std::vector<lsp_project::WorkspaceSymbol>
     if (!first) out += ',';
     first = false;
     out += "{\"name\":\"" + jsonEscape(symbol.name) + "\",\"kind\":" + std::to_string(symbol.kind) +
-           ",\"file\":\"" + jsonEscape(symbol.file) + "\",\"range\":" + rangeJson(symbol.range) +
-           "}";
+           ",\"file\":\"" + jsonEscape(slashedPath(symbol.file)) +
+           "\",\"range\":" + rangeJson(symbol.range) + "}";
   }
   out += "]}";
   return out;
@@ -481,11 +503,11 @@ extern "C" oskel_frontend_result* oskel_frontend_check(const char* source, const
   std::string json;
   try {
     const CompileCheck checked = checkProgram(text, fileName, executable, TypeRule::Auto);
-    json = checkJson(checked);
+    json = checkJson(fileName, checked);
   } catch (const CompileError& error) {
-    json = errorJson(error.line, error.col, error.message);
+    json = errorJson(fileName, error.line, error.col, error.message);
   } catch (const std::exception& error) {
-    json = errorJson(1, 1, error.what());
+    json = errorJson(fileName, 1, 1, error.what());
   }
   return makeResult(std::move(json));
 }
@@ -499,9 +521,9 @@ extern "C" oskel_frontend_result* oskel_frontend_format(const char* source) {
     json += jsonEscape(formatted);
     json += "\"}";
   } catch (const CompileError& error) {
-    json = errorJson(error.line, error.col, error.message);
+    json = errorJson("", error.line, error.col, error.message);
   } catch (const std::exception& error) {
-    json = errorJson(1, 1, error.what());
+    json = errorJson("", 1, 1, error.what());
   }
   return makeResult(std::move(json));
 }
