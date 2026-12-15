@@ -5351,6 +5351,31 @@ endif()
         "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
 
+    # `std.fs`/`std.fs.dir` reach the host's `oskel.fs*` imports. The Node
+    # adapter uses `node:fs`; the WASI adapter resolves the guest path to a
+    # preopen. Both must produce the VM's output byte for byte.
+    add_test(NAME oskel.build_wasm_fs
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_fs"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_wasm_fs.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWASM_ARGS=node"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
+    add_test(NAME oskel.build_wasm_fs_wasi
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_fs_wasi"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_wasm_fs.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm_wasi.cjs"
+        "-DWASM_ARGS=wasi"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
     # `memSize()` is a host import: the Node runner reports the machine's total
     # physical memory, while WASI has no such query and reports 0.
     add_test(NAME oskel.build_wasm_memsize
@@ -6795,6 +6820,12 @@ endif()
     # registered above with its own runner, and skipped when the build has no
     # SDL3.
     if(name STREQUAL "sdl_bindings")
+      continue()
+    endif()
+    # `native_build_wasm_fs` drives the file surface on the VM and the module
+    # in one harness run (the VM is the reference output), so the plain VM
+    # runner would run it a second time against the same directory.
+    if(name STREQUAL "native_build_wasm_fs")
       continue()
     endif()
     # `native_build_wasm_input` reads stdin; the plain VM runner has no input
