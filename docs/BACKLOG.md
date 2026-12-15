@@ -1203,7 +1203,20 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     cost is not the slot average. A sweep over the state order, their bit
     order, the start offset and the tail tops out at **127 distinct** symbols
     with an ad-hoc rule (everything low-first, 7-bit start), which is
-    overfitting rather than the answer. Measured: the decoded output holds
+    overfitting rather than the answer.
+
+    A Python oracle of the whole literals section (frame parse, tree, four
+    streams) was then written and **validated**: it reproduces a 2000-byte
+    100-symbol frame byte for byte, which pins the tree build, the canonical
+    code assignment and the four-stream split. It also confirmed one subtlety
+    worth keeping: `Compressed_Size` **excludes** the literals header, so the
+    section ends at `header_start + header_len + compressed` (the module
+    already does this). Against that oracle the n128 frame fails under every
+    state rule tried, and an exhaustive sweep of all 1024 initial-state pairs
+    tops out at 314 of 4000 bytes right (states `(16,10)`, 128 weights) -- the
+    walk is in the right neighbourhood but no state pair reproduces the
+    payload. So the table, the description and the streams are right and the
+    remaining defect is inside the weight walk itself. Measured: the decoded output holds
     **121 distinct symbols** where the payload holds **128**, so the tree really is short by seven symbols and
     3953 of the 4000 bytes come back wrong. The two initial states read
     naturally from the end are `(2, 0)`; sweeping all 32x32 pairs finds eight
