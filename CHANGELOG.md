@@ -10,6 +10,12 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`MenuBar` typeahead.** Typing a prefix in a focused `MenuBar` opens the
+  first top-level menu whose label starts with it, and once a menu is open the
+  prefix searches that menu's rows. The buffer resets after 800 ms and a
+  repeated prefix falls back to its last character. Fixture:
+  `tests/native_build_ui_application.oskl` (VM, AOT and WASM);
+  `examples/ui/menubar_typeahead.oskl` renders the jump as a GIF.
 - **`ToastStack` pauses on hover.** A toast under the pointer stops its
   timeout and resumes with the remaining time when the pointer leaves, so a
   notification does not disappear while it is being read.
@@ -1168,20 +1174,6 @@ may change between minor versions.
   presentation follows `std::to_chars` (the shorter form, fixed on a tie).
   `inf`/`-inf`/`nan` and the signed zero have their own paths.
 
-### Changed
-- **The §6 design diaries moved to `docs/`.** `docs/BACKLOG.md` §6 mixed
-  measurements, reverted experiments and future work with actionable entries, so
-  the arena and collector record became `docs/phase14-arena-design.md` and the
-  library build `docs/phase10-library-design.md`; §6 keeps atomic items with
-  closure criteria, `§6 #49` closed with the split (its two "still open" cases
-  no longer reproduce: `tests/118_std_fs.oskl` prints `std.fs ok` as an image,
-  and a 20 000-part interpolation inside `mem.scoped` agrees with the VM), and
-  the async and arm64 records now open with an **Atomic follow-ups** list. Three
-  documents that had drifted were corrected on the way: `AGENTS.md` still said
-  the arena had no reclamation, `docs/architecture.md` still pointed at `§6 #49`
-  for a disagreement that is gone, and the arm64 essay still called the scalar
-  lowering "the next piece" after it had landed.
-
 ### Fixed
 - **The front-end C ABI answers paths with forward slashes, so `frontend_c_test`
   passes on Windows.** A Windows path reaches the ABI as
@@ -1196,6 +1188,18 @@ may change between minor versions.
   way.
 
 ### Changed
+- **The §6 design diaries moved to `docs/`.** `docs/BACKLOG.md` §6 mixed
+  measurements, reverted experiments and future work with actionable entries, so
+  the arena and collector record became `docs/phase14-arena-design.md` and the
+  library build `docs/phase10-library-design.md`; §6 keeps atomic items with
+  closure criteria, `§6 #49` closed with the split (its two "still open" cases
+  no longer reproduce: `tests/118_std_fs.oskl` prints `std.fs ok` as an image,
+  and a 20 000-part interpolation inside `mem.scoped` agrees with the VM), and
+  the async and arm64 records now open with an **Atomic follow-ups** list. Three
+  documents that had drifted were corrected on the way: `AGENTS.md` still said
+  the arena had no reclamation, `docs/architecture.md` still pointed at `§6 #49`
+  for a disagreement that is gone, and the arm64 essay still called the scalar
+  lowering "the next piece" after it had landed.
 - **`oskelp` states that there is one build profile.** A Cargo user looks for
   `--release` by habit, and the flag is deliberately absent: the AOT backend has
   no optimization level to select, so `target/<name>` is the same image either
