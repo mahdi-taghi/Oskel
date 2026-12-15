@@ -10,6 +10,16 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`ToastStack` pauses on hover.** A toast under the pointer stops its
+  timeout and resumes with the remaining time when the pointer leaves, so a
+  notification does not disappear while it is being read.
+  `withPauseOnHover(false)` keeps the countdown running. Fixture:
+  `tests/native_build_ui_application.oskl` (VM, AOT and WASM).
+- **`ToastStack` notifications.** `ToastStack(maxVisible)` stacks `Toast`
+  banners in one overlay layer, places them in a corner or centre, hides the
+  oldest when the cap is reached and drops expired or closed toasts on the next
+  tick or layout. Fixture: `tests/native_build_ui_application.oskl` (VM, AOT and
+  WASM); `examples/ui/gallery.oskl` shows two stacked toasts.
 - **A field access on a class instance is one load (PHASE 14.14).** A member
   read or write with a constant name now caches the entry the name resolved to
   -- the class name, the entry index and the canonical key stored at that index
