@@ -4569,11 +4569,17 @@ if(BUILD_TESTING)
       74_std_uuid 75_std_url 76_std_cli 77_std_log 78_std_semver 79_std_terminal
       81_incdec 82_deep_recursion 83_annotations 84_class_inheritance 137_class_inheritance_modules 138_std_net
       85_std_http 139_std_mem 92_generics 93_std_regex 99_bound_method_cache 100_map_index_threshold 101_std_sql 104_std_sql_builder 102_shared_method_table native_build_cli native_build_hash native_build_http native_build_log native_build_log_file
-      native_build_net native_build_regex native_build_semver native_build_shared_methods native_build_string_iteration native_build_terminal native_build_url native_build_uuid native_build_dispatch_ic
+      native_build_net native_build_regex native_build_semver native_build_shared_methods native_build_string_iteration native_build_terminal native_build_url native_build_uuid native_build_dispatch_ic native_build_field_ic
       103_lambda_inference native_build_concat_chain 105_language_features 106_labeled_loops
       109_annotations_import 110_union_narrowing 147_module_public 149_match 150_match_expr
       151_imported_struct 154_unicode_whitespace 158_std_collection_advanced 159_std_collection_containers statement_terminator native_build_memsize
     )
+    if(NOT WIN32)
+      # `poll` answers a bad descriptor with zero ready descriptors, while the
+      # Windows wait maps a CRT descriptor and reports the VM's invalid-input
+      # error; that half is `oskel.build_runtime_error_wait_invalid`.
+      list(APPEND oskel_aot_parity_fixtures native_build_wait_invalid_posix)
+    endif()
     foreach(oskel_parity_fixture IN LISTS oskel_aot_parity_fixtures)
       add_test(NAME oskel.build_binary_${oskel_parity_fixture}
         COMMAND ${CMAKE_COMMAND}
@@ -4747,6 +4753,21 @@ if(BUILD_TESTING)
         "-DOSKEL_CHECK_NO_POSITIONS=1"
         "-DOSKEL_CHECK_NO_SNIPPET=1"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/aot_runtime_error.cmake")
+
+    if(WIN32)
+      # A descriptor `_get_osfhandle` rejects is the VM's invalid-input error,
+      # not the bare-metal "target cannot wait" wording. The POSIX half of the
+      # same hook is `oskel.build_binary_native_build_wait_invalid_posix`.
+      add_test(NAME oskel.build_runtime_error_wait_invalid
+        COMMAND ${CMAKE_COMMAND}
+          "-DOSKEL_TEST_NAME=oskel.build_runtime_error_wait_invalid"
+          "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+          "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/aot/wait_invalid_windows.oskl"
+          "-DOSKEL_BUILD_MODE=hosted"
+          "-DOSKEL_EXPECTED_EXIT=70"
+          "-DOSKEL_EXPECTED_MESSAGE=wait\\(\\) needs a file system"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/aot_runtime_message.cmake")
+    endif()
 
     # A parameter's annotation is not a proof: a call through a value
     # (`let g = f; g("s")`) reaches the body with any type, so a slot seeded
@@ -6885,6 +6906,12 @@ endif()
     # argument is *not* caught, so it exits 70; it is driven by
     # `oskel.build_wasm_pcall_fatal`, not by the script runner.
     if(name STREQUAL "native_build_wasm_pcall_fatal")
+      continue()
+    endif()
+    # `native_build_wait_invalid_posix` pins the POSIX `poll` contract; on
+    # Windows the same descriptor is a runtime error, covered by
+    # `oskel.build_runtime_error_wait_invalid` instead.
+    if(name STREQUAL "native_build_wait_invalid_posix" AND WIN32)
       continue()
     endif()
     # `native_build_oskc_ui` imports `std.ui.window` only to make the compiler

@@ -260,6 +260,7 @@ struct CollectionEnv {
   CodeGen::Label call;         // AotValue oskel_call(AotValue, long, AotValue*)
   CodeGen::Label
       callUnbound;  // AotValue oskel_call_unbound(AotValue*, long, AotClosure*, AotValue)
+  CodeGen::Label fieldCache;   // void oskel_field_cache(AotMap*, AotString*, AotValue* slot)
   CodeGen::Label concat;       // AotValue oskel_concat(AotValue a, AotValue b)
   CodeGen::Label strBuiltin;   // AotValue oskel_builtin_str(AotValue* args, long argc, AotClosure* self)
   // `oskel_map_key(AotValue) -> AotString*`: the canonical lookup key of a
@@ -9294,6 +9295,14 @@ void emitMapCloneMethod(CodeGen& cg, CodeGen::Label label, const CollectionEnv& 
   cg.testReg(Rax);
   cg.jcc(Jcc::Eq, oom);
   cg.movReg(Rdx, Rax);
+  // `clone` answers a plain map: the VM and the WebAssembly backend copy the
+  // entries and nothing else, so a clone of an instance loses its class and its
+  // methods. `oskel_map_copy` keeps both for the method-table write, which is
+  // why the clone has to drop them again -- without this, `type(p.clone())`
+  // answered the class in an image and "map" on the VM.
+  cg.xorReg(R10, R10);
+  cg.movToMem(Rdx, kTableClassNameOffset, R10);
+  cg.movToMem(Rdx, kTableMethodsOffset, R10);
   cg.movImm(Rax, kTagMap);
   cg.addImm32(Rsp, 16);
   cg.pop(R12);
@@ -10009,6 +10018,49 @@ void emitCallUnboundBody(CodeGen& cg, CodeGen::Label label) {
   cg.movFromMem(R11, Rbp, kBytes);
   cg.addReg(Rsp, R11);           // drop the window
   cg.addImm32(Rsp, kFrameSize);  // and the fixed frame, so the pops see the pushes
+  cg.pop(R12);
+  cg.pop(Rbx);
+  epilogue(cg);
+}
+
+// `void oskel_field_cache(AotMap* m, AotString* name, AotValue* slot)`: publish
+// the entry `name` resolved to, for the site's fast path (PHASE 14.14). The
+// three words are the map's class name, the entry index and the canonical key
+// stored at that index; the site validates all three before it reads the entry,
+// so a `delete` that shifted the entries costs a miss, never a wrong field.
+// `mapFind` answers -1 for a name the map does not hold (a method, or a field
+// the instance never had), and nothing is published then: a miss must keep
+// missing instead of caching a neighbour.
+void emitFieldCache(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env) {
+  constexpr std::int64_t kSlot = -24;  // the site's cache base, across the call
+  constexpr std::int64_t kWord = static_cast<std::int64_t>(kAotValueSize);
+  constexpr std::int64_t kPayload = static_cast<std::int64_t>(kAotValuePayloadOffset);
+  CodeGen::Label done = cg.newLabel();
+
+  cg.bind(label);
+  prologue(cg);
+  cg.push(Rbx);
+  cg.push(R12);
+  cg.subRegImm32(Rsp, 16);  // the saved slot lives in the frame, not below rsp
+  cg.movReg(Rbx, Rdi);      // the map
+  cg.movReg(R12, Rsi);      // the member name
+  cg.movToMem(Rbp, kSlot, Rdx);
+  cg.movReg(Rdi, Rbx);
+  cg.movReg(Rsi, R12);
+  cg.callLabel(env.mapFind);
+  cg.testReg(Rax);
+  cg.jcc(Jcc::Lt, done);  // not a field: publish nothing
+  cg.movFromMem(R10, Rbx, kTableClassNameOffset);
+  cg.movFromMem(R11, Rbp, kSlot);
+  cg.movToMem(R11, kPayload, R10);
+  cg.movToMem(R11, kWord + kPayload, Rax);
+  cg.imulImm32(Rax, Rax, static_cast<std::int32_t>(kMapEntrySize));
+  cg.movFromMem(R10, Rbx, kTableBlockOffset);
+  cg.addReg(R10, Rax);
+  cg.movFromMem(R10, R10, kMapEntryKeyOffset);
+  cg.movToMem(R11, 2 * kWord + kPayload, R10);
+  cg.bind(done);
+  cg.addImm32(Rsp, 16);
   cg.pop(R12);
   cg.pop(Rbx);
   epilogue(cg);
@@ -21915,14 +21967,19 @@ void emitClockBuiltin(CodeGen& cg, CodeGen::Label label, CodeGen::Label monotoni
 // because the drain loop only asks "may I run again"; a result array would have
 // to allocate in the middle of the park.
 //
-// The handle returns -1 for a descriptor set the target cannot wait on, and the
-// builtin reports that as a runtime error instead of parking on nothing (a
-// false would spin the scheduler).
+// The handle answers -2 for a descriptor set the target cannot wait on (bare
+// metal) and -1 for a descriptor the host rejects; the builtin reports both as
+// runtime errors instead of parking on nothing (a false would spin the
+// scheduler), with the wording the VM uses for each case. A POSIX `poll` error
+// is already "nothing ready", so the helper answers zero there.
 void emitWaitBuiltin(CodeGen& cg, CodeGen::Label label, CodeGen::Label waitLabel,
                      CodeGen::Label fail, const DataBlob& msgArgc, const DataBlob& msgFds,
                      const DataBlob& msgMany, const DataBlob& msgTimeout, const DataBlob& msgHandle,
-                     const DataBlob& msgUnsupported) {
+                     const DataBlob& msgUnsupported, const DataBlob& msgNeedsFs) {
   constexpr std::int64_t kMaxDescriptors = 64;
+  // The prelude's sentinel for "this target has no descriptor source" (bare
+  // metal); every other negative is the host's invalid-descriptor error.
+  constexpr std::int32_t kWaitUnsupported = -2;
   // 64 descriptors plus the 8-byte buffer offset, rounded up to a multiple of
   // 16. The prologue leaves rsp 16-byte aligned, so a frame that is not a
   // multiple of 16 leaves every call inside it 8 mod 16, and the fail sink's
@@ -21941,6 +21998,7 @@ void emitWaitBuiltin(CodeGen& cg, CodeGen::Label label, CodeGen::Label waitLabel
   CodeGen::Label descriptorOk = cg.newLabel();
   CodeGen::Label notReleased = cg.newLabel();
   CodeGen::Label next = cg.newLabel();
+  CodeGen::Label unsupported = cg.newLabel();
   CodeGen::Label supported = cg.newLabel();
 
   cg.bind(label);
@@ -22017,8 +22075,13 @@ void emitWaitBuiltin(CodeGen& cg, CodeGen::Label label, CodeGen::Label waitLabel
   cg.movReg(Rsi, Rbx);
   cg.movReg(Rdx, R12);
   cg.callLabel(waitLabel);
+  cg.cmpImm32(Rax, kWaitUnsupported);
+  cg.jcc(Jcc::Eq, unsupported);
   cg.cmpImm32(Rax, 0);
   cg.jcc(Jcc::Ge, supported);
+  emitFailCall(cg, fail, msgNeedsFs);
+
+  cg.bind(unsupported);
   emitFailCall(cg, fail, msgUnsupported);
 
   cg.bind(supported);
@@ -24440,6 +24503,7 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
   env.contains = handles.contains;
   env.call = handles.call;
   env.callUnbound = handles.callUnbound;
+  env.fieldCache = handles.fieldCache;
   env.truthy = handles.truthy;
   env.rawPrint = handles.printValueRaw;
   env.printRepr = printRepr;
@@ -25277,6 +25341,9 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
   emitTableGet(cg, handles.tableGet, env);
   emitMemberGet(cg, handles.memberGet, handles.boundCall, env, extras.inlineCaches);
   emitCallUnboundBody(cg, handles.callUnbound);
+  // Only a program with a cached member site can call it, so an image with no
+  // class and no shareable method keeps the bytes it had.
+  if (extras.inlineCaches) emitFieldCache(cg, handles.fieldCache, env);
   emitTableSet(cg, handles.tableSet, env);
   emitMemberSet(cg, handles.memberSet, env);
   emitContains(cg, handles.contains, env);
@@ -25594,8 +25661,9 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
     DataBlob msgWaitHandle = addText("$wait() expects open file handles or integer descriptors");
     DataBlob msgWaitUnsupported =
         addText("waiting on file descriptors is not supported on this target");
+    DataBlob msgWaitNeedsFs = addText("wait() needs a file system");
     emitWaitBuiltin(cg, handles.waitBuiltin, entry.wait, fail, msgWaitArgc, msgWaitFds, msgWaitMany,
-                    msgWaitTimeout, msgWaitHandle, msgWaitUnsupported);
+                    msgWaitTimeout, msgWaitHandle, msgWaitUnsupported, msgWaitNeedsFs);
   }
   // `platform()`/`arch()`: the target names are compile-time constants, so the
   // body only has to return a static `AotString`. They are seeded on every

@@ -716,6 +716,14 @@ the ones that only ever had a one-line record.
     change no program. `tests/run_fmt_case.cmake` covers the walk, the skipped
     `build/`, the empty directory and the missing path.
 
+20. **[P3]** The single build profile is stated where a Cargo user looks for
+    `--release`. `docs/oskelp.md` gained a **Build profiles** section, the
+    `oskelp build` section links to it, and `oskelp --help` says it outright:
+    there is no `--release` and no `--debug`, because the AOT backend has no
+    optimization level to select and `target/<name>` is the same image either
+    way. `tests/run_oskelp_case.cmake` pins the help wording, so the sentence
+    cannot disappear while the flag stays absent.
+
 22. **[P2]** The editor server surface is complete, and this item was its
     status record rather than a gap. Every capability it lists -- the
     `initialize`/`shutdown`/`exit` lifecycle, incremental sync (`change: 2`,
@@ -1034,6 +1042,10 @@ numbers are stable and never reused.
 - #16 — Remove the debug `printf`s from the C++ test binaries. `testRegisterCount` (`vm_test.cpp`) and `testLeftAssociativePrecedence` (`compiler_test.cpp`) had already lost theirs; the one left was `pe_test.cpp`'s `check()`, which printed `ok: <name>` for every passing assertion. It now prints only the failure, so a green run says nothing beyond the skip line and `all pe tests passed`, and a failure still names the check it broke. (closed).
 
 ### 20. Tooling and project
+
+- #20 — `oskelp build` has no `--release`/`--debug`; the one profile is
+  documented in `docs/oskelp.md` (**Build profiles**) and in `oskelp --help`,
+  and pinned by `tests/run_oskelp_case.cmake`. (closed).
 
 - #22 — `oskel-lsp` implements the editor surface the item listed (lifecycle,
   incremental sync, diagnostics, formatting, completion, signature help,
