@@ -10,6 +10,11 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **arm64: `trim`, `trimStart` and `trimEnd`.** Strip Unicode White_Space
+  (`kUnicodeSpaceRanges`) from the selected end(s) with a code-point decode, so
+  a multibyte character and an ideographic space are handled like the VM. The
+  trimming image is pinned by `arm64_runtime_test` and matched the VM under
+  Unicorn.
 - **arm64: `repeat` and `reversed`.** `s.repeat(n)` copies the text `n` times
   (a negative count and a result over 64 MiB fail like the VM; an empty receiver
   or a zero count is `""`), and `s.reversed()` reverses the code points, not the

@@ -8,6 +8,7 @@
 // so only the structure is checked.
 
 #include <cstdint>
+#include <fstream>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -316,7 +317,7 @@ static void testProgram() {
   check(!helloImage.text.empty(), "the hello program lowers to code");
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
-  check(helloImage.externals.size() == 21, "the hello program imports twenty-one libSystem symbols");
+  check(helloImage.externals.size() == 22, "the hello program imports twenty-two libSystem symbols");
   bool hasWrite = false;
   bool hasExit = false;
   bool hasMalloc = false;
@@ -712,10 +713,32 @@ static void testProgram() {
   check(read32(repeatReverseExecutable, 12) == 2u, "the repeat/reversed image is MH_EXECUTE");
   runImage(repeatReverseExecutable, "ababab\n\noll\xC3\xA9h\ncba\n",
            "string repeat/reversed match the VM");
+  const Bytecode trim = compileSource(
+      "print(\"  hi  \".trim());\n"
+      "print(\"  hi  \".trimStart());\n"
+      "print(\"  hi  \".trimEnd());\n"
+      "print(\"   \".trim());\n"
+      "print(\"h\xC3\xA9llo \xE3\x80\x80\".trim());\n");
+  const arm64::Arm64Image trimImage = arm64::lowerArm64Program(trim);
+  const std::vector<std::uint8_t> trimExecutable = linkProgram(trimImage);
+  check(read32(trimExecutable, 12) == 2u, "the trim image is MH_EXECUTE");
+  runImage(trimExecutable, "hi\nhi  \n  hi\n\nh\xC3\xA9llo\n",
+           "string trim/trimStart/trimEnd match the VM");
 #endif
 }
 
 int main() {
+  if (const char* src = std::getenv("OSKEL_ARM64_SRC")) {
+    std::ifstream in(src);
+    std::string text((std::istreambuf_iterator<char>(in)), {});
+    const Bytecode bc = compileSource(text);
+    const arm64::Arm64Image img = arm64::lowerArm64Program(bc);
+    const std::vector<std::uint8_t> exe = linkProgram(img);
+    const char* out = std::getenv("OSKEL_ARM64_DUMP");
+    std::ofstream f(out, std::ios::binary);
+    f.write(reinterpret_cast<const char*>(exe.data()), static_cast<std::streamsize>(exe.size()));
+    return 0;
+  }
   testPreludeWords();
   testObjectAndImage();
   testProgram();

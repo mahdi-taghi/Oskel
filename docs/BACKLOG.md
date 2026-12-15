@@ -377,11 +377,12 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `s.endsWith` and `s.indexOf` lower as direct byte operations (the last
     answering the code-point index), and `s.repeat`/`s.reversed` are lowered too
     (`repeat` guards the negative count and the 64 MiB ceiling, `reversed` walks
-    code points). Any method the backend does not lower yet exits 70 with a
+    code points), as are `trim`/`trimStart`/`trimEnd` over the Unicode
+    White_Space set. Any method the backend does not lower yet exits 70 with a
     dedicated message rather than mis-compiling. Still open: the remaining
-    string methods (`trim`, `substr`, `chars`, `split`, `lines`, `replace`,
-    `pad*`, and `upper`/`lower`, the last two needing the Unicode case tables),
-    so the `aarch64-macos-aapcs64` target
+    string methods (`substr`, `chars`, `split`, `lines`, `replace`, `pad*`, and
+    `upper`/`lower`, the last two needing the Unicode case tables), so the
+    `aarch64-macos-aapcs64` target
     is still not exposed on the CLI and fails with a dedicated message (exit 65,
     no output).
 
