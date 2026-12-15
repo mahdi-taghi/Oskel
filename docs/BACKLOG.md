@@ -1270,15 +1270,23 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     interop fixtures against real frames), then write the encoder against that
     single rule. Doing it the other way round is what produced the
     reference-rejected frame.
-    **A real frame already fails to decode.** While checking the tail rule, a
-    6000-byte payload of skewed random bytes compressed by Python's
-    `zstandard` at level 19 fails with `corrupt huffman tree` on the weights
-    the FSE branch decodes (189 weights whose sum does not leave a power of
-    two), with the loop in either order, so the defect predates the tail
-    work. Reproduce with
-    `zstandard.ZstdCompressor(level=19).compress(bytes(random.choices(range(256), weights=[200]*20+[1]*236, k=6000)))`
-    and seed 7. It is the first thing to chase: the encoder cannot be trusted
-    against a decoder that rejects a frame the reference wrote.
+    **The weights' bits are read high-first.** `zstd` assembles every
+    bitstream value from the top (`BIT_readBits` takes the high bits of its
+    container), and the sequences section of this module already used the
+    high-first reader; the weights reader used the low-first one, so a tree
+    with more than 128 symbols -- the only shape that needs FSE weights --
+    decoded to a weight list that failed the tree check. `skew` frames from
+    Python at level 19 are the reproduction and `check_zstd_interop.py`'s
+    `wide` case pins it.
+
+    **What is left.** Frames whose literals use a large alphabet still decode
+    *wrong* rather than failing: a 4000-byte payload of
+    `random.Random(11).randrange(128)` compressed at level 19 comes back with
+    the right length and the wrong bytes. The tree passes the weight-sum
+    check, so the defect is in the count the FSE loop produces (the described
+    list is shorter than the tree needs) or in the 4-stream literal split, and
+    the decoder must not be trusted for those frames until it is found. The
+    encoder is unaffected: it writes the direct description only.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
