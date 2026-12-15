@@ -73,6 +73,9 @@ also closes it when `dismissible` is true.
 - `scrollOffset: int`
 - `scrollbarWidth: int`
 - `scrollbarColor: int`
+- `typeBuffer: string`
+- `typeAt: double`
+- `typeaheadResetMs: int`
 - `open: bool`
 - `anchorX: int`
 - `anchorY: int`
@@ -307,6 +310,10 @@ True when item `index` is checked.
 #### `isItemCheckable(index: int): bool`
 
 True when item `index` can be checked.
+
+#### `typeahead(text: string): bool`
+
+Jumps to the next item matching `text`; true when one matched.
 
 #### `expand(): bool`
 
