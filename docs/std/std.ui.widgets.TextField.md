@@ -29,6 +29,7 @@ focus from Tab or a click, and the window loop feeds it SDL text input.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `value: string`
@@ -92,6 +93,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 

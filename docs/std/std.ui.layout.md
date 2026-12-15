@@ -49,6 +49,7 @@ The module is pure Oskel over the portable primitive surface, so the VM,
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -75,6 +76,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -136,6 +149,7 @@ Returns the widget with `padding` pixels of inner space.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -168,6 +182,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -257,6 +283,7 @@ top to bottom, so `columns` is the only structural parameter.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -285,6 +312,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -359,6 +398,7 @@ topmost widget wins.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -386,6 +426,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -460,6 +512,7 @@ viewport instead of shrink-wrapping its children.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -487,6 +540,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -552,6 +617,7 @@ Adds `child` at `x, y`.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -581,6 +647,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -651,6 +729,7 @@ container and takes no focus.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -682,6 +761,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -763,6 +854,7 @@ Returns the widget with `color` divider colour.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -795,6 +887,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -880,6 +984,7 @@ Returns the border layout with `child` in the east slot.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -908,6 +1013,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -977,6 +1094,7 @@ Adds `child` at `x, y`.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -1007,6 +1125,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -1084,6 +1214,7 @@ Returns the widget aligned along the main axis.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -1114,6 +1245,18 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 

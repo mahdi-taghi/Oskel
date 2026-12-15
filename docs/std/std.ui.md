@@ -287,6 +287,14 @@ Scrolls vertically at `x, y` by `delta`; true when handled.
 
 Scrolls horizontally at `x, y` by `delta`; true when handled.
 
+### `dispatch(root: any, kind: string, x: int, y: int): bool`
+
+Dispatches `kind` at `x, y`; true when a handler ran.
+
+### `keyDown(root: any, key: string, ctrl: bool, shift: bool, alt: bool): bool`
+
+Routes a key event; true when a handler suppressed the default action.
+
 ### `pointerMove(root: any, x: int, y: int): bool`
 
 Moves the pointer to `x, y`.
@@ -326,6 +334,10 @@ Advances animations; true when another frame is needed.
 ## Constants and variables
 
 ### `Component`
+
+let
+
+### `Event`
 
 let
 
