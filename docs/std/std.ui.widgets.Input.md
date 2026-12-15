@@ -22,6 +22,8 @@ vertically to keep the caret visible. Return inserts a newline unless
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -30,8 +32,6 @@ vertically to keep the caret visible. Return inserts a newline unless
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `value: string`
@@ -96,6 +96,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -107,10 +111,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 

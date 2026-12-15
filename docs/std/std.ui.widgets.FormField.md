@@ -19,6 +19,8 @@ A labelled form row: a 12 px label above its child with a 6 px gap.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -27,8 +29,6 @@ A labelled form row: a 12 px label above its child with a 6 px gap.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `gap: int`
@@ -46,9 +46,11 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
-#### `withDisabled(enabled: bool)`
+#### `withAccessibility(role: string, label: string)`
 
-Returns the component with its `disabled` flag set from `enabled`.
+Returns the component with an accessibility role and label.
+
+#### `withDisabled(enabled: bool)`
 
 #### `withFlex(grow: int, shrink: int, basis: int)`
 
@@ -57,10 +59,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 

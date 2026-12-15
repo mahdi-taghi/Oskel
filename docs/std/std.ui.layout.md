@@ -41,6 +41,8 @@ The module is pure Oskel over the portable primitive surface, so the VM,
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -49,8 +51,6 @@ The module is pure Oskel over the portable primitive surface, so the VM,
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -66,6 +66,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -77,10 +81,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -134,6 +134,8 @@ Returns the widget with `padding` pixels of inner space.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -142,8 +144,6 @@ Returns the widget with `padding` pixels of inner space.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -165,6 +165,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -176,10 +180,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -261,6 +261,8 @@ top to bottom, so `columns` is the only structural parameter.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -269,8 +271,6 @@ top to bottom, so `columns` is the only structural parameter.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -288,6 +288,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -299,10 +303,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -369,6 +369,8 @@ topmost widget wins.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -377,8 +379,6 @@ topmost widget wins.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -395,6 +395,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -406,10 +410,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -476,6 +476,8 @@ viewport instead of shrink-wrapping its children.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -484,8 +486,6 @@ viewport instead of shrink-wrapping its children.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -502,6 +502,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -513,10 +517,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -574,6 +574,8 @@ Adds `child` at `x, y`.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -582,8 +584,6 @@ Adds `child` at `x, y`.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -602,6 +602,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -613,10 +617,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -679,6 +679,8 @@ container and takes no focus.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -687,8 +689,6 @@ container and takes no focus.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -709,6 +709,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -720,10 +724,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -797,6 +797,8 @@ Returns the widget with `color` divider colour.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -805,8 +807,6 @@ Returns the widget with `color` divider colour.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -828,6 +828,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -839,10 +843,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -920,6 +920,8 @@ Returns the border layout with `child` in the east slot.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -928,8 +930,6 @@ Returns the border layout with `child` in the east slot.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -947,6 +947,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -958,10 +962,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -1023,6 +1023,8 @@ Adds `child` at `x, y`.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -1031,8 +1033,6 @@ Adds `child` at `x, y`.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -1052,6 +1052,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -1063,10 +1067,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -1136,6 +1136,8 @@ Returns the widget aligned along the main axis.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -1144,8 +1146,6 @@ Returns the widget aligned along the main axis.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
-- `accessibilityRole: string`
-- `accessibilityLabel: string`
 - `visibleY: int`
 - `visibleH: int`
 - `children: array`
@@ -1165,6 +1165,10 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
+
 #### `withDisabled(enabled: bool)`
 
 Returns the widget with its `disabled` flag set from `enabled`.
@@ -1176,10 +1180,6 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
-
-#### `withAccessibility(role: string, label: string)`
-
-Returns the component with an accessibility role and label.
 
 #### `withVisibleRange(y: int, h: int)`
 

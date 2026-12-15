@@ -115,10 +115,6 @@ Returns the display-list commands that changed between two frames.
 
 Returns the deepest interactive widget at `x, y`, or `nil`.
 
-### `accessibility(root: any): array`
-
-Returns the accessibility tree in paint order.
-
 ### `focusNext(root: any): any`
 
 Moves the focus to the next focusable widget and returns it.
@@ -326,6 +322,10 @@ Clicks at `x, y` (press and release); true when handled.
 ### `tickAnimations(node: any): bool`
 
 Advances animations; true when another frame is needed.
+
+### `accessibility(root: any): array`
+
+Returns the accessibility tree in paint order.
 
 ## Constants and variables
 
