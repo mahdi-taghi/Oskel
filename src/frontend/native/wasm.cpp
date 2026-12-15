@@ -914,7 +914,9 @@ struct Runtime {
                 tTruthy = 0, tAlloc = 0, tIter = 0, tFmtInt = 0, tNewArray = 0, tNewMap = 0,
                 tArrayPush = 0, tArrayGet = 0, tArraySet = 0, tMapFind = 0, tMapSet = 0,
                 tMapGet = 0, tMapDelete = 0, tEquals = 0, tToStrDepth = 0, tInvoke = 0,
-                tBindMethod = 0, tSleep = 0;
+                tBindMethod = 0, tSleep = 0, tFsOpen = 0, tFsRead = 0, tFsWrite = 0, tFsSeek = 0,
+                tFsClose = 0, tFsRemove = 0, tFsRename = 0, tFsMkdir = 0, tFsRmdir = 0, tFsList = 0,
+                tFsListName = 0, tFsStat = 0, tFsCwd = 0, tFsChdir = 0;
 
   // Table slot 0 is the shared method dispatcher. A method closure stores that
   // slot and its selector in `flags`; the dispatcher calls the helper.
@@ -925,6 +927,14 @@ struct Runtime {
                 pcallImport = 0, powImport = 0, sinImport = 0, cosImport = 0, tanImport = 0,
                 logImport = 0, expImport = 0, inputImport = 0, argcImport = 0, argImport = 0,
                 memSizeImport = 0, sleepImport = 0;
+
+  // The file surface (`std.fs`/`std.fs.dir`). Every host adapter provides it;
+  // one without a file system raises a runtime error from the import, so the
+  // module still links and a program that never touches a file never calls it.
+  std::uint32_t fsOpenImport = 0, fsReadImport = 0, fsWriteImport = 0, fsSeekImport = 0,
+                fsCloseImport = 0, fsRemoveImport = 0, fsRenameImport = 0, fsMkdirImport = 0,
+                fsRmdirImport = 0, fsListImport = 0, fsListNameImport = 0, fsStatImport = 0,
+                fsCwdImport = 0, fsChdirImport = 0;
 
   // Static strings the helpers and the builtins share.
   std::uint32_t sNil = 0, sTrue = 0, sFalse = 0, sNan = 0, sInf = 0, sNegInf = 0, sInfinity = 0,
@@ -1045,6 +1055,20 @@ struct Runtime {
     tArg = m.typeFor({kI32}, {kI32});
     tMemSize = m.typeFor({}, {kI64});
     tSleep = m.typeFor({kI64}, {});
+    tFsOpen = m.typeFor({kI32, kI32, kI32}, {kI32});
+    tFsRead = m.typeFor({kI32, kI64}, {kI32});
+    tFsWrite = m.typeFor({kI32, kI32, kI32}, {kI32});
+    tFsSeek = m.typeFor({kI32, kI64, kI32}, {kI64});
+    tFsClose = m.typeFor({kI32}, {kI32});
+    tFsRemove = m.typeFor({kI32, kI32}, {kI32});
+    tFsRename = m.typeFor({kI32, kI32, kI32, kI32}, {kI32});
+    tFsMkdir = m.typeFor({kI32, kI32}, {kI32});
+    tFsRmdir = m.typeFor({kI32, kI32}, {kI32});
+    tFsList = m.typeFor({kI32, kI32}, {kI32});
+    tFsListName = m.typeFor({kI32}, {kI32});
+    tFsStat = m.typeFor({kI32, kI32, kI32}, {kI32});
+    tFsCwd = m.typeFor({}, {kI32});
+    tFsChdir = m.typeFor({kI32, kI32}, {kI32});
     tValue = m.typeFor({kI32, kI32, kI32}, {kI64, kI64});
     // A bound-method helper takes the receiver explicitly instead of reading it
     // out of a closure's captured cell, so a fused call reaches it without
@@ -1098,6 +1122,20 @@ struct Runtime {
     argImport = m.addImport("oskel", "arg", tArg);
     memSizeImport = m.addImport("oskel", "memSize", tMemSize);
     sleepImport = m.addImport("oskel", "sleep", tSleep);
+    fsOpenImport = m.addImport("oskel", "fsOpen", tFsOpen);
+    fsReadImport = m.addImport("oskel", "fsRead", tFsRead);
+    fsWriteImport = m.addImport("oskel", "fsWrite", tFsWrite);
+    fsSeekImport = m.addImport("oskel", "fsSeek", tFsSeek);
+    fsCloseImport = m.addImport("oskel", "fsClose", tFsClose);
+    fsRemoveImport = m.addImport("oskel", "fsRemove", tFsRemove);
+    fsRenameImport = m.addImport("oskel", "fsRename", tFsRename);
+    fsMkdirImport = m.addImport("oskel", "fsMkdir", tFsMkdir);
+    fsRmdirImport = m.addImport("oskel", "fsRmdir", tFsRmdir);
+    fsListImport = m.addImport("oskel", "fsList", tFsList);
+    fsListNameImport = m.addImport("oskel", "fsListName", tFsListName);
+    fsStatImport = m.addImport("oskel", "fsStat", tFsStat);
+    fsCwdImport = m.addImport("oskel", "fsCwd", tFsCwd);
+    fsChdirImport = m.addImport("oskel", "fsChdir", tFsChdir);
   }
 
   void addStaticStrings() {
@@ -16705,6 +16743,594 @@ std::uint32_t Runtime::emitBuiltin(const std::string& name) {
     return index;
   }
 
+  // ---------------------------------------------------------------- files
+  // `std.fs` and `std.fs.dir` ride the host's `oskel.fs*` imports. The module
+  // owns the argument checks, the string boxing and the error wording (the
+  // VM's own sentences), so a host adapter only moves paths, handles and
+  // bytes. A host without a file system raises from the import; the module
+  // still links, and a program that never touches a file never calls it.
+  if (name == "readFile" || name == "writeFile" || name == "fileExists" || name == "fsOpen" ||
+      name == "fsRead" || name == "fsWrite" || name == "fsSeek" || name == "fsClose" ||
+      name == "fsRemove" || name == "fsRename" || name == "fsMkdir" || name == "fsRmdir" ||
+      name == "fsList" || name == "fsStat" || name == "fsCwd" || name == "fsChdir") {
+    auto strArg = [&](int i, const std::string& what) {
+      std::uint32_t header = f.addLocal(kI32);
+      argTag(i);
+      f.i64c(static_cast<std::int64_t>(kStr));
+      f.i64Ne();
+      f.if_();
+      emitFailArgTyped(f, pool.addString(name + "() expects a string " + what), i);
+      f.end();
+      argPayload(i);
+      f.i32WrapI64();
+      f.lset(header);
+      return header;
+    };
+    auto intArg = [&](int i, const std::string& what) {
+      std::uint32_t value = f.addLocal(kI64);
+      argTag(i);
+      f.i64c(static_cast<std::int64_t>(kInt));
+      f.i64Ne();
+      f.if_();
+      emitFailArgTyped(f, pool.addString(name + "() expects an integer " + what), i);
+      f.end();
+      argPayload(i);
+      f.lset(value);
+      return value;
+    };
+    // A path reaches the host as a NUL-terminated C string, so an embedded NUL
+    // would silently open a different path than the program wrote.
+    auto rejectNul = [&](std::uint32_t header) {
+      std::uint32_t i = f.addLocal(kI32), len = f.addLocal(kI32), byte = f.addLocal(kI32);
+      f.lget(header);
+      f.i64Load(0);
+      f.i32WrapI64();
+      f.lset(len);
+      f.i32c(0);
+      f.lset(i);
+      f.block();
+      f.loop();
+      f.lget(i);
+      f.lget(len);
+      f.i32GeS();
+      f.brIf(1);
+      f.lget(header);
+      f.i32c(8);
+      f.i32Add();
+      f.lget(i);
+      f.i32Add();
+      f.i32Load8u(0);
+      f.lset(byte);
+      f.lget(byte);
+      f.i32Eqz();
+      f.if_();
+      emitFailStatic(f, pool.addString(name + "() path must not contain a NUL byte"));
+      f.end();
+      f.lget(i);
+      f.i32c(1);
+      f.i32Add();
+      f.lset(i);
+      f.br(0);
+      f.end();
+      f.end();
+    };
+    auto pathArg = [&](int i) {
+      std::uint32_t header = strArg(i, "path");
+      rejectNul(header);
+      return header;
+    };
+    auto failText = [&](const std::string& text) { emitFailStatic(f, pool.addString(text)); };
+    auto failPath = [&](const std::string& prefix, std::uint32_t header,
+                        const std::string& suffix) {
+      std::uint32_t message = f.addLocal(kI32);
+      f.i32c(static_cast<std::int32_t>(pool.addString(prefix)));
+      f.lget(header);
+      f.call(concat);
+      f.i32c(static_cast<std::int32_t>(pool.addString(suffix)));
+      f.call(concat);
+      f.lset(message);
+      emitFailValue(f, message);
+    };
+    // A `ptr` of kind `Void` that has not been closed; answers the file
+    // descriptor in a local.
+    auto handleArg = [&](int i) {
+      std::uint32_t header = f.addLocal(kI32), fd = f.addLocal(kI32);
+      argTag(i);
+      f.i64c(static_cast<std::int64_t>(kPtr));
+      f.i64Ne();
+      f.if_();
+      emitFailArgTyped(f, pool.addString(name + "() expects a file handle"), i);
+      f.end();
+      argPayload(i);
+      f.i32WrapI64();
+      f.lset(header);
+      f.lget(header);
+      f.i64Load(kPtrKindOffset);
+      f.i64c(static_cast<std::int64_t>(kPtrKindVoid));
+      f.i64Ne();
+      f.if_();
+      emitFailArgTyped(f, pool.addString(name + "() expects a file handle"), i);
+      f.end();
+      f.lget(header);
+      f.i64Load(kPtrReleasedOffset);
+      f.i64c(0);
+      f.i64Ne();
+      f.if_();
+      failText(name + "() used a closed file handle");
+      f.end();
+      f.lget(header);
+      f.i64Load(kPtrDataOffset);
+      f.i32WrapI64();
+      f.lset(fd);
+      return fd;
+    };
+    auto openPath = [&](std::uint32_t path, std::int32_t mode) {
+      std::uint32_t handle = f.addLocal(kI32);
+      f.lget(path);
+      f.i32c(8);
+      f.i32Add();
+      f.lget(path);
+      f.i64Load(0);
+      f.i32WrapI64();
+      f.i32c(mode);
+      f.call(fsOpenImport);
+      f.lset(handle);
+      return handle;
+    };
+    auto boxString = [&](std::uint32_t header) {
+      f.i64c(static_cast<std::int64_t>(kStr));
+      f.lget(header);
+      f.i64ExtendI32U();
+    };
+    auto boxBool = [&](std::uint32_t cond) {
+      f.i64c(static_cast<std::int64_t>(kBool));
+      f.lget(cond);
+      f.i64ExtendI32U();
+    };
+
+    if (name == "readFile") {
+      arity(1);
+      std::uint32_t path = pathArg(0), handle = openPath(path, 0), result = f.addLocal(kI32);
+      f.lget(handle);
+      f.i32c(0);
+      f.i32LtS();
+      f.if_();
+      failPath(messages::kCannotReadFile, path, "'");
+      f.end();
+      f.lget(handle);
+      f.i64c(-1);
+      f.call(fsReadImport);
+      f.lset(result);
+      f.lget(handle);
+      f.call(fsCloseImport);
+      f.drop();
+      boxString(result);
+      return index;
+    }
+
+    if (name == "writeFile") {
+      arity(2);
+      std::uint32_t path = pathArg(0), contents = strArg(1, "contents"), handle = openPath(path, 1);
+      f.lget(handle);
+      f.i32c(0);
+      f.i32LtS();
+      f.if_();
+      failPath(messages::kCannotWriteFile, path, "'");
+      f.end();
+      f.lget(handle);
+      f.lget(contents);
+      f.i32c(8);
+      f.i32Add();
+      f.lget(contents);
+      f.i64Load(0);
+      f.i32WrapI64();
+      f.call(fsWriteImport);
+      f.drop();
+      f.lget(handle);
+      f.call(fsCloseImport);
+      f.drop();
+      retNil();
+      return index;
+    }
+
+    if (name == "fileExists") {
+      arity(1);
+      std::uint32_t path = pathArg(0), handle = openPath(path, 0), ok = f.addLocal(kI32);
+      f.lget(handle);
+      f.i32c(0);
+      f.i32GeS();
+      f.lset(ok);
+      f.lget(ok);
+      f.if_();
+      f.lget(handle);
+      f.call(fsCloseImport);
+      f.drop();
+      f.end();
+      boxBool(ok);
+      return index;
+    }
+
+    if (name == "fsOpen") {
+      arity(2);
+      std::uint32_t path = pathArg(0), mode = strArg(1, "mode"), modeCode = f.addLocal(kI32),
+                    verb = f.addLocal(kI32), handle = f.addLocal(kI32);
+      f.lget(mode);
+      f.i64Load(0);
+      f.i64c(1);
+      f.i64Ne();
+      f.if_();
+      failText(messages::kFsOpenModeMustBeRWOrA);
+      f.end();
+      f.lget(mode);
+      f.i32c(8);
+      f.i32Add();
+      f.i32Load8u(0);
+      f.lset(modeCode);
+      f.lget(modeCode);
+      f.i32c('r');
+      f.i32Eq();
+      f.if_();
+      f.i32c(0);
+      f.lset(modeCode);
+      f.i32c(static_cast<std::int32_t>(pool.addString("reading")));
+      f.lset(verb);
+      f.else_();
+      f.lget(modeCode);
+      f.i32c('w');
+      f.i32Eq();
+      f.if_();
+      f.i32c(1);
+      f.lset(modeCode);
+      f.i32c(static_cast<std::int32_t>(pool.addString("writing")));
+      f.lset(verb);
+      f.else_();
+      f.lget(modeCode);
+      f.i32c('a');
+      f.i32Eq();
+      f.if_();
+      f.i32c(2);
+      f.lset(modeCode);
+      f.i32c(static_cast<std::int32_t>(pool.addString("appending")));
+      f.lset(verb);
+      f.else_();
+      failText(messages::kFsOpenModeMustBeRWOrA);
+      f.end();
+      f.end();
+      f.end();
+      f.lget(path);
+      f.i32c(8);
+      f.i32Add();
+      f.lget(path);
+      f.i64Load(0);
+      f.i32WrapI64();
+      f.lget(modeCode);
+      f.call(fsOpenImport);
+      f.lset(handle);
+      f.lget(handle);
+      f.i32c(0);
+      f.i32LtS();
+      f.if_();
+      std::uint32_t message = f.addLocal(kI32);
+      f.i32c(static_cast<std::int32_t>(pool.addString("cannot open file '")));
+      f.lget(path);
+      f.call(concat);
+      f.i32c(static_cast<std::int32_t>(pool.addString("' for ")));
+      f.call(concat);
+      f.lget(verb);
+      f.call(concat);
+      f.lset(message);
+      emitFailValue(f, message);
+      f.end();
+      f.i64c(static_cast<std::int64_t>(kPtrKindVoid));
+      f.lget(handle);
+      f.i64ExtendI32U();
+      f.i64c(0);
+      f.call(newPtr);
+      return index;
+    }
+
+    if (name == "fsRead") {
+      arity(2);
+      std::uint32_t fd = handleArg(0), count = intArg(1, "count"), result = f.addLocal(kI32);
+      f.lget(fd);
+      f.lget(count);
+      f.call(fsReadImport);
+      f.lset(result);
+      boxString(result);
+      return index;
+    }
+
+    if (name == "fsWrite") {
+      arity(2);
+      std::uint32_t fd = handleArg(0), contents = strArg(1, "contents");
+      f.lget(fd);
+      f.lget(contents);
+      f.i32c(8);
+      f.i32Add();
+      f.lget(contents);
+      f.i64Load(0);
+      f.i32WrapI64();
+      f.call(fsWriteImport);
+      f.drop();
+      // The VM answers the byte length it was asked to write.
+      f.i64c(static_cast<std::int64_t>(kInt));
+      f.lget(contents);
+      f.i64Load(0);
+      return index;
+    }
+
+    if (name == "fsSeek") {
+      arity(3);
+      std::uint32_t fd = handleArg(0), offset = intArg(1, "offset"), origin = strArg(2, "origin"),
+                    code = f.addLocal(kI32), position = f.addLocal(kI64);
+      f.lget(origin);
+      f.i64Load(0);
+      f.i64c(1);
+      f.i64Ne();
+      f.if_();
+      failText(messages::kFsSeekOriginMustBeSCOrE);
+      f.end();
+      f.lget(origin);
+      f.i32c(8);
+      f.i32Add();
+      f.i32Load8u(0);
+      f.lset(code);
+      f.lget(code);
+      f.i32c('s');
+      f.i32Eq();
+      f.if_();
+      f.i32c(0);
+      f.lset(code);
+      f.else_();
+      f.lget(code);
+      f.i32c('c');
+      f.i32Eq();
+      f.if_();
+      f.i32c(1);
+      f.lset(code);
+      f.else_();
+      f.lget(code);
+      f.i32c('e');
+      f.i32Eq();
+      f.if_();
+      f.i32c(2);
+      f.lset(code);
+      f.else_();
+      failText(messages::kFsSeekOriginMustBeSCOrE);
+      f.end();
+      f.end();
+      f.end();
+      f.lget(fd);
+      f.lget(offset);
+      f.lget(code);
+      f.call(fsSeekImport);
+      f.lset(position);
+      f.lget(position);
+      f.i64c(-1);
+      f.i64Eq();
+      f.if_();
+      failText(messages::kCannotSeekInFile);
+      f.end();
+      f.i64c(static_cast<std::int64_t>(kInt));
+      f.lget(position);
+      return index;
+    }
+
+    if (name == "fsClose") {
+      arity(1);
+      std::uint32_t fd = handleArg(0), header = f.addLocal(kI32);
+      argPayload(0);
+      f.i32WrapI64();
+      f.lset(header);
+      f.lget(fd);
+      f.call(fsCloseImport);
+      f.drop();
+      f.lget(header);
+      f.i64c(1);
+      f.i64Store(kPtrReleasedOffset);
+      retNil();
+      return index;
+    }
+
+    if (name == "fsRemove" || name == "fsMkdir" || name == "fsRmdir" || name == "fsChdir") {
+      arity(1);
+      std::uint32_t path = pathArg(0);
+      f.lget(path);
+      f.i32c(8);
+      f.i32Add();
+      f.lget(path);
+      f.i64Load(0);
+      f.i32WrapI64();
+      if (name == "fsRemove") {
+        f.call(fsRemoveImport);
+      } else if (name == "fsMkdir") {
+        f.call(fsMkdirImport);
+      } else if (name == "fsRmdir") {
+        f.call(fsRmdirImport);
+      } else {
+        f.call(fsChdirImport);
+      }
+      f.i32c(0);
+      f.i32LtS();
+      f.if_();
+      if (name == "fsRemove") {
+        failPath("cannot remove '", path, "'");
+      } else if (name == "fsMkdir") {
+        failPath("cannot create directory '", path, "'");
+      } else if (name == "fsRmdir") {
+        failPath("cannot remove directory '", path, "'");
+      } else {
+        failPath("cannot change to directory '", path, "'");
+      }
+      f.end();
+      retNil();
+      return index;
+    }
+
+    if (name == "fsRename") {
+      arity(2);
+      std::uint32_t from = pathArg(0), to = pathArg(1), message = f.addLocal(kI32);
+      f.lget(from);
+      f.i32c(8);
+      f.i32Add();
+      f.lget(from);
+      f.i64Load(0);
+      f.i32WrapI64();
+      f.lget(to);
+      f.i32c(8);
+      f.i32Add();
+      f.lget(to);
+      f.i64Load(0);
+      f.i32WrapI64();
+      f.call(fsRenameImport);
+      f.i32c(0);
+      f.i32LtS();
+      f.if_();
+      f.i32c(static_cast<std::int32_t>(pool.addString("cannot rename '")));
+      f.lget(from);
+      f.call(concat);
+      f.i32c(static_cast<std::int32_t>(pool.addString("' to '")));
+      f.call(concat);
+      f.lget(to);
+      f.call(concat);
+      f.i32c(static_cast<std::int32_t>(pool.addString("'")));
+      f.call(concat);
+      f.lset(message);
+      emitFailValue(f, message);
+      f.end();
+      retNil();
+      return index;
+    }
+
+    if (name == "fsList") {
+      arity(1);
+      std::uint32_t path = pathArg(0), count = f.addLocal(kI32), i = f.addLocal(kI32),
+                    nameHeader = f.addLocal(kI32), arrTag = f.addLocal(kI64),
+                    arrHeader = f.addLocal(kI32);
+      f.lget(path);
+      f.i32c(8);
+      f.i32Add();
+      f.lget(path);
+      f.i64Load(0);
+      f.i32WrapI64();
+      f.call(fsListImport);
+      f.lset(count);
+      f.lget(count);
+      f.i32c(0);
+      f.i32LtS();
+      f.if_();
+      failPath("cannot list directory '", path, "'");
+      f.end();
+      f.lget(count);
+      f.i64ExtendI32U();
+      f.call(newArray);
+      f.i32WrapI64();
+      f.lset(arrHeader);
+      f.lset(arrTag);
+      f.i32c(0);
+      f.lset(i);
+      f.block();
+      f.loop();
+      f.lget(i);
+      f.lget(count);
+      f.i32GeS();
+      f.brIf(1);
+      f.lget(i);
+      f.call(fsListNameImport);
+      f.lset(nameHeader);
+      f.lget(arrHeader);
+      f.i64c(static_cast<std::int64_t>(kStr));
+      f.lget(nameHeader);
+      f.i64ExtendI32U();
+      f.call(arrayPush);
+      f.lget(i);
+      f.i32c(1);
+      f.i32Add();
+      f.lset(i);
+      f.br(0);
+      f.end();
+      f.end();
+      f.lget(arrTag);
+      f.lget(arrHeader);
+      f.i64ExtendI32U();
+      return index;
+    }
+
+    if (name == "fsStat") {
+      arity(1);
+      std::uint32_t path = pathArg(0), out = f.addLocal(kI32), mapTag = f.addLocal(kI64),
+                    mapHeader = f.addLocal(kI32);
+      f.i32c(32);
+      f.call(alloc);
+      f.lset(out);
+      f.lget(path);
+      f.i32c(8);
+      f.i32Add();
+      f.lget(path);
+      f.i64Load(0);
+      f.i32WrapI64();
+      f.lget(out);
+      f.call(fsStatImport);
+      f.i32c(0);
+      f.i32LtS();
+      f.if_();
+      failPath("cannot stat '", path, "'");
+      f.end();
+      f.call(newMap);
+      f.i32WrapI64();
+      f.lset(mapHeader);
+      f.lset(mapTag);
+      f.lget(mapHeader);
+      f.i32c(static_cast<std::int32_t>(pool.addString("size")));
+      f.i64c(static_cast<std::int64_t>(kInt));
+      f.lget(out);
+      f.i64Load(0);
+      f.call(mapSet);
+      f.lget(mapHeader);
+      f.i32c(static_cast<std::int32_t>(pool.addString("modified")));
+      f.i64c(static_cast<std::int64_t>(kInt));
+      f.lget(out);
+      f.i64Load(8);
+      f.call(mapSet);
+      f.lget(mapHeader);
+      f.i32c(static_cast<std::int32_t>(pool.addString("isFile")));
+      f.i64c(static_cast<std::int64_t>(kBool));
+      f.lget(out);
+      f.i64Load(16);
+      f.i64c(0);
+      f.i64Ne();
+      f.i64ExtendI32U();
+      f.call(mapSet);
+      f.lget(mapHeader);
+      f.i32c(static_cast<std::int32_t>(pool.addString("isDir")));
+      f.i64c(static_cast<std::int64_t>(kBool));
+      f.lget(out);
+      f.i64Load(24);
+      f.i64c(0);
+      f.i64Ne();
+      f.i64ExtendI32U();
+      f.call(mapSet);
+      f.lget(mapTag);
+      f.lget(mapHeader);
+      f.i64ExtendI32U();
+      return index;
+    }
+
+    if (name == "fsCwd") {
+      arity(0);
+      std::uint32_t result = f.addLocal(kI32);
+      f.call(fsCwdImport);
+      f.lset(result);
+      f.lget(result);
+      f.i32Eqz();
+      f.if_();
+      failText(messages::kCannotReadTheCurrentDirectory);
+      f.end();
+      boxString(result);
+      return index;
+    }
+  }
+
   // A name in the supported list that reached here is an emitter bug.
   emitFailStatic(f, sUnknown);
   return index;
@@ -16725,7 +17351,10 @@ const std::unordered_set<std::string>& supportedBuiltins() {
       "platform",  "arch",        "memSize",      "random",     "seed",       "cstring",
       "buffer",    "bufferPtrAt", "cstr",         "byteLen",    "loadByte",   "storeByte",
       "intToPtr",  "ptrToInt",    "free",         "doubleBits", "bitsDouble", "floatBits",
-      "bitsFloat", "arenaMark",   "arenaRelease",
+      "bitsFloat", "arenaMark",   "arenaRelease", "readFile",   "writeFile",  "fileExists",
+      "fsOpen",    "fsRead",      "fsWrite",      "fsSeek",     "fsClose",    "fsRemove",
+      "fsRename",  "fsMkdir",     "fsRmdir",      "fsList",     "fsStat",     "fsCwd",
+      "fsChdir",
   };
   return names;
 }
