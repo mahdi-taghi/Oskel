@@ -450,7 +450,7 @@ a headless test can drive the same state:
 | `clearFocus(root)` | drop focus from every interactive widget |
 | `activateFocused(root)` | run the focused button or menu action, toggle the focused checkbox, switch, radio or chip, expand the focused expander, start editing the focused `Table` cell or `TreeView` label, or no-op on a text field, slider, pagination, stepper, list, breadcrumb, tabs or rating |
 | `submitFocused(root)` | run a text field's `onSubmit`; an `Input` without one inserts a newline; on a searchable `Select` it selects the highlighted match; on an editing `Table` or `TreeView` it commits the draft; every other widget behaves like `activateFocused` |
-| `insertText(root, text)` | insert `text` at the focused field's caret and call `onChange`; on an expanded searchable `Select` it appends to the filter; on an editing `Table` cell or `TreeView` label it inserts into the draft |
+| `insertText(root, text)` | insert `text` at the focused field's caret and call `onChange`; on a focused `MenuBar` it opens the matching header or searches the open menu; on an expanded searchable `Select` it appends to the filter; on an editing `Table` cell or `TreeView` label it inserts into the draft |
 | `backspaceFocused(root)` / `deleteFocused(root)` | delete before or after the focused field's caret, or the focused `Table` cell or `TreeView` label draft; on a searchable `Select` backspace removes the last filter character |
 | `moveCaretFocused(root, delta)` | move the focused field's, table cell's or tree label's caret by `delta` characters |
 | `extendCaretFocused(root, delta)` | extend the focused field's selection by `delta` characters |
@@ -762,7 +762,10 @@ window, the content is placed below it, and the open popup is painted after
 both the content and the overlay. A click opens or toggles a header, hovering
 another header switches the open menu, Left/Right switch menus from the
 keyboard, Up/Down move inside the open menu, Enter activates the active row and
-selecting any item closes the bar.
+selecting any item closes the bar. Typing a prefix while the bar is focused
+opens the first header that starts with it; once a menu is open the prefix
+searches that menu's rows, with an 800 ms buffer and a last-character fallback
+so one key cycles through matches.
 
 The `with...` row builders (`withDisabledItem`, `withSeparator`,
 `withCheckedItem`, `withSubmenu` and `withSubmenuExpanded`) address the

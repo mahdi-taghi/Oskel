@@ -21967,14 +21967,19 @@ void emitClockBuiltin(CodeGen& cg, CodeGen::Label label, CodeGen::Label monotoni
 // because the drain loop only asks "may I run again"; a result array would have
 // to allocate in the middle of the park.
 //
-// The handle returns -1 for a descriptor set the target cannot wait on, and the
-// builtin reports that as a runtime error instead of parking on nothing (a
-// false would spin the scheduler).
+// The handle answers -2 for a descriptor set the target cannot wait on (bare
+// metal) and -1 for a descriptor the host rejects; the builtin reports both as
+// runtime errors instead of parking on nothing (a false would spin the
+// scheduler), with the wording the VM uses for each case. A POSIX `poll` error
+// is already "nothing ready", so the helper answers zero there.
 void emitWaitBuiltin(CodeGen& cg, CodeGen::Label label, CodeGen::Label waitLabel,
                      CodeGen::Label fail, const DataBlob& msgArgc, const DataBlob& msgFds,
                      const DataBlob& msgMany, const DataBlob& msgTimeout, const DataBlob& msgHandle,
-                     const DataBlob& msgUnsupported) {
+                     const DataBlob& msgUnsupported, const DataBlob& msgNeedsFs) {
   constexpr std::int64_t kMaxDescriptors = 64;
+  // The prelude's sentinel for "this target has no descriptor source" (bare
+  // metal); every other negative is the host's invalid-descriptor error.
+  constexpr std::int32_t kWaitUnsupported = -2;
   // 64 descriptors plus the 8-byte buffer offset, rounded up to a multiple of
   // 16. The prologue leaves rsp 16-byte aligned, so a frame that is not a
   // multiple of 16 leaves every call inside it 8 mod 16, and the fail sink's
@@ -21993,6 +21998,7 @@ void emitWaitBuiltin(CodeGen& cg, CodeGen::Label label, CodeGen::Label waitLabel
   CodeGen::Label descriptorOk = cg.newLabel();
   CodeGen::Label notReleased = cg.newLabel();
   CodeGen::Label next = cg.newLabel();
+  CodeGen::Label unsupported = cg.newLabel();
   CodeGen::Label supported = cg.newLabel();
 
   cg.bind(label);
@@ -22069,8 +22075,13 @@ void emitWaitBuiltin(CodeGen& cg, CodeGen::Label label, CodeGen::Label waitLabel
   cg.movReg(Rsi, Rbx);
   cg.movReg(Rdx, R12);
   cg.callLabel(waitLabel);
+  cg.cmpImm32(Rax, kWaitUnsupported);
+  cg.jcc(Jcc::Eq, unsupported);
   cg.cmpImm32(Rax, 0);
   cg.jcc(Jcc::Ge, supported);
+  emitFailCall(cg, fail, msgNeedsFs);
+
+  cg.bind(unsupported);
   emitFailCall(cg, fail, msgUnsupported);
 
   cg.bind(supported);
@@ -25650,8 +25661,9 @@ void emitAotRuntime(CodeGen& cg, const AotRuntimeHandles& handles, const Runtime
     DataBlob msgWaitHandle = addText("$wait() expects open file handles or integer descriptors");
     DataBlob msgWaitUnsupported =
         addText("waiting on file descriptors is not supported on this target");
+    DataBlob msgWaitNeedsFs = addText("wait() needs a file system");
     emitWaitBuiltin(cg, handles.waitBuiltin, entry.wait, fail, msgWaitArgc, msgWaitFds, msgWaitMany,
-                    msgWaitTimeout, msgWaitHandle, msgWaitUnsupported);
+                    msgWaitTimeout, msgWaitHandle, msgWaitUnsupported, msgWaitNeedsFs);
   }
   // `platform()`/`arch()`: the target names are compile-time constants, so the
   // body only has to return a static `AotString`. They are seeded on every

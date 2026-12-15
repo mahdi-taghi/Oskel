@@ -63,6 +63,7 @@ void emitPollWaitHelper(CodeGen& code, CodeGen::Label label, bool viaSyscall) {
   constexpr std::int32_t kBufferOffset = 8;
   CodeGen::Label build = code.newLabel();
   CodeGen::Label call = code.newLabel();
+  CodeGen::Label pollReady = code.newLabel();
   CodeGen::Label scan = code.newLabel();
   CodeGen::Label next = code.newLabel();
   CodeGen::Label done = code.newLabel();
@@ -98,9 +99,14 @@ void emitPollWaitHelper(CodeGen& code, CodeGen::Label label, bool viaSyscall) {
   }
   // `poll` counts POLLNVAL too, but a bad descriptor is not readable: a read
   // would block. Count only the events the VM accepts, exactly like
-  // `Platform::wait`.
+  // `Platform::wait`. A negative return is EBADF or another poll error, which
+  // `PlatformPosix::waitReadable` reports as "nothing ready" (`<= 0` returns
+  // zero), so the image must answer false instead of surfacing the negative.
   code.testReg(X64Reg::Rax);
-  code.jcc(Jcc::Le, done);
+  code.jcc(Jcc::Gt, pollReady);
+  code.xorReg(X64Reg::Rax, X64Reg::Rax);
+  code.jmp(done);
+  code.bind(pollReady);
   code.movReg(X64Reg::Rcx, X64Reg::R12);
   code.leaMem(X64Reg::R9, X64Reg::Rsp, kBufferOffset);
   code.xorReg(X64Reg::Rdx, X64Reg::Rdx);
@@ -294,8 +300,7 @@ void emitWindowsWaitHelper(CodeGen& code, CodeGen::Label label, bool hosted, boo
   code.movReg32(X64Reg::Rax, X64Reg::Rax);
   code.cmpImm32(X64Reg::Rax, static_cast<std::int32_t>(kWaitTimeout));
   code.jcc(Jcc::Eq, zeroReturn);
-  // A failed wait answers false, like `PlatformPosix::waitReadable`; a
-  // descriptor set the target cannot wait on is the -1 the caller sees.
+  // A failed wait answers false, like `PlatformPosix::waitReadable`.
   code.movImm32(X64Reg::R11, static_cast<std::int32_t>(kWaitFailed));
   code.cmpReg(X64Reg::Rax, X64Reg::R11);
   code.jcc(Jcc::Eq, zeroReturn);
@@ -329,6 +334,9 @@ void emitWindowsWaitHelper(CodeGen& code, CodeGen::Label label, bool hosted, boo
   code.xorReg(X64Reg::Rax, X64Reg::Rax);
   code.jmp(done);
   code.bind(failReturn);
+  // `_get_osfhandle` refused the descriptor: the invalid-input error the
+  // builtin reports with the VM's wording, distinct from -2 (no descriptor
+  // source on this target).
   code.movImm(X64Reg::Rax, -1);
   code.bind(done);
   code.addImm32(X64Reg::Rsp, static_cast<std::int32_t>(kFrameBytes));
@@ -340,8 +348,10 @@ void emitWindowsWaitHelper(CodeGen& code, CodeGen::Label label, bool hosted, boo
 }
 
 // `long oskel_wait(fds, count, timeoutMs)` for a target with no wait primitive:
-// a descriptor set is reported as unsupported (-1), and a timer spins on the
+// a descriptor set is reported as unsupported (-2), and a timer spins on the
 // monotonic handle. Bare metal takes this path; it has no descriptor source.
+// -2 is distinct from -1, the invalid-descriptor error the host-backed helpers
+// return: the builtin words the two differently.
 void emitSpinWaitHelper(CodeGen& code, CodeGen::Label label, CodeGen::Label monotonic) {
   CodeGen::Label timer = code.newLabel();
   CodeGen::Label loop = code.newLabel();
@@ -352,7 +362,7 @@ void emitSpinWaitHelper(CodeGen& code, CodeGen::Label label, CodeGen::Label mono
   code.push(X64Reg::R12);
   code.testReg(X64Reg::Rsi);  // count
   code.jcc(Jcc::Eq, timer);
-  code.movImm(X64Reg::Rax, -1);
+  code.movImm(X64Reg::Rax, -2);
   code.pop(X64Reg::R12);
   code.pop(X64Reg::Rbx);
   code.retInsn();

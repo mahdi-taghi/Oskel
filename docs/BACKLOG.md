@@ -26,7 +26,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 2 | 6 | 1 | 49 | 9 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 8 | 1 | 49 | 16 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -41,7 +41,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
 | 20 | Tooling and project | 0 | 0 | 4 | 0 | 34 | 4 |
-| | **Total** | **0** | **5** | **32** | **16** | **221** | **53** |
+| | **Total** | **0** | **10** | **34** | **16** | **221** | **60** |
 
 <!-- backlog-dashboard:end -->
 
@@ -139,6 +139,649 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 ---
 
 ## 6. AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`)
+
+30. **[P1]** The own linker (PHASE 10.1/10.2/10.2b) closes one or more x86-64
+    Linux objects (and System V/GNU `ar` archives) into a dynamic ELF, and `-r`
+    combines them into a new `ET_REL`. It loads `.text*`, `.rodata*`, `.data*`
+    and `.bss*` and supports `R_X86_64_64/32/32S/PLT32/PC32/GOTPCREL*`.
+    Remaining gaps: TLS (`.tdata`/`.tbss`), C++ runtime sections
+    (`.init_array`/`.fini_array`/`.gcc_except_table`) and a copy relocation for
+    an undefined data symbol referenced with `PC32` (a C object normally
+    resolves that to its own definition; `stdout`-style libc data would need
+    it). `.eh_frame`/`.note.*`/`.comment` are ignored (not loaded). Thin
+    archives are rejected; only regular System V/GNU `ar` archives are read.
+    The macOS Mach-O / Windows PE containers are PHASE 10.3. The image is
+    non-PIE (fixed `0x400000`), so PIE/ASLR is later work. The hash is SysV
+    `.hash`, not `.gnu.hash` (glibc accepts both). `--link-lib` needs the dev
+    symlink (`libSDL3.so`) at link time to read the SONAME, while the binary
+    records the SONAME (`libSDL3.so.0`).
+    The Windows own linker (PHASE 10.3a) closes COFF objects into a PE32+
+    image with a dynamic import table (`kernel32.dll`/`ucrtbase.dll`) and a
+    generated `_start`. The `-r` COFF link (PHASE 10.3b.1), MSVC `.lib`
+    archives (PHASE 10.3b.2) and `args()` (PHASE 10.3b.3, `__getmainargs`) are
+    done; a `.pdata`/`.xdata` input is loaded as read-only data (PHASE 10.3b.4b):
+    the exception directory (index 3) points at the `.pdata` RVA and size, and a
+    `.tls` input's initial data plus `_tls_used` drive the TLS directory (index
+    9), so an MSVC C object links, and the `.CRT$XL*` callback sections are
+    concatenated in name order between `__xl_a` and `__xl_z`. The AOT image
+    emits a `.pdata`/`.xdata` for the lowered chunk functions, the `main`
+    wrapper and every runtime helper that uses the shared `prologue`/`epilogue`.
+    The macOS own linker
+    (PHASE 10.3d) closes a hosted `MH_OBJECT` into a non-PIE `MH_EXECUTE` with
+    libSystem imports, `-r` combines Mach-O objects into a new `MH_OBJECT`, and
+    the image carries `LC_FUNCTION_STARTS` rebuilt from the local `__text`
+    `N_SECT` symbols with matching `LC_DYSYMTAB` ranges;
+    the `LC_DYLD_INFO_ONLY` bind stream used `0x32` for
+    `SET_SEGMENT_AND_OFFSET_ULEB`, which is `SET_DYLIB_SPECIAL_IMM`; the low
+    nibble of `0x70|segment` carries the segment index, so the correct byte for
+    `__DATA` is `0x72`. The stream desynchronised after the first symbol and only
+    the symbol *names* (which a `memmem`-style check sees) survived.
+    `link_macho_test` walks the stream opcode by opcode and asserts it ends on
+    `DONE` with one `DO_BIND` per import, so the container is checked on every
+    host instead of only where a Mach-O image can run. A data import is covered
+    too (`testDataImport`): a pcrel `X86_64_RELOC_SIGNED` reference reaches the
+    import's non-lazy pointer in `__got`, never a stub. That case exposed a
+    swapped `reserved1` in the two `S_LAZY_SYMBOL_POINTERS`/
+    `S_NON_LAZY_SYMBOL_POINTERS` sections: the indirect symbol table holds the
+    stub block first, so `__stubs` starts at index 0 and `__got` at
+    `imports.size()`. Both were the other way round, which made dyld resolve
+    each GOT slot through the stub block (same symbol, wrong section). The
+    container is also checked structurally on every host:
+    `testContainerStructure` walks the load commands (`ncmds` and `sizeofcmds`
+    must agree with the walk), requires each segment's `fileoff`/`filesize` to
+    lie in the file, asserts `__TEXT` is read+execute, `__DATA` read+write and
+    `__LINKEDIT` read-only with non-overlapping page-aligned VM ranges, and
+    bounds `LC_MAIN`, the `LC_SYMTAB` symbol/string tables, the
+    `LC_DYSYMTAB` indirect table and the `LC_DYLD_INFO_ONLY` bind stream to the
+    file. The PE side has the matching `testContainerStructure`: section raw
+    ranges in the file, page-aligned non-overlapping RVAs inside
+    `SizeOfImage`, the entry point in `.text`, every data directory inside the
+    image and a NULL-terminated import descriptor array. **Verified end to end**
+    on this host (not only in the unit tests): `oskel build --target
+    x86_64-macos-sysv --mode hosted --emit-object` writes a valid `MH_OBJECT`
+    and `oskelld --target x86_64-macos-sysv` closes it into an `MH_EXECUTE`
+    whose 13 load commands walk to exactly `sizeofcmds`; the bind stream is
+    `SET_DYLIB_ORDINAL_IMM(1) SET_SYMBOL(...) SET_TYPE_IMM(1) SEG2_OFF(n)
+    DO_BIND` per import, 19 `DO_BIND` for 19 imports, ending on `DONE`, with
+    `SEG2` (0x72) naming `__DATA`; `__stubs` carries `reserved1 = 0` and
+    `__got` `reserved1 = imports.size()`, the correct indirect-table split.
+    Segment protections are `__TEXT` 5, `__DATA` 3, `__LINKEDIT` 1, their VM
+    ranges do not overlap and every `fileoff`/`filesize` lies in the file. The
+    PE side produces a PE32+ whose entry point sits in `.text`, whose section
+    raw ranges and RVAs stay inside the file and `SizeOfImage`, and whose
+    import descriptor array is NULL-terminated.
+    The ad-hoc code signature is PHASE 10.3d.3 and is **done**
+    (`native/codesign.h`): the image closes with an `LC_CODE_SIGNATURE` over a
+    `CS_SuperBlob` holding a SHA-256 CodeDirectory (version `0x20400`) plus an
+    empty requirements blob, exactly the pair `ld64.lld` writes when it signs on
+    a non-macOS host. The signature's offset is its own `codeLimit`, so the
+    layout is a fixed point that settles in one pass: every table it describes
+    is already placed when the page count is known, and nothing below the
+    signature depends on its size. The `LC_CODE_SIGNATURE` fields are written
+    *before* hashing, because both derive from the image length, so no region is
+    zeroed or patched afterwards and the hashed bytes are the bytes in the file.
+    This closed a real gap that the test suite was hiding: `build_hosted_own_macos`
+    used to run `codesign --force --sign -` before executing the image, i.e. the
+    linker never emitted a signature and macOS arm64 could not have started the
+    result. It now runs `codesign --verify --strict` and `codesign -d`, which
+    recompute every page hash and report an inconsistent one -- the check a
+    structural parse cannot make. `testCodeSignature` verifies on every host
+    that the superblob, the CodeDirectory magic/version/hash type/page shift,
+    the identifier, `codeLimit == dataoff`, `nCodeSlots` and each page hash all
+    match the finished file, and `testSha256` pins the hash against three
+    FIPS 180-4 vectors (the empty string, `abc` and a two-block message, so the
+    padding path is covered). The directory is version `0x20400`, so it carries
+    the `execSegBase`/`execSegLimit`/`execSegFlags` triple: base `0` and limit
+    `__TEXT`'s file size bound the executable segment, and the flags are
+    `CS_EXECSEG_MAIN_BINARY` (`1`) because this image *is* the main binary. An
+    independent parser confirms them on a real image (`execSegLimit` equal to
+    the `__TEXT` `filesize`, flags `1`). The compact unwind table (PHASE 10.3e)
+    is emitted too: `oskel build --emit-object` writes `__LD,__compact_unwind`
+    for the bodies a `RBP_FRAME` encoding describes exactly (`push rbp; mov
+    rbp, rsp[; sub rsp, N]` with no callee-saved pushes; the root chunk and
+    helpers that save registers are left out rather than described wrongly),
+    and `oskelld` reads it and synthesises `__TEXT,__unwind_info` (version 1, a
+    two-level index with a sentinel and one regular second-level page).
+    `testMachOCompactUnwind` and `testUnwindInfo` parse both sections on every
+    host, and `build_hosted_own_macos` checks the image with `otool -l` and,
+    when present, `unwinddump`. A fixed-width Mach-O name field need not be
+    NUL-terminated (`__compact_unwind` is exactly 16 bytes), so the linker
+    reads section names with a bounded `fixedString`. Still open here: ARM64,
+    which needs its own slice before any of this can be exercised on an Apple
+    Silicon host; the plan is in `docs/phase10-arm64-design.md`. The encoder,
+    the container, the runtime prelude/entry and the scalar lowering are in the
+    tree (`arm64::lowerArm64Program` emits the helpers, `oskel_call`, `print`,
+    the globals table and `main`; `arm64_runtime_test` runs a hello, an
+    arithmetic, a loop, a bool/nil/branch, a functions and a captures fixture on
+    an arm64 macOS host). Functions now lower: a `CLOSURE` builds the 32-byte
+    `AotClosure` header plus one cell pointer per captured local on the heap,
+    the callee checks its arity and binds its parameters from the caller's
+    argument window, and recursion, mutual recursion, function values, early
+    `return`s and captures (a nested function reading and writing a parent's
+    local through a shared cell) work. `==`/`!=` are total over int, bool, nil,
+    string and function identity, a wrong-arity call appends `, got N` to the
+    function's message, a function value prints `<fn name>`, the arithmetic
+    (`+ - * / %`, comparisons, unary `-`) and `==`/`!=` work on `int`, `float`
+    and `double`, and `print` renders a float/double with the shortest
+    round-trip text (`%.*g` digits plus the `to_chars` fixed/scientific choice).
+    Variadic functions lower: a `rest...` parameter is packed into a fixed
+    `AotArray` (a 24-byte header plus 16-byte items) by a runtime helper, the
+    body reads `rest.length` and indexes `rest[i]` (the array `GETTABLE`), and
+    the arity guard accepts `fixed` or more with the matching message
+    (`head() expects 1 argument or more, got 0`). The argument window grows up
+    with the arm64 register file, so the rest starts above the fixed
+    parameters. Arrays lower: `NEWTABLE` allocates an `AotArray` with an
+    in-line items block, `SETTABLE` normalizes a negative index and appends at
+    `index == length` (growing by doubling), `GETTABLE` reads an index or
+    `length`, and `ITER` walks an array. Maps lower too: `NEWTABLE` allocates
+    an `AotMap` with in-line entries, `GETTABLE`/`SETTABLE` take a string key
+    (dynamic or constant) and `ITER` yields the key and value. Strings lower
+    for concatenation (`+`), ordering (`<`/`<=`/`>`/`>=`), `length`/
+    `byteLength`, indexing (`s[i]`) and iteration (`for c in s`), and the
+    `str`/`$str` builtins render a value into a string. Slicing (`a[a:b:c]`)
+    lowers for both arrays (a fresh `AotArray` of the selected items) and
+    strings (a fresh `AotString` of the selected code points), following
+    Python's rule (a nil bound is absent, a negative bound counts from the end,
+    the step defaults to 1, a negative step reverses), with the receiver, bound
+    and zero-step errors worded like the VM. Method calls are fused from the
+    `GETTABLE`/`CALL` pair (`fusedMemberCalls`), so `s.contains`, `s.startsWith`,
+    `s.endsWith` and `s.indexOf` lower as direct byte operations (the last
+    answering the code-point index), and `s.repeat`/`s.reversed` are lowered too
+    (`repeat` guards the negative count and the 64 MiB ceiling, `reversed` walks
+    code points). Any method the backend does not lower yet exits 70 with a
+    dedicated message rather than mis-compiling. Still open: the remaining
+    string methods (`trim`, `substr`, `chars`, `split`, `lines`, `replace`,
+    `pad*`, and `upper`/`lower`, the last two needing the Unicode case tables),
+    so the `aarch64-macos-aapcs64` target
+    is still not exposed on the CLI and fails with a dedicated message (exit 65,
+    no output).
+
+32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
+    state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
+    (PHASE 11.2.4a). Calling an `async fn` returns a pending future and
+    enqueues its task; `spawn` is the explicit enqueue, `yield()` parks the
+    task at the back of the ready queue, and `await` suspends the current task
+    on the future and resumes it from its `pc` when the future settles. A
+    script drains its queue before `HALT`, so `async fn main` runs without a
+    top-level `await`; a top-level `await` is also accepted and drains the same
+    queue. A suspending body boxes every local in a one-element array, so a
+    closure created before the `await` keeps sharing the binding; the pending
+    path spills the live registers and the boxed locals into the task frame and
+    the dispatch restores them. Loops, `switch`, `defer`, `try` and a ternary
+    branch may all contain an `await`. PHASE 11.2.6a adds async lambdas,
+    `then`/`catch` chaining and the `joinAll`/`allFutures`/`race` combinators
+    (the short names `join` and `all` stay free for `std.path` and
+    `std.collections`); there is still no async I/O driver. A pending future
+    that can never run reports a deadlock error rather than spinning.
+    Cancellation (PHASE 11.2.5b) retires a task that has not started or is
+    suspended: `cancel(f)` and `f.cancel()` settle the future with
+    `error("async task cancelled")` and mark it handled, so an `await` observes
+    the value and the cancellation is not reported as an unhandled rejection.
+    `sleep(ms)` is the cooperative timer and the drain loop parks in the host's
+    `$wait` hook (PHASE 11.2.6c), so a sleeping task costs no CPU and the wait
+    itself is the kernel's. The hook is one call for both halves of the wait:
+    an empty descriptor set is the timer and a non-empty one is I/O readiness,
+    which is why `awaitReady(f, timeoutMs)` (a descriptor becomes readable)
+    shares it. `f` is a file handle or a raw `int` descriptor, so a socket from
+    `std.internal.net` uses the same hook. `$wait` is compiler-private and the
+    prelude is its only caller; it answers a bool ("something became ready"),
+    so the AOT backend does not have to allocate a result array in the middle
+    of a park. PHASE 11.2.6d builds `std.internal.net_async` on top:
+    `recvSome`/`recvExact` await readiness and then `recv`, so a socket read no
+    longer blocks the task (`tests/134_net_async.oskl`). Remaining gaps, all
+    recorded here rather than hidden: a freestanding or hosted **Linux** image
+    parks in `poll(2)`; a **Windows** image waits on kernel handles with
+    `WaitForMultipleObjects` and parks the timer in `Sleep`, answering a disk
+    handle through `GetFileType` and mapping a hosted CRT descriptor with
+    `_get_osfhandle` first. An invalid or closed hosted descriptor is the VM's
+    `wait() needs a file system` on both engines, and a POSIX `poll` error is
+    "nothing ready" in both, exactly as `PlatformPosix::waitReadable` reports
+    it; a bare-metal target has no descriptor source, so it keeps the timer
+    spin and reports a descriptor set as unsupported (exit 70,
+    `waiting on file descriptors is not supported on this target`); and a
+    **wasm** module parks its timer in the host's `oskel.sleep` import, so it
+    no longer spins, but it still has no descriptor binding, so `$wait` with a
+    non-empty set fails cleanly. A real `epoll` binding and a Windows socket
+    binding are the next slice. PHASE 11.2.1 makes the type checker enforce opacity
+    (`tests/errors/async_future_*.oskl`). 11.2.4b adds the deadlock and
+    unhandled-rejection diagnostics; 11.2.5 tags the future map as class
+    `Future`, so `type(future)` is `"Future"`, indexing an `any`-erased future
+    is rejected, and the protocol lives under private `$`-prefixed keys. Tests:
+    `tests/65_async.oskl`, `tests/119_async_modules.oskl`,
+    `tests/125_async_scheduler.oskl`, `tests/129_async_suspend.oskl`,
+    `tests/130_async_suspend_b.oskl`, `tests/124_async_errors.oskl`,
+    `tests/72_async_top_level.oskl`, `tests/73_async_event_loop.oskl`,
+    `tests/131_net_sockets.oskl`, `tests/134_net_async.oskl`,
+    `tests/native_build_async_scheduler.oskl`,
+    `tests/native_build_async_event_loop.oskl`, `tests/127_async_surface.oskl`,
+    `tests/native_build_async_top_level.oskl`,
+    `tests/native_build_async_event_loop_wasm.oskl`,
+    `tests/errors/async_{spawn_outside,yield_outside,spawn_non_future,await_nested_fn,future_any_index,unhandled_rejection,deadlock}.oskl`,
+    and the `oskel.build_binary_async*`/`oskel.build_wasm_async*` fixtures.
+    The design and slice table are in `docs/phase11-async-design.md`.
+
+34. **[P2]** `oskel_alloc`'s contract -- clobber only rax and the r10/r11
+    scratch pair, preserve everything else -- is what the emitted helpers are
+    written against, and the growth path now enforces it by saving rdi, rsi,
+    rdx, rcx, r8 and r9 around `oskel_arena_grow`. The trap is the opposite
+    edit: making the allocator follow System V and expecting callers to save
+    their own state. `tests/native_build_arena_growth.oskl` is the guard,
+    because it allocates past the first chunk in three different shapes (array
+    blocks, string concatenation, map inserts) and string concatenation reads
+    its operands after the allocation. Any new allocating helper belongs in that
+    fixture.
+
+40. **[P2] Sockets, DNS and HTTP/TLS are not in the standard library (partial).**
+    `std.net` is the *text* half of networking on purpose: IPv4/IPv6 parsing
+    and formatting, CIDR arithmetic and `host:port` text, all pure Oskel over
+    the portable primitive surface, so the VM, `oskel build` and WebAssembly
+    agree byte for byte. The HTTP *message* half landed as `std.http`
+    (request/response classes, the wire form and a parser), which is pure Oskel
+    and runs on all three engines. The first socket slice is now
+    `std.internal.net`: a hosted IPv4 TCP binding over `extern "C"`
+    (`socket`/`bind`/`listen`/`accept`/`connect`/`send`/`recv`/`getsockname`/
+    `shutdown`/`close`), with a loopback server and client in
+    `tests/131_net_sockets.oskl` on the VM and the hosted AOT binary. The
+    asynchronous half is `std.internal.net_async`: `recvSome`/`recvExact` await
+    descriptor readiness through the event loop instead of blocking
+    (`tests/134_net_async.oskl`). The dedicated refusal landed too: the module is a recorded host requirement, so
+    `--mode freestanding` and WebAssembly each report
+    their own message (exit 65, no binary) instead of an unresolved libc symbol
+    (`oskel.build_net_{freestanding,wasm}_error`,
+    `oskelc.oskc_net_requirement`). The transport half landed as
+    `std.http.client`: `open`/`sendRequest`/`receive`/`readResponse`/`close` over
+    the binding, plus the composed `request`/`get`, framed by `Connection:
+    close` and capped at `DEFAULT_LIMIT` (8 MiB). It is a separate module so
+    `std.http` still opens no socket, and importing it inherits the refusal
+    above (`oskel.build_http_client_{freestanding,wasm}_error`).
+    Winsock landed: `net.windows.oskl` starts Winsock, uses the 64-bit `SOCKET`
+    and `closesocket`, and the hosted/own links reach `ws2_32`. The async half
+    parks in `WSAPoll` on Windows through the same `entry.wait` hook, so
+    `std.internal.net_async` runs on all three hosted platforms. DNS landed:
+    `std.internal.net.resolveIPv4`/`connectHost` call `getaddrinfo` and read the
+    `addrinfo`/`sockaddr_in` bytes through a buffer, so `std.http.client`
+    accepts a name. Chunked decoding landed in `std.http.message`: a
+    `Transfer-Encoding` whose final coding is `chunked` is decoded while the
+    message is parsed (hexadecimal byte-counted chunks, `;extension` ignored,
+    trailers folded into the fields, `Trailer`/`Content-Length` dropped), and
+    the socket helpers count UTF-8 bytes, so a multibyte body round-trips. The
+    async `recvExact` accumulates raw bytes and decodes once at the end (and
+    compares the byte length, not `len`), so a multibyte character split across
+    two reads decodes whole; `tests/134_net_async.oskl` sends the two bytes of
+    `é` in separate writes to pin it. Still open: TLS (a crypto library the
+    project does not vendor).
+    arm64 macOS is a separate ABI case for the hosted image. A real-network test is still out of scope; the loopback fixture is
+    the deterministic harness. `std.net` keeps the address half, so the text
+    module never gains a host dependency.
+
+42. **[P1] The declared types travel with the proto; no backend consumes them
+    yet (partial).** PHASE 7h added `TypeDesc` (`paramTypes`/`returnType`) to
+    `Bytecode` and `.oskc` v4 writes it, so the AOT backend and the JIT can see
+    the contract the source declared instead of re-deriving it (the JIT's
+    dataflow pass only reaches the leaf `nil`/`bool`/`int` subset, and the AOT
+    backend had no type at all). Still open: (a) annotated *locals* -- a slot is
+    reused by sibling scopes with different types, so the table needs
+    scope-aware slots, not a `slot -> type` map; (b) the first consumer -- an
+    unboxed prologue for `int`/`double` parameters and a direct call for a proto
+    whose whole signature is scalar; (c) the verification the hint requires (the
+    JIT's dataflow analysis is the reference), so a hint that a reassignment or
+    an `any` invalidates falls back to the generic path instead of mis-compiling.
+    Measured target: `fib` below 15 ms from today's 27.8 ms.
+
+    PHASE 14.2 landed the consumer, the verification and the register
+    allocation together, for one shape: a canonical integer loop. Every local
+    and every live temporary of the body lives in a physical register, a
+    constant the body defines is folded into its use, and a comparison that
+    only feeds the next branch is one `cmp; jcc`. `arith` goes from 173.8 ms to
+    14 ms -- the VM's JIT is 16 ms, and C is 8 ms when the bound keeps the
+    compiler from folding the loop away (`arith.c` at `-O2` prints the constant
+    and measures 2 ms). The gap that is left is the copies the compiler's
+    register reuse forces: it writes `R0` from two different locals in the same
+    body, so sharing a local's register needs liveness and renaming, not a
+    per-slot alias. That is the next step, together with the parameter prologue.
+
+    PHASE 14.5 landed the scalar entry for an all-`int` signature, so the half
+    of (b) that matters most is done and `tests/native_build_scalar_entry.oskl`
+    pins it. **The `double` half is not worth a second convention**: 10 000 000
+    calls of `fn step(x: T): T { return x * 2 + 1; }`, best of three, Release
+    image, measure 100.0 ms with the `int` scalar entry, 98.8 ms for `double`
+    (which keeps the generic window) and 104.6 ms for `int` through
+    `oskel_call` -- the three sit inside this backend's placement noise, so the
+    entry is worth at most ~0.5 ns of a ~2 ns call. Do not add a `double`
+    scalar entry on the assumption that it must help: the window copy and the
+    arity check are not what the call costs.
+
+    The cliff that *was* measurable is not a parameter at all: the same
+    10 000 000-iteration loop (`acc = acc * 2 + 1` plus a clamp) ran in
+    **12.3 ms when `acc` is a local and 69.8 ms when it is a global**, the
+    identical function with only the variable's kind changed, because
+    `promotedOpcode` refused `GETGLOBAL`/`SETGLOBAL` and a script-style loop
+    never reached the promoted path. **Landed (14.2b):** a loop now keeps an
+    `int` global in a register for its body and publishes the global table once,
+    at the exit label, and the same benchmark measures **41.6 ms with the global
+    against 42.2 ms with the local** -- the gap is this backend's placement
+    noise, not a cost. A 20 000 000-iteration `acc = acc + i * 2 + 1` at the top
+    level goes from **155.0 ms to 18.1 ms**. Two rules carry the proof
+    `slotTypes` cannot give: `globalsWrittenNonInt` is the greatest fixed point
+    of "every `SETGLOBAL` of this name in the chunk stores a slot typed `Int`",
+    started from every name proven, so `acc = acc + i` grounds itself in its own
+    initialiser and one non-int write anywhere disqualifies the name everywhere;
+    and the loop's own read must not be a `checkedGlobalReads` read, because an
+    unset global is `nil`, not `0`. That second rule is why a *function* loop
+    reading a top-level `var` stays unpromoted -- the assignment may live in
+    another proto -- and widening it needs a dominance argument across protos,
+    not a bigger whitelist.
+
+    What the earlier per-local promotion measured, kept for the record: A forward dataflow over the proto proves
+    each local is `int` on entry to every instruction of the body -- per program
+    point, so a slot reused by sibling scopes needs no `slot -> type` table --
+    and the backend keeps the payload in `rbx`/`r12` for the body, publishing it
+    after the exit label. A slot that starts as a `double`, is written with a
+    non-int or is captured by a closure stays in the frame. The line is
+    published once at the head instead of per instruction, since nothing in the
+    body can raise. `arith` goes from 173.8 ms to 138 ms; the remaining cost is
+    the virtual register file (every
+    operand still round-trips through a 16-byte slot, so the body is ~30
+    instructions where C needs four), which needs the whole-body register
+    allocation the JIT does, not a per-local promotion. Items (a) and (b) stay
+    open for parameters and whole bodies.
+
+    Fusing a comparison into the branch it feeds (`LT; JMP_IF_FALSE` -> `cmp;
+    jcc`) was tried and reverted. The boolean's register is still read at the
+    branch target -- a `&&` chain does exactly that -- so a linear liveness walk
+    either rejects the fusion on the loop that matters or, worse, accepts it and
+    mis-compiles: it shipped a wrong `code >= 0xD800 && code <= 0xDFFF` before
+    the target was checked too. It needs the JIT's real liveness, and even then
+    `arith` measured 128 ms either way, because the boolean was dead only on one
+    path. The next real step is the JIT's whole-body register allocation, not
+    more peepholes over the virtual register file.
+
+    Renaming per value landed for the range whose body has no branch of its
+    own -- the shape `arith` has, back edge included (PHASE 14.3). Each write
+    becomes a value, a linear scan gives it a register, and a value that
+    overwrites one already dead at that instruction takes its register, which is
+    what removes the copy a `SETLOCAL` needs. `arith` compiles to six
+    instructions with no slot traffic and measures 8 ms, the same as C with a
+    dynamic bound. A range with a branch inside it -- an `if`, or a loop nested
+    in the body -- keeps the per-register emitter of PHASE 14.2, because a merge
+    point needs phis: the value a local has at the head is the one the previous
+    iteration's `SETLOCAL` left, and one linear pass cannot tell that apart from
+    the value it had on entry. Three traps cost a day each and will recur: an
+    initial value has to start dead at the head or nothing reuses a register; a
+    non-constant operand must not be read through an iterator that is `end()`;
+    and the emit pass must follow the value each register holds at that
+    instruction, never the final map -- reading the final map made a `GETLOCAL`
+    name the register the very next instruction was about to overwrite, which
+    squared the counter instead of the product and hung the nested loop.
+
+    The call path is the other half of the gap, and it is now measured: 20M
+    calls to a function whose body is `return n;` cost 262 ms, and the same
+    loop without the call costs 6 ms, so a call is ~13 ns -- ~40 cycles for a
+    body that is four bytecode instructions. The cost is fixed, not
+    proportional to the body. Two of its pieces are gone: `oskel_call`
+    dispatched every call through a runtime function that checked the callee's
+    tag and reordered four registers, and a call through a global the chunk
+    assigns exactly once now goes straight to the entry (`fib` 29 -> 26 ms,
+    the 20M-call loop 262 -> 234 ms, PHASE 14.4). The rest is the boxed frame:
+    the arguments land in a 16-byte slot window, the callee copies each one
+    into its own register file, and the result comes back through two more
+    slots. Removing it needs the unboxed prologue of (b) -- parameters and the
+    return in machine registers, and a body that keeps `int` locals there --
+    which is the same whole-body allocation item (a) names, applied to a
+    function instead of a loop. Until then a call stays ~11 ns whatever the
+    body does, which is why `fib` (2.69M calls) sits at 26 ms against C's 5.
+    body does, which is why `fib` (2.69M calls) sits at 26 ms against C's 5.
+
+    PHASE 14.5 took two pieces of it. A signature that is all `int` now has a
+    second entry that takes the arguments in registers and returns the payload
+    in one, so neither side builds or copies a tagged pair (`fib` 26 -> 22 ms);
+    and the `DECLLOCAL`/`GETLOCAL` pair the compiler emits for every parameter
+    no longer reloads what the register already holds (`fib` 26 -> 23 ms on its
+    own). The measurements that sized the work: a call costs 8.4 ns fixed and
+    3.3 ns per argument, so the arguments are the smaller half. What is left is
+    the frame itself -- 16 bytes per value, prologue and epilogue on every call
+    -- which only a body that keeps its locals and temporaries in registers
+    removes. That needs a real liveness pass and spill around every `CALL`; it
+    is the remaining work, not a peephole.
+    PHASE 14.7 removed the `for-in` helper call: an array iterable is walked by
+    index inline. With the loop nearly free, the append-and-sum benchmark is
+    now dominated by `push` itself -- 200k appends cost 10 ms against C's 1.7 ms
+    for the whole program, so ~50 ns per append. The next target is the method
+    dispatch: `xs.push(i)` resolves the name at run time on every call.
+
+    PHASE 14.12c: handing `rbx`/`r12` to values that cross **no** call was
+    written, measured and reverted. The plan already keys by value, so the
+    change was small -- append the non-crossing ranges whose life is longer than
+    one instruction to the candidate list, after the crossing ones, and replace
+    the `savesRegsAlready` gate with "assign when at least two values survive
+    the filters". It costs nothing per value on paper (the store disappears and
+    the read moves from a slot to a register), and the offline count agreed: on
+    the 196 fixtures 332 466 values would take a free register. Measured over
+    the same fixtures it is **+535 302 instructions and +1 792 216 bytes of
+    `.text`**, with 133 images larger and 18 smaller. The reason is in the gate
+    this replaces: a body that did not save `rbx`/`r12` now pays two pushes, two
+    pops and two frame slots, and the two extra slots push `[rbp-N]` past the
+    128-byte displacement boundary, so **every** slot access in that frame grows
+    by three bytes. Two registers per proto cannot amortise that. A future
+    attempt has to keep the frame under the boundary (or move the file to
+    `rsp`-relative addressing) before the assignment is worth anything.
+
+    PHASE 14.9 sized the remaining gap before touching it, and the numbers move
+    the target. A 200 000-iteration append loop is ~85 machine instructions per
+    turn, of which ~25 are pure virtual-register-file copies (`mov -0x10(%rbp),
+    %rax` right after the store that wrote it). Dispatch is not what the row
+    pays: `xs[i] = i`, which has no name resolution at all, costs 8.7 ms against
+    `xs.push(i)`'s 8.0, and the fused call is *faster* than a cached bound
+    method (9.0 ms). A self-`MOVE` elision was measured at 1% and dropped. The
+    The plan itself now has a unit test (`tests/register_plan_test.cpp`): the
+    linear scan is pinned on a crossing value, two that overlap, two that do
+    not (one register, reused), a range that spans a branch, a third crossing
+    value with no register left, and the call that defines a value (which is
+    not a call that value crosses). The emitters that consume the table are
+    pinned by the fixture parity, not by an assertion on the emitted bytes: a
+    slot and a register store differ by one byte and a displacement, which a
+    test would read as noise.
+
+    `classes` row is the representation, not the dispatch either: a `Point(1, 2)`
+    costs 125 ns against 54 ns for the same two-entry map literal plus one read,
+    and an `init` adds another 77 ns (200 000 constructions plus one method call:
+    42.4 ms with `init`, 27.0 without), because the instance pays four calls per
+    construction (`$class$fields$`, `$class$methods$`, `$setClass`, `init`)
+    while C writes two stack words. The method table is **not** rebuilt per
+    instance, `init` or not: the builder is a separate proto whose shape does
+    not mention `init`, and the AOT caches its result in a hidden global
+    (`frame.sharedCacheSlot`). Measured with `callgrind` on the freestanding
+    image, 200 000 iterations: 787.3 M instructions for `classes`, 689.1 M for
+    `classes-shared`, and 848.9 M for the same program with a 20-method class --
+    +19 instructions per extra method per iteration, which is the linear name
+    scan of the dispatch, not a construction. 200 000 instances of that
+    20-method class run inside a 16 MiB address-space ceiling, so the table is
+    built once. The difference between the two rows is the `init` call itself,
+    not the table.
+
+    PHASE 14.12d measured the construction and the call shapes directly with
+    `callgrind`, 50 000 iterations of a loop that only builds and adds one, on
+    the freestanding image. The empty loop is 13 instructions per turn, so each
+    figure below is the whole cost of the construct:
+
+      `{ x: 1 }` map literal                        334
+      `P()` (fields + cached methods + `$setClass`)  573
+      `P()` with an empty `init`                     980
+      `P(1)` with `init(x) { self.x = x }`          1018
+      a plain `f()` call                              85
+      `p.m()` on a class instance                    270
+      `acc + p.m()` (the value is used)              274
+
+    So a method call is three plain calls and an instance costs 646 more than a
+    two-entry map. The 270 is two frames: `bound_call` is a call of its own that
+    then calls the body (two prologues, two epilogues) plus the name scan. None
+    of the constructor is wasteful in a way a local change removes: `$setClass`
+    is three loads and two stores into the map header, the method table is
+    cached, and the fields builder is the map the instance *is*. The next lever
+    is therefore the dispatch -- an inline cache keyed on the cached method
+    table, which is immutable -- or the typed instance layout, not a
+    rearrangement of the constructor. So the next step is one of two
+    multi-session pieces, not a fast path:
+    (i) the whole-body register allocator (liveness + spill around every `CALL`)
+    for the call/append rows, or (ii) a typed instance layout for `classes`,
+    which is item 42's type system applied to objects. Both are PHASE 14.9+.
+    Promoting the parameter alone was written and reverted: with `n` in rbx:r12
+    the entry stops storing the argument, but the body's first `GETLOCAL` writes
+    the pair straight back into a slot for the instruction that consumes it, so
+    `fib` moved 19.7 -> 19.2 ms -- noise. A single value cannot be promoted out
+    of a body that is not allocated; the register file has to be assigned for
+    the whole proto for any of it to pay. An alias that then lets the consumer
+    read the pair straight out of rbx:r12 (write-through, so the frame slot stays
+    current) added 1.2% on `fib`, 2.4% on `arrays` and nothing on `classes`: a
+    load from a slot the previous instruction just stored forwards in a few
+    cycles, so the slot traffic is not latency-bound either. What the rows pay
+    for is the shape of the code -- every operation is a helper call and every
+    value is a tagged pair -- and reaching C there is a backend driven by the
+    type system, not another lowering pass.
+
+    The `memory` row is the same conclusion measured on the other axis. It
+    holds 200 000 strings live, so the collector is not the lever: a streaming
+    loop that keeps nothing peaks at 8.4 MiB whether it builds 200 000 strings
+    or none, which is the process floor, and the abandoned array blocks are
+    reclaimed. What the row pays is 100 bytes per live 21-byte string against
+    C's ~45: a 16-byte tagged slot, an 8-byte block header and an 8-byte string
+    header around 21 bytes of text, plus one `str(i)` temporary per element
+    that the concatenation cannot reclaim because the result is allocated above
+    it. 19.12 MiB against C's 9.0, and 29.9 MiB on the VM. Nothing short of a
+    narrower slot and a packed string removes it; the arena and the collector
+    are already at their floor for this representation.
+
+    PHASE 14.11 took the one piece of the register-file traffic that needs no
+    allocator, because the emitters were already shaped for it: the operand
+    pair *is* rdi:rsi/rdx:rcx, and `ADD`/`SUB`/`MUL` answered in rax:rdx only
+    for the store to move the result back. The result now stays in rdi:rsi --
+    its tag is already `Int` there, because the tag check only falls through
+    when it is -- so the fast path is two instructions shorter, and
+    `lowerInstruction` carries the slot it wrote across the instructions whose
+    own emission leaves the pair alone (`LOADK`, `MOVE`, `GETLOCAL` and an
+    unchecked `GETGLOBAL`), which lets a consumer that reads that slot as its
+    left operand skip its two loads. Two rules keep it honest: a jump target
+    drops the carry (control can arrive with anything in the registers), and
+    `SETGLOBAL` is not in the transparent set because it stages its value in
+    rsi. Every image is 16..56 bytes smaller and the diff is exactly the
+    instructions above -- but the rows do not move: `fib` -0.9%, `classes`
+    -2.4%, `strings` -3.6%, `arith` +0.8%, `classes-shared` +3.6%, `arrays`
+    -3.1..+16.9% depending on where its root chunk lands. Which is the finding
+    worth keeping: **the timings of this suite are placement-bound, not
+    instruction-bound**. A 12-byte shift of the image moves `arith` from 6.2 ms
+    to 12.1 ms (same source, one padding function re-aligning the promoted
+    loop), and four top-level statements move `arrays` from 9 ms to 26 ms. Any
+    number measured on one layout is therefore worth ±2x, and the promoted
+    loops and calls the rows actually pay for are the ones this change does not
+    touch. The next lever is unchanged: the whole-body allocation of (a)/(b).
+
+    PHASE 14.12b made the type analysis a *proof* the emitter consumes. A
+    parameter annotation used to seed `slotTypes` as an integer, and a promoted
+    loop reads a proven slot as an unboxed int without its tag; `let g = f;
+    g("s")` is checked against the declared type by neither engine, so the image
+    printed a number where the VM reports the operand error. Every parameter now
+    starts unknown -- zero bytes of cost over the corpus, 393 objects -- and with
+    the proof sound `emitIntArith`/`emitIntCompare` skip the two tag compares and
+    the jump around the helper when both operands are proven ints: 196 objects
+    shrink and none grows, 440 592 bytes in total, 144 on a `while (i < 100) {
+    s = s + i; i = i + 1; }` loop. `&`, `|` and `^` are int-only and never fail,
+    so for a proven pair the inline tier is the whole helper (8 bytes per site,
+    136 over the corpus). A shift is deliberately left on the call: its range
+    check (`0 <= count <= 63`) is four instructions, so an inline would be two
+    bytes *longer* than `mov r8, selector; call`.
+
+43. **[P1] The signature rule is the default; the escape is the debt.**
+    The language is heading to strong typing with `any` as the only dynamic
+    type, so a signature must spell out every type. Every compile now rejects a
+    user-written named `fn` that leaves a parameter or return type out, and the
+    error names `any` as the escape. A lambda is not covered: it infers its
+    parameter types from context -- a call argument's callback, or the annotation
+    on the binding it is assigned to -- and is dynamic when there is none, so it
+    never needs an annotation (`xs.filter(n => ...)`, `let f = n => ...`).
+    The escape from the rule is a
+    `// oskel: loose-types` line in the file's leading comment block (per file,
+    honored by the import path, so `std` migrates one module at a time) and
+    `--loose-types` for one run; `--strict-types` ignores the marker so CI can
+    count what is left. Still open: (a) remove the last markers -- done: none
+    of the 60 `std` modules carries one (the UI stack, `std.ui`,
+    `std.internal.skia_ui` and `std.internal.skia_window`, was the last), and
+    no runnable example does either. The 35 `.oskl` files that still carry one
+    are loose on purpose: 31 `tests/errors` fixtures, the three `tests/check`
+    fixtures and `strict_types`. The legacy corpus outside `std` spells out its
+    signatures, including every `native_build_*` parity fixture, the
+    class/interface suites and the `tests/ns` and `tests/packages` trees; (b) the same
+    rule for *locals*, which needs the scope-aware slot table of item 42 first;
+    (c) a mode that also rejects an implicit `any` where the checker can prove
+    a narrower type (the "no silent dynamic" half); (d) decided: `any`
+    keeps its unchecked assignment -- no program breaks -- and the checked exit
+    is the `x as T` cast, which landed with its own tests
+    (`tests/native_build_any_cast.oskl`, `tests/errors/cast_*.oskl`). What stays
+    open is whether (c)'s mode should also flag the *implicit* `any` -> narrow
+    assignment, which is the same "silent dynamic" complaint the cast answers
+    only when the author asks for it; (e) drop the marker and the two flags once (a) is empty, which is
+    the release that makes the rule unconditional.
+
+32. **[P1]** Inline assembly (`asm fn`, PHASE 13) is a first slice. The
+    supported surface is straight-line, GPR plus scalar SSE double: `mov`
+    (register, immediate, `[base+disp]` or `[base+index*scale+disp]`),
+    `add`/`sub`/`and`/`or`/`xor`/`cmp` (register or sign-extended imm32),
+    `shl`/`shr` (imm8 or `cl`), `lea`, `push`/`pop`,
+    `syscall`, `nop`, `hlt`, `cli`/`sti`/`cld`, `iretq`, `int imm8`,
+    `in al, dx`, `out dx, al`, `cpuid`, `rdtsc`, `test` (`test al, imm8`,
+    `test ah, imm8`, `test ah, al`, `test r64, imm`, `test r64, r64`), `jmp`
+    and the `jcc` family (PHASE
+    16.1). The sub-register surface
+    covers the 32-bit (`eax`..`r15d`), 16-bit (`ax`..`r15w`) and byte
+    (`al`..`r15b`, `spl`/`bpl`/`sil`/`dil`, plus the high-byte
+    `ah`/`ch`/`dh`/`bh`) names; a 32-bit write zero-extends into the 64-bit
+    register, a 16/8-bit write leaves the upper bits alone, and the two
+    register operands of one instruction must have the same width. High-byte
+    forms carry no REX prefix, so mixing them with an extended register or a
+    REX-requiring memory base/index is rejected. A memory operand may carry an
+    explicit `byte`/`word`/`dword`/`qword` width, which a memory-immediate
+    `mov` needs; an explicit width on a register form must match the register.
+    The SSE surface adds `xmm0`..`xmm15`, `movsd` (xmm/xmm, xmm/[base+disp]
+    including the indexed form, and [base+disp]/xmm), `movq` (xmm<->r64),
+    `addsd`/`subsd`/`mulsd`/`divsd`, `sqrtsd`, `ucomisd`, `xorps`,
+    `cvtsi2sd`, `cvttsd2si`, `cvtsd2ss` and `cvtss2sd`; `jp`/`jnp` expose the
+    parity flag for an unordered `ucomisd`. What is still open:
+    - An internal `call` to a label and its `ret`: a body is entered and left
+      through the compiler's prologue and epilogue, so `ret`/`leave` is still
+      rejected. Labels and branches themselves landed in PHASE 16.1, so a poll
+      loop no longer needs them.
+    - RIP-relative operands and a symbol operand (`call printf`). Indexed
+      memory operands (`[rax+rbx*8+16]`) now work in `mov` and `lea`; the
+      scale is 1/2/4/8 and `rsp`/`r12` cannot be an index.
+    - A floating-point or struct parameter/return, a callback parameter and a
+      C variadic. The compiler rejects them because the body's ABI is the
+      scalar GPR path; supporting them needs an XMM/stack-argument prologue.
+    - The VM seeds a trap (exit 70) and WebAssembly rejects a used declaration
+      (exit 65). A body is x86-64 machine code, so the VM can only grow an
+      interpreter for the same instruction list; that interpreter, with a
+      virtual port space for `in`/`out`, is PHASE 16.5, and until it lands the
+      "one file, three modes" story holds for two.
+    - The `.oskc` format is version 9 (version 7 added the asm label
+      definitions and the label operand kind; version 8 added the scaled index
+      register and scale; version 9 added the optional explicit memory width);
+      an older image is rejected rather than decoded with a missing section.
+      There is no compatibility reader for older images (the format is still
+      pre-1.0).
+    Each unsupported shape fails with the instruction's source position and
+    exit 65, never a mis-encoded binary. `tests/native_build_asm.oskl`,
+    `tests/native_build_asm_branches.oskl`,
+    `tests/asm_privileged.oskl`, `tests/asm_bad_mnemonic.oskl`,
+    `tests/asm_high_byte.oskl`, `tests/asm_high_byte_spl.oskl`,
+    `tests/asm_high_byte_mem.oskl`, `tests/asm_high_byte_mem_store.oskl`,
+    `tests/asm_high_byte_index.oskl`, `tests/asm_mem_width_mismatch.oskl`,
+    `tests/asm_mem_width_imm.oskl`, `tests/asm_mem_width_lea.oskl`,
+    `tests/asm_mem_base32.oskl`,
+    `tests/asm_sse_gpr.oskl`, `tests/asm_sse_mix.oskl`,
+    `tests/asm_sse_movq.oskl`, `tests/asm_sse_base.oskl`,
+    `tests/asm_mem_index32.oskl`, `tests/asm_mem_index_rsp.oskl`,
+    `tests/asm_mem_index_scale.oskl`,
+    `tests/asm_label_unknown.oskl`, `tests/asm_label_duplicate.oskl`,
+    `tests/asm_label_as_data.oskl`, `tests/asm_vm_trap.cmake`,
+    `tests/asm_wasm_reject.cmake` and `tests/check/asm_*.oskl` pin the slice.
 
 27. **[P2]** A `cstring` returned by `extern "C"` is copied into an owned
     handle, and the original pointer is lost. There is no way to release an
