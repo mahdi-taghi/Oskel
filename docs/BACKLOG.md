@@ -26,7 +26,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 8 | 1 | 49 | 16 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 9 | 1 | 49 | 17 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -41,7 +41,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
 | 20 | Tooling and project | 0 | 0 | 4 | 0 | 34 | 4 |
-| | **Total** | **0** | **10** | **34** | **16** | **221** | **60** |
+| | **Total** | **0** | **10** | **35** | **16** | **221** | **61** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1189,8 +1189,35 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     the missing piece is `BIT_reloadDStream`'s partial-slide rule (the third
     branch, which returns `endOfBuffer` while `ptr` is between `start` and
     `start+8`), and a port must reproduce `wide` before it is worth keeping.
-    Measured: the decoded output holds **121 distinct symbols** where the
-    payload holds **128**, so the tree really is short by seven symbols and
+    Geometry, verified against the block: the frame is 3533 bytes, the block
+    body starts at 10 and its 3523 bytes end exactly at the frame end, the
+    literals header `0afaf836` gives `regen` **4000** -- the whole payload, so
+    there are no matches and the literals *are* the payload -- with
+    `comp` 3518 and four streams. The literals section is `[10, 3528)` and the
+    sequences take the last 5 bytes; the tree byte at 14 is 10, so the tree is
+    `[15, 25)`: a 3-byte description (`FSE_readNCount` transcribed from
+    `lib/common/entropy_common.c` gives `[0,1,30,1]`, log 5, agreeing with the
+    module) and a 7-byte weight stream. Its table has 28 of 32 slots with
+    `nbBits` 0, two with 1 and two with 5, so 127 weights need about 58 bits
+    of the 56 the stream holds -- tight but not impossible, since the walk's
+    cost is not the slot average. A sweep over the state order, their bit
+    order, the start offset and the tail tops out at **127 distinct** symbols
+    with an ad-hoc rule (everything low-first, 7-bit start), which is
+    overfitting rather than the answer.
+
+    A Python oracle of the whole literals section (frame parse, tree, four
+    streams) was then written and **validated**: it reproduces a 2000-byte
+    100-symbol frame byte for byte, which pins the tree build, the canonical
+    code assignment and the four-stream split. It also confirmed one subtlety
+    worth keeping: `Compressed_Size` **excludes** the literals header, so the
+    section ends at `header_start + header_len + compressed` (the module
+    already does this). Against that oracle the n128 frame fails under every
+    state rule tried, and an exhaustive sweep of all 1024 initial-state pairs
+    tops out at 314 of 4000 bytes right (states `(16,10)`, 128 weights) -- the
+    walk is in the right neighbourhood but no state pair reproduces the
+    payload. So the table, the description and the streams are right and the
+    remaining defect is inside the weight walk itself. Measured: the decoded output holds
+    **121 distinct symbols** where the payload holds **128**, so the tree really is short by seven symbols and
     3953 of the 4000 bytes come back wrong. The two initial states read
     naturally from the end are `(2, 0)`; sweeping all 32x32 pairs finds eight
     that give a tree of exactly 128 symbols, but forcing those states does
@@ -1202,6 +1229,22 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `220`.) Until this is solved the decoder must not be trusted for
     large-alphabet frames; the encoder is unaffected, since it writes the
     direct description only.
+
+54. **[P2] Printing an instance with no fields diverges between the engines.**
+    The VM answers `Empty {}}` (a doubled closing brace) and the AOT image
+    `Empty {  }` (the empty-map padding) for the same `class Empty { fn
+    hello(): int { return 1; } }` with `print(e)`; a plain `{}` prints `{}` on
+    both, so only the class-name form is wrong. Reproduce with
+    `printf 'class Empty {\n  fn hello(): int {\n    return 1;\n  }\n}\nvar
+    e = Empty();\nprint(e);\n' > /tmp/e.oskl && ./build/oskel /tmp/e.oskl &&
+    ./build/oskel build /tmp/e.oskl -o /tmp/e && /tmp/e`. The VM's doubled
+    brace is the defect and the AOT's padding is a second, cosmetic one; a fix
+    has to pick one spelling (the natural one is `Empty {}`), apply it in the
+    VM's `repr`, the x86-64 runtime and `wasm.cpp`, and add an empty-instance
+    line to a VM/AOT/WASM parity fixture so the three cannot drift again. Left
+    out of PHASE 14.15 because that change is a construction fast path and this
+    is a printer defect in a different code path; `tests/native_build_ctor.oskl`
+    deliberately prints only `len`/`type`/a method for its empty class.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
