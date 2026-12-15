@@ -767,6 +767,22 @@ the ones that only ever had a one-line record.
     `@MustUse` stays a compiler warning on purpose: `oskel` already reports a
     discarded call, and a second copy could disagree with it.
 
+8. **[P3]** The UI tutorial exists: `docs/tutorial-ui.md` builds
+    `examples/ui/hello.oskl` -- a 42-line window with a heading, two lines of
+    text and a button that counts its clicks -- line by line, in the shape
+    `docs/tutorial-cli.md` established (one complete program, explained section
+    by section, with what not to do and where to go next). It covers the three
+    layers (`std.ui` portable, `std.ui.window` presentation, the SDL3/Skia
+    bindings internal), why a handler rebuilds `root.child` and when to reach
+    for `ui.bind` instead, how to run the window on an installed SDK and as a
+    native binary, and how `--dump` renders the display list with no display --
+    the path `tools/capture_ui_screenshots.py --only hello` paints into the
+    screenshot the page opens with. The example is registered in that script
+    and in a new gate, `oskel.check_ui_examples`, which compiles every program
+    under `examples/ui/` with `oskel -c` on every platform: those programs are
+    outside the `examples/*.oskl` glob (they need SDL3 to run and cannot be
+    built freestanding), so nothing compiled them and an example could stop
+    parsing unnoticed.
 21. **[P2]** The §6 design diaries were split out. The arena and collector
     record is `docs/phase14-arena-design.md` and the library build is
     `docs/phase10-library-design.md`; §6 keeps only atomic items with closure
@@ -1084,6 +1100,9 @@ numbers are stable and never reused.
 - #16 — `oskelint` carries the three rules, the `[lint]` config and `--fix`,
   the corpus is clean and `oskelint.clean_tree` keeps it that way; `@MustUse`
   stays a compiler warning. (closed).
+- #8 — `docs/tutorial-ui.md` walks `examples/ui/hello.oskl` from an empty
+  file to a clickable window, and `oskel.check_ui_examples` compiles every
+  `examples/ui/*.oskl` on every platform. (closed).
 - #18 — `oskel -c --json` prints `{ok, file, diagnostics:[{file, line, column,
   severity, code, message}]}`; the VS Code extension consumes it and sets
   `Diagnostic.code`. (closed).

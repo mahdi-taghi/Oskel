@@ -2176,6 +2176,18 @@ if(BUILD_TESTING)
         "-DOSKEL_EXAMPLES=${oskel_aot_examples}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_examples.cmake")
 
+    # The UI examples are outside that glob: they import `std.ui.window`, so
+    # they need SDL3 and the Skia shim to run and cannot be built for a
+    # freestanding target. Nothing compiled them, so a tutorial example could
+    # stop parsing unnoticed; the front end needs neither library.
+    file(GLOB oskel_ui_examples CONFIGURE_DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/examples/ui/*.oskl")
+    add_test(NAME oskel.check_ui_examples
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_EXAMPLES=${oskel_ui_examples}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_ui_examples.cmake")
+
     # `std.test` is ordinary Oskel, so the framework itself must compile and
     # agree with the VM. The fixture covers suites, hooks, `pcall`-based
     # failures and the assertions, without comparing an error string whose
