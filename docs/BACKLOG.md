@@ -683,10 +683,32 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     +19 instructions per extra method per iteration, which is the linear name
     scan of the dispatch, not a construction. 200 000 instances of that
     20-method class run inside a 16 MiB address-space ceiling, so the table is
-    built once. The difference between the two rows is the `init` call itself
-    (~490 instructions per construction): what remains is the call shape, not
-    the table. So the next step is one of two multi-session pieces, not a fast
-    path:
+    built once. The difference between the two rows is the `init` call itself,
+    not the table.
+
+    PHASE 14.12d measured the construction and the call shapes directly with
+    `callgrind`, 50 000 iterations of a loop that only builds and adds one, on
+    the freestanding image. The empty loop is 13 instructions per turn, so each
+    figure below is the whole cost of the construct:
+
+      `{ x: 1 }` map literal                        334
+      `P()` (fields + cached methods + `$setClass`)  573
+      `P()` with an empty `init`                     980
+      `P(1)` with `init(x) { self.x = x }`          1018
+      a plain `f()` call                              85
+      `p.m()` on a class instance                    270
+      `acc + p.m()` (the value is used)              274
+
+    So a method call is three plain calls and an instance costs 646 more than a
+    two-entry map. The 270 is two frames: `bound_call` is a call of its own that
+    then calls the body (two prologues, two epilogues) plus the name scan. None
+    of the constructor is wasteful in a way a local change removes: `$setClass`
+    is three loads and two stores into the map header, the method table is
+    cached, and the fields builder is the map the instance *is*. The next lever
+    is therefore the dispatch -- an inline cache keyed on the cached method
+    table, which is immutable -- or the typed instance layout, not a
+    rearrangement of the constructor. So the next step is one of two
+    multi-session pieces, not a fast path:
     (i) the whole-body register allocator (liveness + spill around every `CALL`)
     for the call/append rows, or (ii) a typed instance layout for `classes`,
     which is item 42's type system applied to objects. Both are PHASE 14.9+.

@@ -170,5 +170,6 @@
 - [std.ui.window](std.ui.window.md) — Public: run a `std.ui` tree in an SDL3 window, rendered by Skia.
 - [std.url](std.url.md) — Standard library: URLs (RFC 3986).
 - [std.uuid](std.uuid.md) — Standard library: UUIDs.
+- [std.xml](std.xml.md) — Standard library: XML.
 - [std.zip](std.zip.md) — Standard library: ZIP archives (PKWARE APPNOTE 6.3).
 - [std.zstd](std.zstd.md)

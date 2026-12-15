@@ -92,6 +92,7 @@ void testCheckReportsAWarning() {
   const std::string json = callCheck("@MustUse fn f(): int { return 1; }\nf();\n");
   assert(contains(json, "\"ok\":true"));
   assert(contains(json, "\"severity\":2"));
+  assert(contains(json, "\"code\":\"unused-must-use\""));
   assert(contains(json, "f"));
 }
 
