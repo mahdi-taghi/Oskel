@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 4 | 1 | 32 | 5 |
-| | **Total** | **0** | **10** | **35** | **17** | **219** | **62** |
+| 20 | Tooling and project | 0 | 0 | 4 | 0 | 34 | 4 |
+| | **Total** | **0** | **10** | **35** | **16** | **221** | **61** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1327,10 +1327,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 ---
 
 ## 20. Tooling and project
-
-8. **[P3]** Add a "hello world with UI" tutorial. The widget layer
-   (`std/ui.oskl`) and the public window loop (`std.ui.window`) exist now, so
-   the tutorial can use `examples/ui/window.oskl` as its starting point.
 
 9. **[P2]** UI input is incomplete. The SDL3 bindings, the Skia bridge,
    `std/ui.oskl` and the window loop landed, including text wrapping, a

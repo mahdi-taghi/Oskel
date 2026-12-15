@@ -35,6 +35,20 @@ may change between minor versions.
   parent keep their builder. 200 000 constructions of a two-field class went
   from 13.1 ms to 9.7 ms, and `classes-shared` from 40.7 ms to 38.0 ms. Fixture:
   `tests/native_build_ctor.oskl`.
+- **A UI tutorial, and the gate that keeps its example compiling.**
+  `docs/tutorial-ui.md` builds `examples/ui/hello.oskl` -- a 42-line window with
+  a heading, two lines of text and a button that counts its clicks -- line by
+  line, the way `docs/tutorial-cli.md` does for the CLI: the three layers
+  (`std.ui` portable, `std.ui.window` presentation, the SDL3/Skia bindings
+  internal), why a handler rebuilds `root.child` and when `ui.bind` is the
+  better answer, how to run it on an installed SDK and as a native binary, and
+  how `--dump` renders the display list with no display -- the path
+  `tools/capture_ui_screenshots.py --only hello` paints into the screenshot the
+  page opens with. The programs under `examples/ui/` are outside the
+  `examples/*.oskl` glob (they need SDL3 to run and cannot be built
+  freestanding), so nothing compiled them; `oskel.check_ui_examples` now runs
+  `oskel -c` over all of them on every platform.
+
 - **arm64: `chars`.** `s.chars()` returns one single-character string per code
   point, so a multibyte character is one element. Pinned by `arm64_runtime_test`
   (the array is indexed, since the backend does not render an array of strings

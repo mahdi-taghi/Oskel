@@ -5,6 +5,10 @@ widgets, measures and places it, and emits a **display list** of rectangles,
 text, images and clips. It does not open a window and does not call a graphics
 API: SDL3 owns the window and the events, and Skia consumes the display list.
 
+New here? Start with the [UI tutorial](tutorial-ui.md), which builds a complete
+42-line window from `examples/ui/hello.oskl` and then shows the three ways to
+look at it (a real window, a native binary and a rendered PNG).
+
 The release SDK bundles both native libraries under `lib/oskel/ui`, next to the
 engine. Importing `std.ui.window` is enough: the engine finds SDL3 and the Skia
 shim there, with no package to install and no environment variable to set.
