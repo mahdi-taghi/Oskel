@@ -27,6 +27,29 @@ struct MethodTableShape {
 };
 
 bool analyzeMethodBuilder(const Bytecode& proto, MethodTableShape& out);
+/**
+ * The shape of a `$class$fields$Name` builder that can be filled in place: a
+ * fresh map, then one `LOADK` + `SETTABLE` pair per field in declaration order,
+ * each value a constant. The map is then complete -- the same entries
+ * `SETTABLE` would insert, in the same order -- so the backend writes the
+ * entries directly instead of calling the map-set helper N times, which used to
+ * cost a call, a name scan and a possible growth per field.
+ *
+ * A field whose initializer is an expression (`x: string = "a" + "b"`) is not
+ * this shape: its builder keeps its code. So does a class with a parent, whose
+ * builder calls the parent's first.
+ */
+struct FieldBuilderShape {
+  std::string className;
+  /** The register the map lands in. */
+  int tableRegister = 0;
+  /** Each field's value and name constant, in declaration order. */
+  std::vector<std::pair<int, int>> fields;
+  /** The first instruction after the last pair; the caller resumes there. */
+  std::size_t end = 0;
+};
+
+bool analyzeFieldBuilder(const Bytecode& proto, FieldBuilderShape& out);
 
 /**
  * Every member name the chunk reads as a value (a `GETTABLE` that is not a
