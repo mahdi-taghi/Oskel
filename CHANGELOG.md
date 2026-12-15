@@ -1267,6 +1267,14 @@ may change between minor versions.
   way.
 
 ### Changed
+- **One allocation per instance.** `oskel_table_new` allocated a map's header
+  and its entries block in two arena calls, so a one-field instance cost 38 ns
+  of which only 10 were the map itself. A literal already knows how many slots
+  it will store, so the block now rides in the header's allocation and
+  `oskel_block_ensure` copies it out when the collection grows. A one-field
+  instance 38.2 -> 31.6 ns and a one-entry map literal 32.3 -> 24.9 ns, with an
+  empty map, an empty instance and the inline caches unmoved. Fixture:
+  `tests/native_build_ctor.oskl`.
 - **The §6 design diaries moved to `docs/`.** `docs/BACKLOG.md` §6 mixed
   measurements, reverted experiments and future work with actionable entries, so
   the arena and collector record became `docs/phase14-arena-design.md` and the

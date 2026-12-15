@@ -1370,6 +1370,15 @@ what is not true rather than reporting it as a caveat:
   are not aligned: bit 0 is set on roughly half of ordinary closures, so every
   per-instance method was called with an extra receiver argument and a method
   that read `self.x` segfaulted. A separate value tag is the marker.
+- **A literal's block rides in the header's allocation (PHASE 14.16).**
+  `oskel_table_new` sizes one `oskel_alloc` as `headerSize + count * itemSize`
+  and points the block at `header + headerSize`, so a class instance costs one
+  allocation instead of two. The only code that may assume otherwise is
+  `oskel_block_ensure`: it copies `length * itemSize` bytes out of the old
+  block and repoints, which is what makes growth out of the header's allocation
+  correct. Never derive the block's address from anything but the field, and
+  keep `kAotMapHeaderSize`/`kAotArrayHeaderSize` multiples of 8 -- the block
+  starts at that offset and its entries are 8-byte aligned.
 - A method reassignment (`obj.name = fn ...`) copies the table before writing
   (copy-on-write), so the write stays on that instance; the copy is
   unconditional because a reassignment is rare. `map.clone()` copies the entries

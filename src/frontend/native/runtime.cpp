@@ -10548,16 +10548,18 @@ void emitUtf8CharAt(CodeGen& cg, CodeGen::Label label) {
   cg.retInsn();
 }
 
-// `AotValue oskel_table_new(long kind)`: allocate a zeroed array (kind 0) or map
-// (kind 1) header in the arena. The items/entries block is allocated lazily by
+// `AotValue oskel_table_new(long kind, long count)`: allocate a zeroed array
+// (kind 0) or map (kind 1) header in the arena. A literal passes the number of
+// slots it will store, and the block travels in the same allocation right after
+// the header (PHASE 14.16); with no count the block is allocated lazily by
 // `oskel_block_ensure` on the first store, so an empty collection costs one
-// allocation.
+// allocation. Either way `oskel_block_ensure` copies the block out when the
+// collection outgrows the capacity it was given.
 void emitTableNew(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env) {
   CodeGen::Label oom = cg.newLabel();
   CodeGen::Label arrayHeader = cg.newLabel();
-  CodeGen::Label allocHeader = cg.newLabel();
-  CodeGen::Label arrayItem = cg.newLabel();
   CodeGen::Label sized = cg.newLabel();
+  CodeGen::Label headerOnly = cg.newLabel();
   CodeGen::Label noBlock = cg.newLabel();
   CodeGen::Label arrayDone = cg.newLabel();
   CodeGen::Label done = cg.newLabel();
@@ -10569,17 +10571,31 @@ void emitTableNew(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env) {
   cg.subRegImm32(Rsp, 16);
   cg.movReg(Rbx, Rdi);         // kind
   cg.movToMem(Rbp, -24, Rsi);  // capacity hint
+  // A literal knows how many slots it will store, so the block rides in the
+  // same allocation as the header instead of costing a second arena call: a
+  // class instance is built on the path that runs per instance, and two
+  // allocations were most of its cost (PHASE 14.16). The count is a capacity
+  // only -- the length stays 0 and the VM/WebAssembly ignore the hint.
   cg.testReg(Rbx);
   cg.jcc(Jcc::Eq, arrayHeader);
   cg.movImm(Rdi, static_cast<std::int64_t>(kAotMapHeaderSize));
-  cg.jmp(allocHeader);
+  cg.movImm(Rdx, static_cast<std::int64_t>(kMapEntrySize));
+  cg.jmp(sized);
   cg.bind(arrayHeader);
   cg.movImm(Rdi, static_cast<std::int64_t>(kAotArrayHeaderSize));
-  cg.bind(allocHeader);
+  cg.movImm(Rdx, 16);  // one AotValue per array slot
+  cg.bind(sized);
+  cg.movToMem(Rbp, -32, Rdi);  // header size, needed again to place the block
+  cg.movFromMem(R8, Rbp, -24);
+  cg.testReg(R8);
+  cg.jcc(Jcc::Eq, headerOnly);
+  cg.imulReg(R8, Rdx);
+  cg.addReg(Rdi, R8);
+  cg.bind(headerOnly);
   cg.callLabel(env.alloc);
   cg.testReg(Rax);
   cg.jcc(Jcc::Eq, oom);
-  cg.movReg(R12, Rax);  // the header, kept across the block allocation
+  cg.movReg(R12, Rax);  // the header, and the block when the literal has one
   cg.movImmToMem(R12, kTableLengthOffset, 0);
   cg.movImmToMem(R12, kTableCapacityOffset, 0);
   cg.movImmToMem(R12, kTableBlockOffset, 0);
@@ -10590,27 +10606,16 @@ void emitTableNew(CodeGen& cg, CodeGen::Label label, const CollectionEnv& env) {
   cg.movImmToMem(R12, kTableClassNameOffset, 0);
   cg.movImmToMem(R12, kTableMethodsOffset, 0);
   cg.bind(arrayDone);
-  // A literal knows how many slots it will store, so its block is allocated
-  // once instead of grown on the first insert. The count is a capacity only:
-  // the length stays 0 and the VM/WebAssembly ignore the hint entirely.
   cg.movFromMem(R8, Rbp, -24);
   cg.testReg(R8);
   cg.jcc(Jcc::Eq, noBlock);
-  cg.testReg(Rbx);
-  cg.jcc(Jcc::Eq, arrayItem);
-  cg.movImm(Rdx, static_cast<std::int64_t>(kMapEntrySize));
-  cg.jmp(sized);
-  cg.bind(arrayItem);
-  cg.movImm(Rdx, 16);  // one AotValue per array slot
-  cg.bind(sized);
-  cg.movReg(Rdi, R8);
-  cg.imulReg(Rdi, Rdx);
-  cg.callLabel(env.alloc);
-  cg.testReg(Rax);
-  cg.jcc(Jcc::Eq, oom);
+  // block = header + headerSize: the two travel in one allocation, and
+  // `oskel_block_ensure` copies out of it when the collection outgrows it.
+  cg.movFromMem(R9, Rbp, -32);
+  cg.movReg(Rax, R12);
+  cg.addReg(Rax, R9);
   cg.movToMem(R12, kTableBlockOffset, Rax);
-  cg.movFromMem(R9, Rbp, -24);
-  cg.movToMem(R12, kTableCapacityOffset, R9);
+  cg.movToMem(R12, kTableCapacityOffset, R8);
   cg.bind(noBlock);
   cg.movReg(Rdx, R12);
   cg.movImm(Rax, kTagArray);

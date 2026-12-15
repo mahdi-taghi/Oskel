@@ -3837,6 +3837,24 @@ three lowerings.
   `length`). Measured on the same three rows (median of 5 runs of the whole
   process): `fields` 8.4 -> 3.7 ms, `classes` 47.0 -> 30.3 ms and
   `classes-shared` 41.2 -> 27.2 ms, checksums identical.
+- **14.16 (done) — a literal's block rides in the header's allocation.** With
+  the field builder filling in place (14.15), construction was still 38 ns for a
+  one-field instance, and only ~10 of those were the map: `oskel_table_new`
+  allocated the header and then the entries block in a second arena call, while
+  the field builder's own comment claimed "one allocation" and made two. A
+  literal knows its count, so the header and the block are one `oskel_alloc`
+  now: the block starts at `header + headerSize`, and `oskel_block_ensure`
+  copies the entries out when the collection outgrows the capacity it was
+  given, which is the only place that could assume a block of its own.
+  Alignment is unchanged (a map header is 56 bytes, an array's 24, both
+  multiples of 8) and an empty collection still allocates once, because with no
+  count there is no block. 2 000 000 iterations on one tree with only this
+  change swapped (median of five): a one-field instance 38.2 -> 31.6 ns (-17%),
+  a one-entry map literal 32.3 -> 24.9 ns (-23%), and the controls -- an empty
+  map, an empty instance, the field and method inline caches and a direct call
+  -- unmoved. Tests: `tests/native_build_ctor.oskl` grows a literal past its
+  declared capacity, iterates and prints it, grows a clone of an instance and
+  pushes into an array literal.
 - **14.15 (done) — the field builder fills its map in place.** With the access
   and the dispatch cached, the remaining cost of `classes` was **construction**:
   a two-field instance cost 65 ns, of which 30 were the two `SETTABLE` calls --
