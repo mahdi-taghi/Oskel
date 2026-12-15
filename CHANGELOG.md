@@ -21,6 +21,18 @@ may change between minor versions.
   `Files`, `isCore` includes it, and `builtin_catalogue` now requires the module
   to implement those names, so a builtin added to the VM or the x86-64 backend
   without a WASM body fails the suite instead of trapping at run time.
+- **`FormField` validation states.** `withRequired(true)` appends `*` to the
+  label, `withHelp(text)` adds a hint below the child and `withError(text)`
+  replaces it with a validation message; `clearError()` removes it and
+  `hasError()` reports it. The label keeps its size and colour across the
+  rebuild, and the hint and error use their own muted and red defaults. Fixture:
+  `tests/native_build_ui_form_field.oskl` (VM, AOT and WASM).
+- **The diagnostic `code` reaches the editor.** `oskel_frontend_check` now
+  carries the file name and the diagnostic `code` in its JSON
+  (`{ok, file, diagnostics:[{file, severity, line, col, code, message}]}`), and
+  both language servers (`_diagnostic` in the Oskel server and `diagnostic` in
+  the C++ one) set `Diagnostic.code`, so an editor on the LSP sees the same
+  stable code an editor on `oskel -c --json` does.
 - **arm64: `repeat` and `reversed`.** `s.repeat(n)` copies the text `n` times
   (a negative count and a result over 64 MiB fail like the VM; an empty receiver
   or a zero count is `""`), and `s.reversed()` reverses the code points, not the
@@ -89,6 +101,12 @@ may change between minor versions.
   intersection. Fixtures: `tests/native_build_ui_virtual_list.oskl`,
   `oskel.build_binary_ui_virtual_list` and
   `oskel.build_wasm_ui_virtual_list`.
+- **`std.ui`: sibling z-order.** `Component.withZIndex(n)` orders a child
+  inside its layout: a higher value paints later and wins the pointer, and equal
+  values keep insertion order. It applies to `Overlay`, `StackLayout`, `Column`,
+  `Row` and every `Layout` subclass, so a modal can sit above a toast without
+  depending on insertion order. Fixture:
+  `tests/native_build_ui_z_order.oskl` (VM, AOT and WASM).
 - **`std.ui`: virtualized `Table` and culled `TreeView`.**
   `Table.withRowBuilder(count, builder)` builds one cell array per visible row,
   and both `Table` and `TreeView` paint only the rows inside their `Scroll`
@@ -97,6 +115,15 @@ may change between minor versions.
   Fixtures: `tests/native_build_ui_virtual_views.oskl`,
   `oskel.build_binary_ui_virtual_views` and
   `oskel.build_wasm_ui_virtual_views`.
+
+- **`std.ui`: event routing and bubbling.** `Component.on(kind, fn)` installs a
+  handler and `off` removes it; a pointer event captures from the root to the
+  hit widget, runs the target, then bubbles back. `Event.stopPropagation()` ends
+  the walk and `preventDefault()` marks it handled, and `ui.dispatch` routes a
+  custom kind. `pointerdown`, `pointerup`, `pointermove`, `click` and `wheel`
+  are dispatched automatically; `keyDown` routes a `keydown` from the focused
+  widget to the root, and a handler's `preventDefault` suppresses the window's
+  own action. Fixture: `tests/native_build_ui_events.oskl` (VM, AOT and WASM).
 
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
@@ -108,6 +135,14 @@ may change between minor versions.
   `tests/check_xml_interop.py` compares the tree and the serialisation with
   Python's `xml.etree`.
 
+- **Widget queries and `scrollIntoView`.** `Component.withId(id)` names a
+  widget, `ui.findById` reads it back, and `ui.find`/`ui.findAll` search the
+  tree by predicate or `type()`. The walk covers `children`, `child`, `overlay`
+  and `menuBar`, so a popup is part of the query. `ui.scrollIntoView(root,
+  target)` moves every ancestor `Scroll`, inner first, until the widget is
+  visible and reports whether an offset changed. Fixture:
+  `tests/native_build_ui_query.oskl` (VM, AOT and WASM).
+
 - **`codegen_test` executes the `ucomisd`, all-register `push`/`pop` and
   x87 paths.** The byte-exact encodings were already pinned; the new cases run
   the emitted code: `ucomisd` + `setp` reports a NaN through PF, `push`/`pop`
@@ -116,6 +151,16 @@ may change between minor versions.
   `jne`) matches `std::fmod` across one reduction, an exact multiple, a
   negative dividend, a multi-`fprem` pair and a 1e300 dividend (BACKLOG §19
   #15).
+
+- **Accessibility semantics.** `ui.accessibility(root)` returns the semantic
+  tree in paint order: one entry per meaningful widget with its role, label,
+  current value, `disabled`/`focused` state and window-relative bounds. Standard
+  widgets get their role automatically (`Button` is a `button`, `TextField` a
+  `textbox`, `Slider` a `slider`, `Table` a `table`, ...), and
+  `Component.withAccessibility(role, label)` overrides both fields. A widget
+  with no role is decorative and stays out, so the tree carries only what a
+  screen reader needs. Fixture: `tests/native_build_ui_accessibility.oskl` (VM,
+  AOT and WASM).
 
 - **`oskeldoc`: the generated `docs/std` tree, HTML tables and nested lists, and
   a `.oskc` mode (BACKLOG §20 #23).** The standard library is now documented by

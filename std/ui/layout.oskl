@@ -306,10 +306,14 @@ class Layout extends Component {
     return self;
   }
 
+  fn _paintOrder(): array {
+    return internal.paintOrder(self.children);
+  }
+
   /** Appends the widget's display-list commands to `out`. */
   fn collect(out: array) {
-    for child in self.children {
-      child.collect(out);
+    for index in self._paintOrder() {
+      self.children[index].collect(out);
     }
   }
 
@@ -318,11 +322,14 @@ class Layout extends Component {
     if (!internal.contains(self, x, y)) {
       return nil;
     }
-    for child in self.children {
-      let hit = child.hitTest(x, y);
+    let order = self._paintOrder();
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let hit = self.children[order[position]].hitTest(x, y);
       if (hit != nil) {
         return hit;
       }
+      position = position - 1;
     }
     return nil;
   }
@@ -770,12 +777,14 @@ class StackLayout extends Layout {
   }
 
   fn _childFor(target: any): any {
-    var i = len(self.children) - 1;
-    while (i >= 0) {
-      if (self.children[i].hitTest(target.x, target.y) == target) {
-        return self.children[i];
+    let order = self._paintOrder();
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let child = self.children[order[position]];
+      if (child.hitTest(target.x, target.y) == target) {
+        return child;
       }
-      i = i - 1;
+      position = position - 1;
     }
     return nil;
   }
@@ -785,13 +794,14 @@ class StackLayout extends Layout {
     if (!internal.contains(self, x, y)) {
       return nil;
     }
-    var i = len(self.children) - 1;
-    while (i >= 0) {
-      let hit = self.children[i].hitTest(x, y);
+    let order = self._paintOrder();
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let hit = self.children[order[position]].hitTest(x, y);
       if (hit != nil) {
         return hit;
       }
-      i = i - 1;
+      position = position - 1;
     }
     return nil;
   }
@@ -929,12 +939,14 @@ class Overlay extends Layout {
   }
 
   fn _childFor(target: any): any {
-    var i = len(self.children) - 1;
-    while (i >= 0) {
-      if (self.children[i].hitTest(target.x, target.y) == target) {
-        return self.children[i];
+    let order = self._paintOrder();
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let child = self.children[order[position]];
+      if (child.hitTest(target.x, target.y) == target) {
+        return child;
       }
-      i = i - 1;
+      position = position - 1;
     }
     return nil;
   }
@@ -944,13 +956,14 @@ class Overlay extends Layout {
     if (!internal.contains(self, x, y)) {
       return nil;
     }
-    var i = len(self.children) - 1;
-    while (i >= 0) {
-      let hit = self.children[i].hitTest(x, y);
+    let order = self._paintOrder();
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let hit = self.children[order[position]].hitTest(x, y);
       if (hit != nil) {
         return hit;
       }
-      i = i - 1;
+      position = position - 1;
     }
     return nil;
   }
