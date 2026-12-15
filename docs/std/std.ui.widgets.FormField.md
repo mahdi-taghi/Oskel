@@ -7,7 +7,9 @@
 ### `FormField`
 
 A labelled form row: a 12 px label above its child with a 6 px gap.
-`withGap` changes the gap; it is a plain container and takes no focus.
+`withGap` changes the gap; `withRequired` marks the label, `withHelp` adds a
+hint below the child and `withError` replaces the hint with a validation
+message. It is a plain container and takes no focus.
 
 **Fields**
 
@@ -37,6 +39,14 @@ A labelled form row: a 12 px label above its child with a 6 px gap.
 - `children: array`
 - `label: string`
 - `content`
+- `helpText: string`
+- `errorText: string`
+- `required: bool`
+- `labelSize: int`
+- `labelColor: int`
+- `messageSize: int`
+- `helpColor: int`
+- `errorColor: int`
 
 **Methods**
 
@@ -125,4 +135,24 @@ Returns the field with `size` label size.
 #### `withLabelColor(color: int)`
 
 Returns the widget with `color` label colour.
+
+#### `withRequired(required: bool)`
+
+Returns the field marked as required; the label gains a trailing `*`.
+
+#### `withHelp(message: string)`
+
+Returns the field with `message` as its hint below the child.
+
+#### `withError(message: string)`
+
+Returns the field with `message` as its validation error.
+
+#### `clearError()`
+
+Returns the field with its validation error removed.
+
+#### `hasError(): bool`
+
+Returns whether the field currently shows a validation error.
 
