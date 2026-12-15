@@ -31,7 +31,7 @@ new runtime type, opcode or builtin, so the VM, a native binary (`oskel build`)
 and a WebAssembly module behave identically. The concurrent pair is plain Oskel
 over `std.thread`, so it runs on the VM and a hosted AOT image, not on a
 freestanding or WebAssembly destination. `tests/native_build_collection_classes.oskl`
-and `tests/157_std_collection_advanced.oskl` compare the compiled engines and
+and `tests/158_std_collection_advanced.oskl` compare the compiled engines and
 `tests/153_std_collection_classes.oskl` covers the VM behavior and the panic
 paths. The concurrent pair has its own hosted fixture,
 `tests/native_build_concurrent_collections.oskl`.

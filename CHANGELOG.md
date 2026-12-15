@@ -17,7 +17,7 @@ may change between minor versions.
   adjacency, BFS, DFS, components, topological order and Dijkstra.
   `ConcurrentMap` and `BlockingQueue` live in `std.collections.concurrent` and
   are hosted-only because they use `std.thread`. Fixtures:
-  `tests/157_std_collection_advanced.oskl`,
+  `tests/158_std_collection_advanced.oskl`,
   `tests/native_build_concurrent_collections.oskl` and
   `examples/collections_stdlib.oskl`.
 - **Form-wide validation.** `FormField.withValidator(check)` installs a

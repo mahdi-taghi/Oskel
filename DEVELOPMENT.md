@@ -622,7 +622,7 @@ previous one.
   which imports `std.thread` and is therefore hosted-only. See
   `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
   `tests/153_std_collection_classes.oskl`,
-  `tests/157_std_collection_advanced.oskl`, the AOT/WASM fixture
+  `tests/158_std_collection_advanced.oskl`, the AOT/WASM fixture
   `tests/native_build_collection_classes.oskl` and the hosted fixture
   `tests/native_build_concurrent_collections.oskl`.
 - **Standard library: `std.strings`** — **done**: a pure-Oskel module of text
