@@ -9294,6 +9294,14 @@ void emitMapCloneMethod(CodeGen& cg, CodeGen::Label label, const CollectionEnv& 
   cg.testReg(Rax);
   cg.jcc(Jcc::Eq, oom);
   cg.movReg(Rdx, Rax);
+  // `clone` answers a plain map: the VM and the WebAssembly backend copy the
+  // entries and nothing else, so a clone of an instance loses its class and its
+  // methods. `oskel_map_copy` keeps both for the method-table write, which is
+  // why the clone has to drop them again -- without this, `type(p.clone())`
+  // answered the class in an image and "map" on the VM.
+  cg.xorReg(R10, R10);
+  cg.movToMem(Rdx, kTableClassNameOffset, R10);
+  cg.movToMem(Rdx, kTableMethodsOffset, R10);
   cg.movImm(Rax, kTagMap);
   cg.addImm32(Rsp, 16);
   cg.pop(R12);
