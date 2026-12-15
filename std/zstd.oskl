@@ -651,21 +651,21 @@ fn _readHuffman(data: array, start: int, end: int): map {
     let parsed = _fseTable(data, pos, 6);
     let table = parsed.table;
     let br = _bstart(data, parsed.next, streamEnd);
-    var state1 = _bget(br, table.log);
-    var state2 = _bget(br, table.log);
+    var state1 = _bgetM(br, table.log);
+    var state2 = _bgetM(br, table.log);
     var next1 = true;
     while (len(weights) < 255 && !_bdone(br)) {
       if (next1) {
         weights.push(table.symbols[state1]);
-        state1 = table.newState[state1] + _bget(br, table.nbBits[state1]);
+        state1 = table.newState[state1] + _bgetM(br, table.nbBits[state1]);
         next1 = false;
       } else {
         weights.push(table.symbols[state2]);
-        state2 = table.newState[state2] + _bget(br, table.nbBits[state2]);
+        state2 = table.newState[state2] + _bgetM(br, table.nbBits[state2]);
         next1 = true;
       }
     }
-    if (len(weights) < 255) {
+    if (br.byte >= br.start && len(weights) < 255) {
       weights.push(table.symbols[next1 ? state1 : state2]);
       if (len(weights) < 255) {
         weights.push(table.symbols[next1 ? state2 : state1]);

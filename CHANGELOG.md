@@ -10,7 +10,6 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
-<<<<<<< HEAD
 - **A UI tutorial, and the gate that keeps its example compiling.**
   `docs/tutorial-ui.md` builds `examples/ui/hello.oskl` -- a 42-line window with
   a heading, two lines of text and a button that counts its clicks -- line by
@@ -25,7 +24,16 @@ may change between minor versions.
   freestanding), so nothing compiled them; `oskel.check_ui_examples` now runs
   `oskel -c` over all of them on every platform.
 
-=======
+- **`std.collections`: AVL trees, graphs and thread-safe collections.**
+  `SortedSet`/`SortedMap` now use an AVL tree, so insertion, removal and lookup
+  are `O(log n)`; `TreeSet`/`TreeMap` are their conventional spellings.
+  `SortedBag`/`TreeBag` add an ordered multiset. `Graph`/`Digraph` cover
+  adjacency, BFS, DFS, components, topological order and Dijkstra.
+  `ConcurrentMap` and `BlockingQueue` live in `std.collections.concurrent` and
+  are hosted-only because they use `std.thread`. Fixtures:
+  `tests/158_std_collection_advanced.oskl`,
+  `tests/native_build_concurrent_collections.oskl` and
+  `examples/collections_stdlib.oskl`.
 - **WebAssembly: the file surface.** `std.fs` and `std.fs.dir` now build and run
   on the WebAssembly backend: the 16 `readFile`/`writeFile`/`fileExists`/`fs*`
   builtins are lowered and reach the host through `oskel.fs*` imports. The Node
@@ -37,7 +45,6 @@ may change between minor versions.
   `Files`, `isCore` includes it, and `builtin_catalogue` now requires the module
   to implement those names, so a builtin added to the VM or the x86-64 backend
   without a WASM body fails the suite instead of trapping at run time.
->>>>>>> origin/docs/close-backlog-20-22
 - **Form-wide validation.** `FormField.withValidator(check)` installs a
   callback that receives the child and answers `""` when it passes or the
   message to show; `FormField.validate()` runs it and shows or clears the
