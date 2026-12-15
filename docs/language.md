@@ -4723,15 +4723,20 @@ The stateful collections live in their own **class modules** (§18.6), so each
 import binds the class itself and the facade re-exports it:
 
 ```oskel
+import std.collections.ArrayList;     // ArrayList(...)
 import std.collections.Stack;         // Stack(...)
 import std.collections.Queue;         // Queue(...)
 import std.collections.Deque;
 import std.collections.Set;
+import std.collections.HashSet;
+import std.collections.LinkedHashSet;
 import std.collections.Bag;
 import std.collections.PriorityQueue;
 import std.collections.LruCache;
 import std.collections.RingBuffer;
 import std.collections.LinkedList;
+import std.collections.HashMap;
+import std.collections.LinkedHashMap;
 import std.collections.SortedSet;
 import std.collections.TreeSet;
 import std.collections.SortedMap;
@@ -4764,12 +4769,17 @@ must not import the concurrent facade.
 | `Stack()` | LIFO | `push`, `pop`, `popOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
 | `Queue()` | FIFO | `enqueue`/`push`, `dequeue`, `dequeueOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
 | `Deque()` | double-ended | `pushFront`, `pushBack`, `popFront`, `popBack`, `popFrontOr`, `popBackOr`, `peekFront`, `peekBack`, `peekFrontOr`, `peekBackOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `ArrayList()` | dynamic array | `add`, `addAll`, `get`, `getOr`, `set`, `insertAt`, `insertAll`, `removeAt`, `remove`, `indexOf`, `lastIndexOf`, `contains`, `first`, `firstOr`, `last`, `lastOr`, `slice`, `subList`, `sort`, `sorted`, `reverse`, `reversed`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
 | `Set()` | unique, insertion-ordered | `add`, `addAll`, `remove`, `contains`, `size`, `isEmpty`, `clear`, `toArray`, `each`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals` |
+| `HashSet()` | `Set` under the conventional name | the `Set` surface |
+| `LinkedHashSet()` | explicit insertion-ordered `Set` | the `Set` surface |
 | `Bag()` | multiset | `add`, `addN`, `count`, `contains`, `remove`, `removeAll`, `size`, `uniqueSize`, `isEmpty`, `clear`, `toArray`, `unique`, `toMap`, `each` |
 | `PriorityQueue(less)` | binary heap | `push`, `pushAll`, `pop`, `popOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
 | `LruCache(capacity)` | bounded LRU | `put`, `get`, `getOr`, `peek`, `has`, `remove`, `size`, `capacity`, `isEmpty`, `clear`, `keys`, `values`, `entries`, `leastRecent`, `mostRecent` |
 | `RingBuffer(capacity)` | fixed circular buffer | `write`, `read`, `readOr`, `peek`, `peekOr`, `size`, `capacity`, `isEmpty`, `isFull`, `contains`, `clear`, `toArray`, `each` |
 | `LinkedList()` | doubly linked list | `pushFront`, `pushBack`, `popFront`, `popBack`, `popFrontOr`, `popBackOr`, `peekFront`, `peekBack`, `peekFrontOr`, `peekBackOr`, `insertAt`, `removeAt`, `remove`, `indexOf`, `contains`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
+| `HashMap()` | hash map | `put`, `putIfAbsent`, `replace`, `putAll`, `get`, `getOr`, `has`, `containsKey`, `containsValue`, `remove`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each` |
+| `LinkedHashMap()` | insertion-ordered hash map | the `HashMap` surface |
 | `SortedSet(less)` | comparator-ordered set | `add`, `addAll`, `remove`, `contains`, `first`, `firstOr`, `last`, `lastOr`, `between`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `size`, `isEmpty`, `clear`, `toArray`, `each`, `height` |
 | `SortedMap(less)` | comparator-ordered map | `put`, `get`, `getOr`, `has`, `remove`, `firstKey`, `lastKey`, `firstEntry`, `lastEntry`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each`, `height` |
 | `TreeSet(less)` | AVL-ordered set | the `SortedSet` surface plus `height`; insertion, removal and lookup are `O(log n)` |
@@ -7635,8 +7645,9 @@ class module 'std.io.StringReader' must export exactly one public name 'StringRe
 A class module's module table is not part of its public surface: the class is the
 only export. The module body still runs once, like any other module. A private
 helper (`_helper`) stays reachable from the class methods but is never exported.
-The collection classes in §12.12 (`std.collections.Stack`, `Queue`, `Deque`,
-`Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`,
+The collection classes in §12.12 (`std.collections.ArrayList`, `Stack`,
+`Queue`, `Deque`, `Set`/`HashSet`/`LinkedHashSet`, `Bag`, `PriorityQueue`,
+`LruCache`, `RingBuffer`, `LinkedList`, `HashMap`/`LinkedHashMap`,
 `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`, `SortedBag`/`TreeBag`,
 `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph`, `Digraph`) are class
 modules too. The thread-safe pair lives in `std.collections.concurrent`.

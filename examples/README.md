@@ -240,7 +240,7 @@ Smaller programs, each focused on one area.
 | `json.oskl` | The `std.json` standard library: parsing, serializing and the value mapping. |
 | `datetime.oskl` | The `std.datetime` standard library: dates, times, the Unix epoch, ISO-8601 and the clock. |
 | `path.oskl` | The `std.path` standard library: joining, splitting and normalising filesystem paths. |
-| `collections_stdlib.oskl` | The `std.collections` standard library: the array helpers (mapping, filtering, folding, grouping, sorting) and the collection classes (`Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`, `SortedBag`/`TreeBag`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph`, `Digraph`), over a small data set. The thread-safe `ConcurrentMap`/`BlockingQueue` pair is documented in `docs/collections.md` and has its own hosted fixture. |
+| `collections_stdlib.oskl` | The `std.collections` standard library: the array helpers (mapping, filtering, folding, grouping, sorting) and the collection classes (`ArrayList`, `Stack`, `Queue`, `Deque`, `Set`/`HashSet`/`LinkedHashSet`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`, `HashMap`/`LinkedHashMap`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`, `SortedBag`/`TreeBag`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph`, `Digraph`), over a small data set. The thread-safe `ConcurrentMap`/`BlockingQueue` pair is documented in `docs/collections.md` and has its own hosted fixture. |
 | `wordcount.oskl` | A map-based frequency count. |
 | `full.oskl` | A single program that touches most features; prints `full_example_output.txt`. |
 
