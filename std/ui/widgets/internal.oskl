@@ -45,6 +45,65 @@ fn inheritViewport(parent: any, child: any): void {
   _ = child.withVisibleRange(parent.visibleY, parent.visibleH);
 }
 
+// The default advance used when no renderer supplies a font metric.
+fn fixedAdvance(text: string, size: int): int {
+  return int(len(text) * size * 0.6);
+}
+
+// Splits `content` into lines no wider than `maxWidth`. Explicit newlines stay
+// hard breaks; a word wider than the line is split between characters so it
+// never overflows.
+fn wrapText(content: string, size: int, maxWidth: int, measure: function): array {
+  let lines = [];
+  for paragraph in content.split("\n") {
+    if (paragraph == "") {
+      lines[len(lines)] = "";
+      continue;
+    }
+    var current = "";
+    for word in paragraph.split(" ") {
+      if (word == "") {
+        continue;
+      }
+      let candidate = current == "" ? word : current + " " + word;
+      if (measure(candidate, size) <= maxWidth) {
+        current = candidate;
+        continue;
+      }
+      if (current != "") {
+        lines[len(lines)] = current;
+        current = "";
+      }
+      if (measure(word, size) <= maxWidth) {
+        current = word;
+        continue;
+      }
+      var piece = "";
+      for ch in word {
+        let next = piece + ch;
+        if (piece != "" && measure(next, size) > maxWidth) {
+          lines[len(lines)] = piece;
+          piece = ch;
+        } else {
+          piece = next;
+        }
+      }
+      current = piece;
+    }
+    if (current != "") {
+      lines[len(lines)] = current;
+    }
+  }
+  if (len(lines) == 0) {
+    lines[len(lines)] = "";
+  }
+  return lines;
+}
+
+fn contains(node: any, x: int, y: int): bool {
+  return x >= node.x && x < node.x + node.w && y >= node.y && y < node.y + node.h;
+}
+
 // The children a widget query descends through: a container's `children`, a
 // single-child widget's `child`, and a `Window`'s overlay and menu bar.
 fn _widgetChildren(node: any): array {
@@ -153,65 +212,6 @@ fn scrollIntoView(root: any, target: any): bool {
     index = index - 1;
   }
   return changed;
-}
-
-// The default advance used when no renderer supplies a font metric.
-fn fixedAdvance(text: string, size: int): int {
-  return int(len(text) * size * 0.6);
-}
-
-// Splits `content` into lines no wider than `maxWidth`. Explicit newlines stay
-// hard breaks; a word wider than the line is split between characters so it
-// never overflows.
-fn wrapText(content: string, size: int, maxWidth: int, measure: function): array {
-  let lines = [];
-  for paragraph in content.split("\n") {
-    if (paragraph == "") {
-      lines[len(lines)] = "";
-      continue;
-    }
-    var current = "";
-    for word in paragraph.split(" ") {
-      if (word == "") {
-        continue;
-      }
-      let candidate = current == "" ? word : current + " " + word;
-      if (measure(candidate, size) <= maxWidth) {
-        current = candidate;
-        continue;
-      }
-      if (current != "") {
-        lines[len(lines)] = current;
-        current = "";
-      }
-      if (measure(word, size) <= maxWidth) {
-        current = word;
-        continue;
-      }
-      var piece = "";
-      for ch in word {
-        let next = piece + ch;
-        if (piece != "" && measure(next, size) > maxWidth) {
-          lines[len(lines)] = piece;
-          piece = ch;
-        } else {
-          piece = next;
-        }
-      }
-      current = piece;
-    }
-    if (current != "") {
-      lines[len(lines)] = current;
-    }
-  }
-  if (len(lines) == 0) {
-    lines[len(lines)] = "";
-  }
-  return lines;
-}
-
-fn contains(node: any, x: int, y: int): bool {
-  return x >= node.x && x < node.x + node.w && y >= node.y && y < node.y + node.h;
 }
 
 fn push(out: array, kind: string, x: int, y: int, w: int, h: int, color: int, content: string, size: int): void {
