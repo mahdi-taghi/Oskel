@@ -51,8 +51,8 @@ class Column extends Component {
 
   /** Appends the widget's display-list commands to `out`. */
   fn collect(out: array) {
-    for child in self.children {
-      child.collect(out);
+    for index in internal.paintOrder(self.children) {
+      self.children[index].collect(out);
     }
   }
 
@@ -61,11 +61,14 @@ class Column extends Component {
     if (!internal.contains(self, x, y)) {
       return nil;
     }
-    for child in self.children {
-      let hit = child.hitTest(x, y);
+    let order = internal.paintOrder(self.children);
+    var position = len(order) - 1;
+    while (position >= 0) {
+      let hit = self.children[order[position]].hitTest(x, y);
       if (hit != nil) {
         return hit;
       }
+      position = position - 1;
     }
     return nil;
   }

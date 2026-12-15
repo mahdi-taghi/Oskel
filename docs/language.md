@@ -4997,10 +4997,11 @@ absolute against the current directory and normalises it.
 
 **Engine support.** Both surfaces are implemented by the VM and by
 `oskel build` on every target with a file system: freestanding Linux, Windows
-(PE/kernel32) and the hosted modes. A bare-metal image has no file system, so
-`oskel build` rejects a used `fs*` builtin by name. WebAssembly builds seed
-every `fs*` name as a trapping builtin, so a call fails at run time with the
-backend's "not supported" message.
+(PE/kernel32) and the hosted modes. The WebAssembly backend reaches them through
+the host's file imports (the Node runner's `node:fs` and WASI preopens); a host
+without a file system, such as a browser, reports `the host does not provide a
+file system`. A bare-metal image has no file system, so `oskel build` rejects a
+used `fs*` builtin by name.
 
 Paths are UTF-8 and are handed to the OS as NUL-terminated C strings, so an
 embedded NUL is a runtime error. `File` owns its handle and `close` is

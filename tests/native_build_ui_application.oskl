@@ -433,6 +433,43 @@ fn testTooltip(): void {
   _ = tooltip.hide();
   ui.layout(root, 300, 200);
   assertEq(len(ui.commands(tooltip)), 0);
+
+  // An anchored tooltip centers above its anchor, flips below when the top
+  // overflows, clamps to the right edge and starts below on request.
+  let anchored = ui.Tooltip("Anchored").withAnchor([100, 100, 40, 20], 6);
+  let anchoredRoot = ui.Window("Anchored", 300, 200, ui.Text("body", 14));
+  _ = anchoredRoot.withOverlay(anchored, 0, 0);
+  ui.layout(anchoredRoot, 300, 200);
+  _ = anchored.show();
+  ui.layout(anchoredRoot, 300, 200);
+  assertEq(anchored.y + anchored.h + 6, 100);
+  assertEq(anchored.x, 100 + 20 - anchored.w / 2);
+
+  _ = anchored.withAnchor([100, 4, 40, 20], 6);
+  ui.layout(anchoredRoot, 300, 200);
+  assertEq(anchored.y, 4 + 20 + 6);
+
+  _ = anchored.withAnchor([295, 100, 10, 20], 6);
+  ui.layout(anchoredRoot, 300, 200);
+  assertEq(anchored.x + anchored.w, 300);
+
+  _ = anchored.withAnchor([100, 100, 40, 20], 6).withPlacement("bottom");
+  ui.layout(anchoredRoot, 300, 200);
+  assertEq(anchored.y, 100 + 20 + 6);
+
+  _ = anchored.withAnchor([100, 190, 40, 10], 6);
+  ui.layout(anchoredRoot, 300, 200);
+  assertEq(anchored.y, 190 - 6 - anchored.h);
+
+  let hover = ui.Button("Hover", nil);
+  let widgetTip = ui.Tooltip("Widget").withAnchor(hover, 6);
+  let widgetRoot = ui.Window("Widget", 300, 200, ui.Column(0, [hover]));
+  _ = widgetRoot.withOverlay(widgetTip, 0, 0);
+  ui.layout(widgetRoot, 300, 200);
+  _ = widgetTip.show();
+  ui.layout(widgetRoot, 300, 200);
+  assertEq(widgetTip.y, hover.y + hover.h + 6);
+  assertEq(widgetTip.x, hover.x + hover.w / 2 - widgetTip.w / 2);
 }
 
 fn testApplicationTheme(): void {

@@ -414,13 +414,14 @@ what is not true rather than reporting it as a caveat:
   a program runs on the other engine (the WebAssembly backend seeds a missing
   name as a trapping closure, a run-time failure on Node and WASI alone). The
   table gives each name a family that says *why* a destination lacks it:
-  `Core` (all three), `Files`, `Threads`, `Loader`, `Errno` (hosted surfaces
+  `Core` (all three engines), `Files` (WebAssembly reaches it through the
+  host's file imports), `Threads`, `Loader`, `Errno` (hosted surfaces
   WebAssembly has none of) and `HostAddress` (`cstrAt`, which dereferences a raw
   address and is meaningless in linear memory). The x86-64 backend's bare-metal
   and freestanding rejection loops read their names from
   `namesOf<Family>()`, and `tests/check_builtin_catalogue.cmake` (CTest
   `builtin_catalogue`) verifies that the VM and the x86-64 backend implement
-  every name and the WebAssembly backend exactly the `Core` ones -- and that no
+  every name and the WebAssembly backend exactly `Core` + `Files` -- and that no
   engine has a name the table does not declare.
 - **The runtime's text has one owner: `include/native/messages.h`.** A runtime
   error is observable through `pcall`, so the three engines must word the same
@@ -2063,14 +2064,29 @@ corpus are clean.
   `oskel.fail(ptr, len)`, `oskel.time() -> i64`, `oskel.clock() -> f64`,
   `oskel.sleep(ms)` (the async timer's park; `$wait([], ms)` calls it),
   `oskel.input(promptPtr, promptLen) -> i32`, `oskel.argc() -> i32`,
-  `oskel.arg(index) -> i32`, `oskel.pcall(...) -> i32` and
-  `pow`/`sin`/`cos`/`tan`/`log`/`exp`. It exports `_start`, `memory`,
+  `oskel.arg(index) -> i32`, `oskel.pcall(...) -> i32`, the `oskel.fs*` family
+  and `pow`/`sin`/`cos`/`tan`/`log`/`exp`. It exports `_start`, `memory`,
   `__oskel_invoke` and `__oskel_alloc`. `input` and `args` allocate their
   string blocks through `__oskel_alloc`; 0 from `input` is end of input, which
   the runtime maps to `nil`, while an empty line is `""`.
   `hosts/wasm/oskel_host.mjs` is the portable host; `tests/run_wasm.cjs` is its
   Node CLI and `hosts/wasm/wasi.mjs` maps the same surface onto
   `wasi_snapshot_preview1`. The tests are skipped where Node is absent.
+- The file family is lowered too (`readFile`, `writeFile`, `fileExists` and
+  the thirteen `fs*` names): the module owns the argument checks, the string
+  boxing and the error wording, and the host only moves paths, descriptors and
+  bytes. The host surface is `open`/`read`/`write`/`seek`/`close`/`remove`/
+  `rename`/`mkdir`/`rmdir`/`list`/`stat`/`cwd`/`chdir`, supplied as
+  `options.fs`: `hosts/wasm/node_fs.mjs` maps it onto `node:fs` (tracking the
+  position itself, because Node has positional reads rather than `lseek`) and
+  `createWasiFs` maps it onto `path_open`/`fd_read`/`fd_seek`/`fd_readdir`/
+  `path_filestat_get` over the preopens, with a virtual `cwd` because WASI has
+  no `chdir`. A host without one (the browser demo) raises
+  `the host does not provide a file system` from the import, so the module
+  still instantiates. `tests/native_build_wasm_fs.oskl` runs the same program
+  on the VM and the module and compares them byte for byte under both hosts
+  (`oskel.build_wasm_fs`, `oskel.build_wasm_fs_wasi`); it is out of the VM glob
+  because each harness run already uses the VM as its reference.
 - `pcall` is a host trampoline, not a WASM exception. The builtin builds the
   argument window and calls `oskel.pcall`; the host calls `__oskel_invoke`
   inside a `try`. A runtime error reaches it through `oskel.fail`, so only the

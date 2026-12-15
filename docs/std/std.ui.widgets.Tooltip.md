@@ -8,8 +8,11 @@
 
 A small floating label. Build it, place it through
 `Window.withOverlay(tooltip, x, y)` and toggle `show()`/`hide()` from the
-owner's hover state. `withTimeout(ms)` makes `show()` expire automatically
-through `ui.tickAnimations(root)`. It never takes focus or pointer events.
+owner's hover state. `withAnchor(widgetOrRect, gap)` places it above that
+anchor and flips it below or clamps it to the viewport when the preferred
+side does not fit; `withPlacement("bottom")` starts below instead.
+`withTimeout(ms)` makes `show()` expire automatically through
+`ui.tickAnimations(root)`. It never takes focus or pointer events.
 
 **Fields**
 
@@ -17,10 +20,13 @@ through `ui.tickAnimations(root)`. It never takes focus or pointer events.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -29,6 +35,8 @@ through `ui.tickAnimations(root)`. It never takes focus or pointer events.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `message: string`
@@ -41,6 +49,9 @@ through `ui.tickAnimations(root)`. It never takes focus or pointer events.
 - `background: int`
 - `color: int`
 - `borderColor: int`
+- `anchor: any`
+- `gap: int`
+- `placement: string`
 
 **Methods**
 
@@ -52,17 +63,39 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
-#### `withDisabled(enabled: bool)`
+#### `withAccessibility(role: string, label: string)`
 
-Returns the component with its `disabled` flag set from `enabled`.
+Returns the component with an accessibility role and label.
+
+#### `withDisabled(enabled: bool)`
 
 #### `withFlex(grow: int, shrink: int, basis: int)`
 
 Returns the component with its flex grow, shrink and basis factors set.
 
+#### `withId(id: string)`
+
+Returns the component with `id` as its stable identifier.
+
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -111,6 +144,14 @@ Returns the widget with its padding and font size set.
 #### `withVisible(visible: bool)`
 
 Returns the widget shown or hidden.
+
+#### `withAnchor(anchor: any, gap: int)`
+
+Returns the widget anchored to `anchor` (a widget or `[x, y, w, h]`).
+
+#### `withPlacement(placement: string)`
+
+Returns the widget preferring `top` or `bottom` around its anchor.
 
 #### `withTimeout(ms: int)`
 

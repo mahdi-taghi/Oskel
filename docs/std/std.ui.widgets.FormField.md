@@ -7,7 +7,9 @@
 ### `FormField`
 
 A labelled form row: a 12 px label above its child with a 6 px gap.
-`withGap` changes the gap; it is a plain container and takes no focus.
+`withGap` changes the gap; `withRequired` marks the label, `withHelp` adds a
+hint below the child and `withError` replaces the hint with a validation
+message. It is a plain container and takes no focus.
 
 **Fields**
 
@@ -15,10 +17,13 @@ A labelled form row: a 12 px label above its child with a 6 px gap.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -27,12 +32,23 @@ A labelled form row: a 12 px label above its child with a 6 px gap.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
+- `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
 - `gap: int`
 - `children: array`
 - `label: string`
 - `content`
+- `helpText: string`
+- `errorText: string`
+- `required: bool`
+- `labelSize: int`
+- `labelColor: int`
+- `messageSize: int`
+- `helpColor: int`
+- `errorColor: int`
+- `validator: function`
 
 **Methods**
 
@@ -44,17 +60,39 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
-#### `withDisabled(enabled: bool)`
+#### `withAccessibility(role: string, label: string)`
 
-Returns the component with its `disabled` flag set from `enabled`.
+Returns the component with an accessibility role and label.
+
+#### `withDisabled(enabled: bool)`
 
 #### `withFlex(grow: int, shrink: int, basis: int)`
 
 Returns the component with its flex grow, shrink and basis factors set.
 
+#### `withId(id: string)`
+
+Returns the component with `id` as its stable identifier.
+
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
+
+#### `on(kind: string, handler: function)`
+
+Returns the component with `handler` added for `kind`.
+
+#### `off(kind: string, handler: function)`
+
+Returns the component with `handler` removed from `kind`.
+
+#### `emit(event: any): bool`
+
+Runs this component's handlers for `event`; true when one ran.
 
 #### `withVisibleRange(y: int, h: int)`
 
@@ -103,4 +141,32 @@ Returns the field with `size` label size.
 #### `withLabelColor(color: int)`
 
 Returns the widget with `color` label colour.
+
+#### `withRequired(required: bool)`
+
+Returns the field marked as required; the label gains a trailing `*`.
+
+#### `withHelp(message: string)`
+
+Returns the field with `message` as its hint below the child.
+
+#### `withError(message: string)`
+
+Returns the field with `message` as its validation error.
+
+#### `clearError()`
+
+Returns the field with its validation error removed.
+
+#### `hasError(): bool`
+
+Returns whether the field currently shows a validation error.
+
+#### `withValidator(check: function)`
+
+Returns the field with `check` as its validator.
+
+#### `validate(): bool`
+
+Runs the validator; true when the field passes.
 
