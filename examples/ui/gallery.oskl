@@ -15,6 +15,7 @@ const HEIGHT = 600;
 
 var theme = ui.darkTheme();
 var modal: any = nil;
+var dialogButton: any = nil;
 
 fn openModal(): void {
   if (modal != nil) {
@@ -44,6 +45,8 @@ fn content(): any {
   let activity = ui.Column(theme.spacingSmall, [
   ui.Text("No pending reviews.", theme.fontBody).withColor(theme.muted),
   ]);
+  let button = ui.Button("Open dialog", () => openModal());
+  dialogButton = button;
   return ui.Column(theme.spacingMedium, [
   ui.Text("Application widgets", theme.fontHeading),
   ui.Text("Select, tabs, table, spinner, toast and tooltip on one themed surface.",
@@ -53,7 +56,7 @@ fn content(): any {
   ui.Spinner().withSize(28),
   ui.Text("Syncing", theme.fontSmall).withColor(theme.muted),
   ui.Badge("LIVE"),
-  ui.Button("Open dialog", () => openModal()),
+  button,
   ]),
   ui.Panel(theme.surfaceAlt, 12,
   ui.TabView(["Overview", "Activity"], [overview, activity], 0,
@@ -81,13 +84,14 @@ fn main(): void {
   modal.hide();
 
   let toast = ui.Toast("All changes saved", "success", nil);
-  let tooltip = ui.Tooltip("Opens a themed dialog").show();
-  let root = ui.Window("Oskel Gallery", WIDTH, HEIGHT,
-  ui.Padding(24, content()));
+  let body = ui.Padding(24, content());
+  let tooltip = ui.Tooltip("Opens a themed dialog")
+  .withAnchor(dialogButton, 6).show();
+  let root = ui.Window("Oskel Gallery", WIDTH, HEIGHT, body);
   root.background = theme.background;
   let overlay = ui.Overlay([modal]);
   _ = overlay.add(toast, WIDTH - 300, HEIGHT - 96);
-  _ = overlay.add(tooltip, 410, 108);
+  _ = overlay.add(tooltip, 0, 0);
   _ = root.withOverlay(overlay, 0, 0);
   ui.applyTheme(root, theme);
   modal.scrimColor = 0x66000000;

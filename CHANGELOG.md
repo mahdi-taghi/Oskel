@@ -23,6 +23,17 @@ may change between minor versions.
   a multibyte character and an ideographic space are handled like the VM. The
   trimming image is pinned by `arm64_runtime_test` and matched the VM under
   Unicorn.
+- **WebAssembly: the file surface.** `std.fs` and `std.fs.dir` now build and run
+  on the WebAssembly backend: the 16 `readFile`/`writeFile`/`fileExists`/`fs*`
+  builtins are lowered and reach the host through `oskel.fs*` imports. The Node
+  runner backs them with `node:fs` (`hosts/wasm/node_fs.mjs`) and the WASI
+  adapter with `path_open`/`fd_read`/`fd_seek`/`fd_readdir`/`path_filestat_get`
+  over its preopens, so `tests/native_build_wasm_fs.oskl` produces the VM's
+  output byte for byte on both (`oskel.build_wasm_fs` and
+  `oskel.build_wasm_fs_wasi`). The builtin catalogue records the family as
+  `Files`, `isCore` includes it, and `builtin_catalogue` now requires the module
+  to implement those names, so a builtin added to the VM or the x86-64 backend
+  without a WASM body fails the suite instead of trapping at run time.
 - **Form-wide validation.** `FormField.withValidator(check)` installs a
   callback that receives the child and answers `""` when it passes or the
   message to show; `FormField.validate()` runs it and shows or clears the
@@ -37,6 +48,13 @@ may change between minor versions.
   `hasError()` reports it. The label keeps its size and colour across the
   rebuild, and the hint and error use their own muted and red defaults. Fixture:
   `tests/native_build_ui_form_field.oskl` (VM, AOT and WASM).
+- **Anchored tooltips.** `Tooltip.withAnchor(widgetOrRect, gap)` places the
+  label centered above its anchor, flips it below when the top overflows and
+  clamps it to the viewport; `withPlacement("bottom")` starts below. The
+  position is recomputed on every layout, so a resize or a scroll keeps the
+  tooltip attached. Fixture: `tests/native_build_ui_application.oskl` (VM, AOT
+  and WASM); `examples/ui/gallery.oskl` anchors its tooltip to the dialog
+  button.
 - **The diagnostic `code` reaches the editor.** `oskel_frontend_check` now
   carries the file name and the diagnostic `code` in its JSON
   (`{ok, file, diagnostics:[{file, severity, line, col, code, message}]}`), and
