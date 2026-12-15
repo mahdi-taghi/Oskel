@@ -45,6 +45,7 @@ centre are supported.
 - `margin: int`
 - `width: int`
 - `placement: string`
+- `pauseOnHover: bool`
 
 **Methods**
 
@@ -112,11 +113,11 @@ Appends the widget's display-list commands to `out`.
 
 #### `hitTest(x: int, y: int)`
 
-Returns the deepest interactive widget at `x, y`, or `nil`.
+Returns the stack when `x, y` is inside a visible toast.
 
 #### `setHover(x: int, y: int): bool`
 
-Updates the hover state for `x, y`; true when it changed.
+Updates the hovered toast for `x, y`; true when it changed.
 
 #### `setPressed(x: int, y: int): bool`
 
@@ -153,6 +154,10 @@ Returns the stack with a fixed toast width.
 #### `withPlacement(placement: string)`
 
 Returns the stack placed in a corner or a centre.
+
+#### `withPauseOnHover(enabled: bool)`
+
+Returns the stack pausing countdowns while a toast is hovered.
 
 #### `push(message: string, kind: string, timeout: int): any`
 
