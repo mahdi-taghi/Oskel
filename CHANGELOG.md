@@ -24,6 +24,11 @@ may change between minor versions.
   `lower_test`'s `testSelfLessMethodKeepsTheTableShareable`.
 
 ### Added
+- **`MenuItem` for `Menu`.** A menu row can now be a `MenuItem` with a
+  right-aligned shortcut, an icon glyph, a disabled flag and a check box;
+  strings and `MenuItem` values mix in one menu. `Menu.isItemDisabled`,
+  `isItemCheckable` and `isItemChecked` read the item's own state, and
+  activation toggles it. Fixture: `tests/native_build_ui_application.oskl`.
 
 - **A class's field map is filled in place by a native build.** The
   `$class$fields$Name` builder inserted one constant per field with a

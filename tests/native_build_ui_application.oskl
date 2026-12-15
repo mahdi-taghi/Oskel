@@ -32,6 +32,11 @@ fn findColor(commands: array, color: int): any {
 
 var selectCalls: int = 0;
 var selectValue: int = -1;
+var menuItemPicked: int = -1;
+
+fn onMenuItem(index: int): void {
+  menuItemPicked = index;
+}
 
 fn onSelect(index: int): void {
   selectCalls = selectCalls + 1;
@@ -472,6 +477,44 @@ fn testTooltip(): void {
   assertEq(widgetTip.x, hover.x + hover.w / 2 - widgetTip.w / 2);
 }
 
+fn testMenuItem(): void {
+  let save = ui.MenuItem("Save").withShortcut("Ctrl+S").withIcon("S");
+  let wrap = ui.MenuItem("Word wrap").withChecked(true);
+  let quit = ui.MenuItem("Quit").withDisabled(true);
+  let menu = ui.Menu([
+    ui.MenuItem("Open").withShortcut("Ctrl+O"),
+    save,
+    wrap,
+    quit,
+    "About",
+  ], onMenuItem);
+  let root = ui.Window("Menu", 320, 240, ui.Column(8, [menu]));
+  ui.layout(root, 320, 240);
+  let rows = menu._rows();
+  assertEq(rows[1].label, "Save");
+  assertEq(rows[1].shortcut, "Ctrl+S");
+  assertEq(rows[1].icon, "S");
+  assertEq(rows[4].label, "About");
+  assertEq(menu.isItemDisabled(3), true);
+  assertEq(menu.isItemCheckable(2), true);
+  assertEq(menu.isItemChecked(2), true);
+  assert(!menu.select(3));
+  assert(menu.select(2));
+  assert(menu.activate());
+  assertEq(wrap.checked, false);
+  assertEq(menu.isItemChecked(2), false);
+  assertEq(menuItemPicked, 2);
+  let commands = ui.commands(menu);
+  assertEq(findText(commands, "Ctrl+S").text, "Ctrl+S");
+  assertEq(findText(commands, "S").text, "S");
+  assertEq(findText(commands, "About").text, "About");
+  menu.selected = -1;
+  menu.typeBuffer = "";
+  _ = ui.focusNext(root);
+  assert(ui.insertText(root, "sa"));
+  assertEq(menu.selected, 1);
+}
+
 fn testMenuTypeahead(): void {
   let menu = ui.Menu(["Open", "Save", "Save As", "Close"], nil);
   let root = ui.Window("Menu", 320, 200, ui.Column(8, [menu]));
@@ -522,6 +565,17 @@ fn testMenuBarTypeahead(): void {
   _ = bar.closeMenu();
   assert(ui.insertText(root, "v"));
   assertEq(bar.openIndex, 2);
+
+  let tools = ui.Menu([ui.MenuItem("Settings").withShortcut("Ctrl+,")], nil);
+  let itemBar = ui.MenuBar(["Tools"], [tools]);
+  let itemRoot = ui.Window("MenuBar", 480, 200, ui.Text("body", 14))
+  .withMenuBar(itemBar);
+  ui.layout(itemRoot, 480, 200);
+  _ = ui.focusNext(itemRoot);
+  assert(ui.insertText(itemRoot, "t"));
+  assertEq(itemBar.openIndex, 0);
+  assert(ui.insertText(itemRoot, "set"));
+  assertEq(tools.selected, 0);
 }
 
 fn testToastStack(): void {
@@ -692,6 +746,7 @@ testOverlayArray();
 testOverlayPosition();
 testToast();
 testTooltip();
+testMenuItem();
 testMenuTypeahead();
 testMenuBarTypeahead();
 testToastStack();
