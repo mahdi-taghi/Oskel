@@ -316,8 +316,8 @@ static void testProgram() {
   check(!helloImage.text.empty(), "the hello program lowers to code");
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
-  check(helloImage.externals.size() == 23,
-        "the hello program imports twenty-three libSystem symbols");
+  check(helloImage.externals.size() == 24,
+        "the hello program imports twenty-four libSystem symbols");
   bool hasWrite = false;
   bool hasExit = false;
   bool hasMalloc = false;
@@ -735,6 +735,17 @@ static void testProgram() {
   check(read32(substrExecutable, 12) == 2u, "the substr image is MH_EXECUTE");
   runImage(substrExecutable, "\xC3\xA9llo\n\xC3\xA9ll\nlo\n\nh\xC3\xA9llo\n",
            "string substr matches the VM");
+  const Bytecode chars = compileSource(
+      "let cs = \"h\xC3\xA9llo\".chars();\n"
+      "print(cs[0]);\n"
+      "print(cs[1]);\n"
+      "print(cs[4]);\n"
+      "let a = \"abc\".chars();\n"
+      "print(a[2]);\n");
+  const arm64::Arm64Image charsImage = arm64::lowerArm64Program(chars);
+  const std::vector<std::uint8_t> charsExecutable = linkProgram(charsImage);
+  check(read32(charsExecutable, 12) == 2u, "the chars image is MH_EXECUTE");
+  runImage(charsExecutable, "h\n\xC3\xA9\no\nc\n", "string chars matches the VM");
 #endif
 }
 

@@ -127,6 +127,7 @@ struct Runtime {
   Encoder::Label strReverse;
   Encoder::Label strTrim;
   Encoder::Label strSubstr;
+  Encoder::Label strChars;
   Encoder::Label decodeCodePoint;
   Encoder::Label isSpace;
   Message notCallable;
@@ -2147,6 +2148,118 @@ std::size_t emitStringSubstr(Encoder& e, const Runtime& rt, Encoder::Label label
   return mallocCall;
 }
 
+// x0 = receiver -> (x0 tag, x1 payload = AotArray*). One string per code point.
+std::size_t emitStringChars(Encoder& e, const Runtime& rt, Encoder::Label label) {
+  std::size_t mallocCall = 0;
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.stpPre(25, 26, 31, -2);
+  e.stpPre(27, 28, 31, -2);
+  e.movReg(19, 0);
+  e.ldrUoff(20, 19, 0);  // len
+  e.addImm(21, 19, static_cast<std::uint32_t>(kAotStringDataOffset));
+  // count code points
+  e.movz(22, 0);
+  e.movz(9, 0);
+  Encoder::Label w1 = e.newLabel();
+  Encoder::Label w1d = e.newLabel();
+  e.bind(w1);
+  e.cmpReg(9, 20);
+  e.bCond(Encoder::Ge, w1d);
+  e.addReg(10, 21, 9);
+  e.ldrb(11, 10, 0);
+  e.movz(12, 0xC0);
+  e.andReg(11, 11, 12);
+  e.cmpImm(11, 0x80);
+  Encoder::Label cont = e.newLabel();
+  e.bCond(Encoder::Eq, cont);
+  e.addImm(22, 22, 1);
+  e.bind(cont);
+  e.addImm(9, 9, 1);
+  e.b(w1);
+  e.bind(w1d);
+  e.movReg(0, 22);
+  e.bl(rt.arrayNew);
+  e.movReg(23, 0);  // array
+  e.movz(24, 0);    // i
+  e.movz(25, 0);    // k
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(loop);
+  e.cmpReg(24, 20);
+  e.bCond(Encoder::Ge, done);
+  e.addReg(10, 21, 24);
+  e.ldrb(11, 10, 0);
+  Encoder::Label s1 = e.newLabel();
+  Encoder::Label s2 = e.newLabel();
+  Encoder::Label s3 = e.newLabel();
+  Encoder::Label s4 = e.newLabel();
+  e.cmpImm(11, 0x80);
+  e.bCond(Encoder::Cc, s1);
+  e.movz(12, 0xE0);
+  e.andReg(13, 11, 12);
+  e.cmpImm(13, 0xC0);
+  e.bCond(Encoder::Eq, s2);
+  e.movz(12, 0xF0);
+  e.andReg(13, 11, 12);
+  e.cmpImm(13, 0xE0);
+  e.bCond(Encoder::Eq, s3);
+  e.movz(26, 4);
+  e.b(s4);
+  e.bind(s1);
+  e.movz(26, 1);
+  e.b(s4);
+  e.bind(s2);
+  e.movz(26, 2);
+  e.b(s4);
+  e.bind(s3);
+  e.movz(26, 3);
+  e.bind(s4);
+  e.addImm(0, 26, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  mallocCall = e.blExternal();
+  e.movReg(27, 0);  // str
+  e.strUoff(26, 27, 0);
+  e.addImm(28, 27, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.addReg(10, 21, 24);
+  e.movz(9, 0);
+  Encoder::Label cl = e.newLabel();
+  Encoder::Label cld = e.newLabel();
+  e.bind(cl);
+  e.cmpReg(9, 26);
+  e.bCond(Encoder::Ge, cld);
+  e.addReg(11, 10, 9);
+  e.ldrb(12, 11, 0);
+  e.addReg(11, 28, 9);
+  e.strb(12, 11, 0);
+  e.addImm(9, 9, 1);
+  e.b(cl);
+  e.bind(cld);
+  e.movReg(0, 23);
+  e.movReg(1, 25);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(3, 27);
+  e.bl(rt.arraySet);
+  e.addImm(25, 25, 1);
+  e.addReg(24, 24, 26);
+  e.b(loop);
+  e.bind(done);
+  e.strUoff(25, 23, static_cast<std::uint32_t>(kAotArrayLengthOffset));
+  e.movz(0, static_cast<std::uint16_t>(kTagArray));
+  e.movReg(1, 23);
+  e.ldpPost(27, 28, 31, 2);
+  e.ldpPost(25, 26, 31, 2);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
 struct FormatCalls {
   std::size_t snprintfCall = 0;
   std::size_t strtodCall = 0;
@@ -3952,6 +4065,11 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
             e.bl(rt.strSubstr);
             emitStore(e, ins.a, 0, 1);
             e.b(done);
+          } else if (name == "chars") {
+            e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
+            e.bl(rt.strChars);
+            emitStore(e, ins.a, 0, 1);
+            e.b(done);
           } else {
             e.b(unsupported);
           }
@@ -4822,6 +4940,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.strReverse = e.newLabel();
   rt.strTrim = e.newLabel();
   rt.strSubstr = e.newLabel();
+  rt.strChars = e.newLabel();
   rt.decodeCodePoint = e.newLabel();
   rt.isSpace = e.newLabel();
   const Message space = addMessage(e, blobs, " ");
@@ -4913,6 +5032,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   emitIsSpace(e, rt.isSpace);
   const std::size_t trimMalloc = emitStringTrim(e, rt, rt.strTrim);
   const std::size_t substrMalloc = emitStringSubstr(e, rt, rt.strSubstr);
+  const std::size_t charsMalloc = emitStringChars(e, rt, rt.strChars);
 
   const Encoder::Label program = e.newLabel();
   e.bind(program);
@@ -4956,6 +5076,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
       ExternalRef{reverseMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{trimMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{substrMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{charsMalloc, "malloc", true, RelocKind::Branch26},
   };
   return image;
 }

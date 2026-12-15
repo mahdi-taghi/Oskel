@@ -380,9 +380,10 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     code points), as are `trim`/`trimStart`/`trimEnd` over the Unicode
     White_Space set. Any method the backend does not lower yet exits 70 with a
     dedicated message rather than mis-compiling, and `substr` slices by code
-    point. Still open: the remaining string methods (`chars`, `split`, `lines`,
-    `replace`, `pad*`, and `upper`/`lower`, the last two needing the Unicode case
-    tables), so the `aarch64-macos-aapcs64` target
+    point, and `chars` answers one string per code point. Still open: the
+    remaining string methods (`split`, `lines`, `replace`, `pad*`, and
+    `upper`/`lower`, the last two needing the Unicode case tables), so the
+    `aarch64-macos-aapcs64` target
     is still not exposed on the CLI and fails with a dedicated message (exit 65,
     no output).
 

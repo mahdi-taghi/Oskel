@@ -10,6 +10,10 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **arm64: `chars`.** `s.chars()` returns one single-character string per code
+  point, so a multibyte character is one element. Pinned by `arm64_runtime_test`
+  (the array is indexed, since the backend does not render an array of strings
+  yet) and matched the VM under Unicorn.
 - **arm64: `substr`.** `s.substr(start[, length])` slices by code point with the
   VM's negative-index and clamp rules, so a multibyte character is one unit. The
   byte range is found by walking code points; the result is a fresh string.
