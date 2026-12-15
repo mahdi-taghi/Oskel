@@ -1,7 +1,7 @@
 # Drives `oskel-fmt` end to end: a messy file must be reported by --check, then
 # formatted to the expected bytes, then reported clean, and a second run must be
 # a no-op. The C++ `format_test` covers the layout rules; this covers the CLI
-# contract (exit codes, in-place write, idempotence).
+# contract (exit codes, the stdout default, the -w write, idempotence).
 
 if(NOT DEFINED OSKEL_FMT OR NOT DEFINED SOURCE_DIR OR NOT DEFINED WORK_DIR)
   message(FATAL_ERROR "run_fmt_case.cmake: OSKEL_FMT, SOURCE_DIR and WORK_DIR are required")
@@ -16,7 +16,40 @@ if(NOT before EQUAL 1)
   message(FATAL_ERROR "oskel-fmt --check on a messy file exited ${before}, expected 1")
 endif()
 
-execute_process(COMMAND "${OSKEL_FMT}" "${target}" RESULT_VARIABLE formatted)
+# Without -w the command is a filter: the formatted text goes to standard
+# output and the file is left alone. `oskel-fmt f.oskl | diff` is the shape a
+# caller writes by reflex, and it used to rewrite the file instead.
+file(READ "${target}" untouched)
+execute_process(COMMAND "${OSKEL_FMT}" "${target}"
+                RESULT_VARIABLE filtered OUTPUT_VARIABLE filtered_text)
+if(NOT filtered EQUAL 0)
+  message(FATAL_ERROR "oskel-fmt on a file without -w exited ${filtered}, expected 0")
+endif()
+file(READ "${target}" after_filter)
+if(NOT untouched STREQUAL after_filter)
+  message(FATAL_ERROR "oskel-fmt without -w rewrote the file")
+endif()
+file(READ "${SOURCE_DIR}/expected.oskl" filter_expected)
+string(REPLACE "\r\n" "\n" filtered_text "${filtered_text}")
+string(REPLACE "\r\n" "\n" filter_expected "${filter_expected}")
+if(NOT filtered_text STREQUAL filter_expected)
+  message(FATAL_ERROR "oskel-fmt without -w printed something other than the formatted source")
+endif()
+
+# The two mutating modes are exclusive, a directory needs one of them, and
+# standard input cannot be written in place: each is a usage error, never a
+# silent guess.
+execute_process(COMMAND "${OSKEL_FMT}" -w --check "${target}" RESULT_VARIABLE both_flags)
+if(NOT both_flags EQUAL 2)
+  message(FATAL_ERROR "oskel-fmt -w --check exited ${both_flags}, expected 2")
+endif()
+execute_process(COMMAND "${OSKEL_FMT}" -w -
+                RESULT_VARIABLE stdin_write INPUT_FILE "${target}")
+if(NOT stdin_write EQUAL 2)
+  message(FATAL_ERROR "oskel-fmt -w - exited ${stdin_write}, expected 2")
+endif()
+
+execute_process(COMMAND "${OSKEL_FMT}" -w "${target}" RESULT_VARIABLE formatted)
 if(NOT formatted EQUAL 0)
   message(FATAL_ERROR "oskel-fmt exited ${formatted}, expected 0")
 endif()
@@ -37,7 +70,7 @@ if(NOT after EQUAL 0)
 endif()
 
 file(READ "${target}" once)
-execute_process(COMMAND "${OSKEL_FMT}" "${target}" RESULT_VARIABLE second)
+execute_process(COMMAND "${OSKEL_FMT}" -w "${target}" RESULT_VARIABLE second)
 if(NOT second EQUAL 0)
   message(FATAL_ERROR "second oskel-fmt run exited ${second}, expected 0")
 endif()
@@ -57,7 +90,26 @@ if(DEFINED OSKEL)
     message(FATAL_ERROR "oskel fmt --check on a messy file exited ${sub_before}, expected 1")
   endif()
 
-  execute_process(COMMAND "${OSKEL}" fmt "${sub_target}" RESULT_VARIABLE sub_formatted)
+  execute_process(COMMAND "${OSKEL}" fmt "${sub_target}" RESULT_VARIABLE sub_filtered
+                  OUTPUT_VARIABLE sub_filtered_text)
+  if(NOT sub_filtered EQUAL 0)
+    message(FATAL_ERROR "oskel fmt without -w exited ${sub_filtered}, expected 0")
+  endif()
+  file(READ "${sub_target}" sub_untouched)
+  file(READ "${SOURCE_DIR}/messy.oskl" sub_messy)
+  string(REPLACE "\r\n" "\n" sub_untouched "${sub_untouched}")
+  string(REPLACE "\r\n" "\n" sub_messy "${sub_messy}")
+  if(NOT sub_untouched STREQUAL sub_messy)
+    message(FATAL_ERROR "oskel fmt without -w rewrote the file")
+  endif()
+  file(READ "${SOURCE_DIR}/expected.oskl" sub_filter_expected)
+  string(REPLACE "\r\n" "\n" sub_filtered_text "${sub_filtered_text}")
+  string(REPLACE "\r\n" "\n" sub_filter_expected "${sub_filter_expected}")
+  if(NOT sub_filtered_text STREQUAL sub_filter_expected)
+    message(FATAL_ERROR "oskel fmt without -w printed something other than the formatted source")
+  endif()
+
+  execute_process(COMMAND "${OSKEL}" fmt -w "${sub_target}" RESULT_VARIABLE sub_formatted)
   if(NOT sub_formatted EQUAL 0)
     message(FATAL_ERROR "oskel fmt exited ${sub_formatted}, expected 0")
   endif()
@@ -100,9 +152,19 @@ if(NOT skipped_found EQUAL -1)
   message(FATAL_ERROR "oskel-fmt walked a build/ directory:\n${tree_list}")
 endif()
 
-execute_process(COMMAND "${OSKEL_FMT}" "${tree}" RESULT_VARIABLE tree_format)
+execute_process(COMMAND "${OSKEL_FMT}" "${tree}"
+                RESULT_VARIABLE tree_no_flag ERROR_VARIABLE tree_no_flag_error)
+if(NOT tree_no_flag EQUAL 2)
+  message(FATAL_ERROR "oskel-fmt on a directory without -w exited ${tree_no_flag}, expected 2")
+endif()
+string(FIND "${tree_no_flag_error}" "is a directory" tree_no_flag_message)
+if(tree_no_flag_message EQUAL -1)
+  message(FATAL_ERROR "oskel-fmt did not explain the directory rule:\n${tree_no_flag_error}")
+endif()
+
+execute_process(COMMAND "${OSKEL_FMT}" -w "${tree}" RESULT_VARIABLE tree_format)
 if(NOT tree_format EQUAL 0)
-  message(FATAL_ERROR "oskel-fmt on a directory exited ${tree_format}, expected 0")
+  message(FATAL_ERROR "oskel-fmt -w on a directory exited ${tree_format}, expected 0")
 endif()
 execute_process(COMMAND "${OSKEL_FMT}" --check "${tree}" RESULT_VARIABLE tree_after)
 if(NOT tree_after EQUAL 0)
@@ -126,4 +188,4 @@ if(missing_message EQUAL -1)
   message(FATAL_ERROR "oskel-fmt did not explain the missing path:\n${missing_error}")
 endif()
 
-message(STATUS "oskel-fmt: --check, rewrite and idempotence are correct")
+message(STATUS "oskel-fmt: --check, stdout, -w and idempotence are correct")
