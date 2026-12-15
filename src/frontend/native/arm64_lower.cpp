@@ -125,6 +125,11 @@ struct Runtime {
   Encoder::Label strIndexOf;
   Encoder::Label strRepeat;
   Encoder::Label strReverse;
+  Encoder::Label strTrim;
+  Encoder::Label strSubstr;
+  Encoder::Label strChars;
+  Encoder::Label decodeCodePoint;
+  Encoder::Label isSpace;
   Message notCallable;
   Message badArith;
   Message divZero;
@@ -1760,6 +1765,493 @@ std::size_t emitStringReverse(Encoder& e, Encoder::Label label) {
   e.bind(done);
   e.movz(0, static_cast<std::uint16_t>(kTagStr));
   e.movReg(1, 21);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
+// x0 = byte pointer -> x0 = code point, x1 = length in bytes. Assumes valid UTF-8.
+std::size_t emitDecodeCodePoint(Encoder& e, Encoder::Label label) {
+  e.bind(label);
+  e.ldrb(9, 0, 0);  // b0
+  e.cmpImm(9, 0x80);
+  Encoder::Label two = e.newLabel();
+  Encoder::Label three = e.newLabel();
+  Encoder::Label four = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bCond(Encoder::Cs, two);  // b0 >= 0x80
+  e.movReg(0, 9);
+  e.movz(1, 1);
+  e.b(done);
+  e.bind(two);
+  e.movz(10, 0xE0);
+  e.andReg(11, 9, 10);
+  e.cmpImm(11, 0xC0);
+  e.bCond(Encoder::Ne, three);
+  e.ldrb(12, 0, 1);
+  e.movz(13, 0x1F);
+  e.andReg(9, 9, 13);
+  e.lslImm(9, 9, 6);
+  e.movz(13, 0x3F);
+  e.andReg(12, 12, 13);
+  e.orrReg(0, 9, 12);
+  e.movz(1, 2);
+  e.b(done);
+  e.bind(three);
+  e.movz(10, 0xF0);
+  e.andReg(11, 9, 10);
+  e.cmpImm(11, 0xE0);
+  e.bCond(Encoder::Ne, four);
+  e.ldrb(12, 0, 1);
+  e.ldrb(14, 0, 2);
+  e.movz(13, 0x0F);
+  e.andReg(9, 9, 13);
+  e.lslImm(9, 9, 12);
+  e.movz(13, 0x3F);
+  e.andReg(12, 12, 13);
+  e.lslImm(12, 12, 6);
+  e.orrReg(9, 9, 12);
+  e.andReg(14, 14, 13);
+  e.orrReg(0, 9, 14);
+  e.movz(1, 3);
+  e.b(done);
+  e.bind(four);
+  e.ldrb(12, 0, 1);
+  e.ldrb(14, 0, 2);
+  e.ldrb(15, 0, 3);
+  e.movz(13, 0x07);
+  e.andReg(9, 9, 13);
+  e.lslImm(9, 9, 18);
+  e.movz(13, 0x3F);
+  e.andReg(12, 12, 13);
+  e.lslImm(12, 12, 12);
+  e.orrReg(9, 9, 12);
+  e.andReg(14, 14, 13);
+  e.lslImm(14, 14, 6);
+  e.orrReg(9, 9, 14);
+  e.andReg(15, 15, 13);
+  e.orrReg(0, 9, 15);
+  e.movz(1, 4);
+  e.bind(done);
+  e.ret();
+  return 0;
+}
+
+// x0 = code point -> x0 = 1 if Unicode White_Space, else 0 (kUnicodeSpaceRanges).
+std::size_t emitIsSpace(Encoder& e, Encoder::Label label) {
+  e.bind(label);
+  e.movReg(1, 0);  // cp
+  e.movz(0, 0);    // result
+  Encoder::Label space = e.newLabel();
+  Encoder::Label l20 = e.newLabel();
+  Encoder::Label l2028 = e.newLabel();
+  Encoder::Label l202f = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.cmpImm(1, 0x09);
+  e.bCond(Encoder::Cc, l20);
+  e.cmpImm(1, 0x0D);
+  e.bCond(Encoder::Ls, space);
+  e.bind(l20);
+  e.cmpImm(1, 0x20);
+  e.bCond(Encoder::Eq, space);
+  e.cmpImm(1, 0x85);
+  e.bCond(Encoder::Eq, space);
+  e.cmpImm(1, 0xA0);
+  e.bCond(Encoder::Eq, space);
+  e.movImm64(9, 0x1680);
+  e.cmpReg(1, 9);
+  e.bCond(Encoder::Eq, space);
+  e.movImm64(9, 0x2000);
+  e.cmpReg(1, 9);
+  e.bCond(Encoder::Cc, l2028);
+  e.movImm64(9, 0x200A);
+  e.cmpReg(1, 9);
+  e.bCond(Encoder::Ls, space);
+  e.bind(l2028);
+  e.movImm64(9, 0x2028);
+  e.cmpReg(1, 9);
+  e.bCond(Encoder::Cc, l202f);
+  e.movImm64(9, 0x2029);
+  e.cmpReg(1, 9);
+  e.bCond(Encoder::Ls, space);
+  e.bind(l202f);
+  e.movImm64(9, 0x202F);
+  e.cmpReg(1, 9);
+  e.bCond(Encoder::Eq, space);
+  e.movImm64(9, 0x205F);
+  e.cmpReg(1, 9);
+  e.bCond(Encoder::Eq, space);
+  e.movImm64(9, 0x3000);
+  e.cmpReg(1, 9);
+  e.bCond(Encoder::Eq, space);
+  e.b(done);
+  e.bind(space);
+  e.movz(0, 1);
+  e.bind(done);
+  e.ret();
+  return 0;
+}
+
+// x0 = receiver, x1 = side (0 both, 1 start, 2 end) -> (x0 tag, x1 payload).
+// Returns the `malloc` call offset for `ExternalRef`.
+std::size_t emitStringTrim(Encoder& e, const Runtime& rt, Encoder::Label label) {
+  std::size_t mallocCall = 0;
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.stpPre(25, 26, 31, -2);
+  e.stpPre(27, 28, 31, -2);
+  e.movReg(19, 0);                                                     // receiver
+  e.movReg(20, 1);                                                     // side
+  e.ldrUoff(21, 19, 0);                                                // len
+  e.addImm(22, 19, static_cast<std::uint32_t>(kAotStringDataOffset));  // data
+  Encoder::Label beginDone = e.newLabel();
+  e.cmpImm(20, 2);
+  e.bCond(Encoder::Eq, beginDone);  // side == end only
+  e.movz(23, 0);                    // begin
+  Encoder::Label beginLoop = e.newLabel();
+  e.bind(beginLoop);
+  e.cmpReg(23, 21);
+  e.bCond(Encoder::Ge, beginDone);
+  e.addReg(26, 22, 23);
+  e.movReg(0, 26);
+  e.bl(rt.decodeCodePoint);
+  e.movReg(25, 1);  // save length
+  e.bl(rt.isSpace);
+  e.cbz(0, beginDone);
+  e.addReg(23, 23, 25);
+  e.b(beginLoop);
+  e.bind(beginDone);
+  Encoder::Label endDone = e.newLabel();
+  e.movReg(24, 21);  // end
+  e.cmpImm(20, 1);
+  e.bCond(Encoder::Eq, endDone);  // side == start only
+  Encoder::Label endLoop = e.newLabel();
+  e.bind(endLoop);
+  e.cmpReg(24, 23);
+  e.bCond(Encoder::Ls, endDone);
+  e.subImm(25, 24, 1);  // start of last code point
+  Encoder::Label backLoop = e.newLabel();
+  Encoder::Label backDone = e.newLabel();
+  e.bind(backLoop);
+  e.cbz(25, backDone);
+  e.addReg(26, 22, 25);
+  e.ldrb(27, 26, 0);
+  e.movz(9, 0xC0);
+  e.andReg(27, 27, 9);
+  e.cmpImm(27, 0x80);
+  e.bCond(Encoder::Ne, backDone);
+  e.subImm(25, 25, 1);
+  e.b(backLoop);
+  e.bind(backDone);
+  e.addReg(26, 22, 25);
+  e.movReg(0, 26);
+  e.bl(rt.decodeCodePoint);
+  e.bl(rt.isSpace);
+  e.cbz(0, endDone);
+  e.movReg(24, 25);  // end = start
+  e.b(endLoop);
+  e.bind(endDone);
+  e.subReg(28, 24, 23);  // count = end - begin
+  e.addImm(0, 28, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  mallocCall = e.blExternal();
+  e.movReg(10, 0);  // result
+  e.strUoff(28, 10, 0);
+  e.addImm(11, 10, static_cast<std::uint32_t>(kAotStringDataOffset));  // dst
+  e.addReg(12, 22, 23);                                                // src = data + begin
+  e.movz(13, 0);                                                       // j
+  Encoder::Label copyLoop = e.newLabel();
+  Encoder::Label copyDone = e.newLabel();
+  e.bind(copyLoop);
+  e.cmpReg(13, 28);
+  e.bCond(Encoder::Ge, copyDone);
+  e.addReg(14, 12, 13);
+  e.ldrb(15, 14, 0);
+  e.addReg(14, 11, 13);
+  e.strb(15, 14, 0);
+  e.addImm(13, 13, 1);
+  e.b(copyLoop);
+  e.bind(copyDone);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 10);
+  e.ldpPost(27, 28, 31, 2);
+  e.ldpPost(25, 26, 31, 2);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
+// x0 = receiver, x1 = start, x2 = hasLength, x3 = length -> (x0 tag, x1 payload).
+// Code-point substring with the VM's negative-index and clamp rules. Returns the
+// `malloc` call offset for `ExternalRef`.
+std::size_t emitStringSubstr(Encoder& e, const Runtime& rt, Encoder::Label label) {
+  std::size_t mallocCall = 0;
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.stpPre(25, 26, 31, -2);
+  e.stpPre(27, 28, 31, -2);
+  e.movReg(19, 0);                                                     // receiver
+  e.movReg(20, 1);                                                     // start
+  e.movReg(21, 2);                                                     // hasLength
+  e.movReg(22, 3);                                                     // length
+  e.ldrUoff(23, 19, 0);                                                // len
+  e.addImm(24, 19, static_cast<std::uint32_t>(kAotStringDataOffset));  // data
+  // count code points
+  e.movz(25, 0);
+  e.movz(9, 0);
+  Encoder::Label w1 = e.newLabel();
+  Encoder::Label w1done = e.newLabel();
+  e.bind(w1);
+  e.cmpReg(9, 23);
+  e.bCond(Encoder::Ge, w1done);
+  e.addReg(10, 24, 9);
+  e.ldrb(11, 10, 0);
+  e.movz(12, 0xC0);
+  e.andReg(11, 11, 12);
+  e.cmpImm(11, 0x80);
+  Encoder::Label cont = e.newLabel();
+  e.bCond(Encoder::Eq, cont);
+  e.addImm(25, 25, 1);
+  e.bind(cont);
+  e.addImm(9, 9, 1);
+  e.b(w1);
+  e.bind(w1done);
+  // start < 0 -> start += cpCount
+  e.movz(9, 0);
+  e.cmpReg(20, 9);
+  Encoder::Label s1 = e.newLabel();
+  e.bCond(Encoder::Ge, s1);
+  e.addReg(20, 20, 25);
+  e.bind(s1);
+  // start < 0 -> 0
+  e.movz(9, 0);
+  e.cmpReg(20, 9);
+  Encoder::Label s2 = e.newLabel();
+  e.bCond(Encoder::Ge, s2);
+  e.movz(20, 0);
+  e.bind(s2);
+  // start > cpCount -> cpCount
+  e.cmpReg(20, 25);
+  Encoder::Label s3 = e.newLabel();
+  e.bCond(Encoder::Ls, s3);
+  e.movReg(20, 25);
+  e.bind(s3);
+  // count
+  Encoder::Label countReady = e.newLabel();
+  Encoder::Label countDefault = e.newLabel();
+  e.cbz(21, countDefault);
+  e.movReg(26, 22);
+  e.movz(9, 0);
+  e.cmpReg(26, 9);
+  Encoder::Label c1 = e.newLabel();
+  e.bCond(Encoder::Ge, c1);
+  e.movz(26, 0);
+  e.bind(c1);
+  e.b(countReady);
+  e.bind(countDefault);
+  e.subReg(26, 25, 20);
+  e.bind(countReady);
+  // find beginByte/endByte over code points
+  e.movReg(27, 23);
+  e.movReg(28, 23);
+  e.movz(9, 0);   // cpIndex
+  e.movz(10, 0);  // bytePos
+  Encoder::Label w2 = e.newLabel();
+  Encoder::Label w2done = e.newLabel();
+  e.bind(w2);
+  e.cmpReg(10, 23);
+  e.bCond(Encoder::Ge, w2done);
+  e.cmpReg(9, 20);
+  Encoder::Label nb = e.newLabel();
+  e.bCond(Encoder::Ne, nb);
+  e.movReg(27, 10);
+  e.bind(nb);
+  e.addReg(11, 20, 26);
+  e.cmpReg(9, 11);
+  Encoder::Label ne = e.newLabel();
+  e.bCond(Encoder::Ne, ne);
+  e.movReg(28, 10);
+  e.b(w2done);
+  e.bind(ne);
+  e.addReg(12, 24, 10);
+  e.ldrb(13, 12, 0);
+  Encoder::Label s4 = e.newLabel();
+  Encoder::Label s5 = e.newLabel();
+  Encoder::Label s6 = e.newLabel();
+  Encoder::Label s7 = e.newLabel();
+  e.cmpImm(13, 0x80);
+  e.bCond(Encoder::Cc, s4);
+  e.movz(14, 0xE0);
+  e.andReg(15, 13, 14);
+  e.cmpImm(15, 0xC0);
+  e.bCond(Encoder::Eq, s5);
+  e.movz(14, 0xF0);
+  e.andReg(15, 13, 14);
+  e.cmpImm(15, 0xE0);
+  e.bCond(Encoder::Eq, s6);
+  e.addImm(10, 10, 4);
+  e.b(s7);
+  e.bind(s4);
+  e.addImm(10, 10, 1);
+  e.b(s7);
+  e.bind(s5);
+  e.addImm(10, 10, 2);
+  e.b(s7);
+  e.bind(s6);
+  e.addImm(10, 10, 3);
+  e.bind(s7);
+  e.addImm(9, 9, 1);
+  e.b(w2);
+  e.bind(w2done);
+  e.subReg(25, 28, 27);  // byte count (callee-saved across malloc)
+  e.addImm(0, 25, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  mallocCall = e.blExternal();
+  e.movReg(10, 0);
+  e.strUoff(25, 10, 0);
+  e.addImm(11, 10, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.addReg(12, 24, 27);
+  e.movz(13, 0);
+  Encoder::Label cl = e.newLabel();
+  Encoder::Label cldone = e.newLabel();
+  e.bind(cl);
+  e.cmpReg(13, 25);
+  e.bCond(Encoder::Ge, cldone);
+  e.addReg(14, 12, 13);
+  e.ldrb(9, 14, 0);
+  e.addReg(14, 11, 13);
+  e.strb(9, 14, 0);
+  e.addImm(13, 13, 1);
+  e.b(cl);
+  e.bind(cldone);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 10);
+  e.ldpPost(27, 28, 31, 2);
+  e.ldpPost(25, 26, 31, 2);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
+// x0 = receiver -> (x0 tag, x1 payload = AotArray*). One string per code point.
+std::size_t emitStringChars(Encoder& e, const Runtime& rt, Encoder::Label label) {
+  std::size_t mallocCall = 0;
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.stpPre(25, 26, 31, -2);
+  e.stpPre(27, 28, 31, -2);
+  e.movReg(19, 0);
+  e.ldrUoff(20, 19, 0);  // len
+  e.addImm(21, 19, static_cast<std::uint32_t>(kAotStringDataOffset));
+  // count code points
+  e.movz(22, 0);
+  e.movz(9, 0);
+  Encoder::Label w1 = e.newLabel();
+  Encoder::Label w1d = e.newLabel();
+  e.bind(w1);
+  e.cmpReg(9, 20);
+  e.bCond(Encoder::Ge, w1d);
+  e.addReg(10, 21, 9);
+  e.ldrb(11, 10, 0);
+  e.movz(12, 0xC0);
+  e.andReg(11, 11, 12);
+  e.cmpImm(11, 0x80);
+  Encoder::Label cont = e.newLabel();
+  e.bCond(Encoder::Eq, cont);
+  e.addImm(22, 22, 1);
+  e.bind(cont);
+  e.addImm(9, 9, 1);
+  e.b(w1);
+  e.bind(w1d);
+  e.movReg(0, 22);
+  e.bl(rt.arrayNew);
+  e.movReg(23, 0);  // array
+  e.movz(24, 0);    // i
+  e.movz(25, 0);    // k
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(loop);
+  e.cmpReg(24, 20);
+  e.bCond(Encoder::Ge, done);
+  e.addReg(10, 21, 24);
+  e.ldrb(11, 10, 0);
+  Encoder::Label s1 = e.newLabel();
+  Encoder::Label s2 = e.newLabel();
+  Encoder::Label s3 = e.newLabel();
+  Encoder::Label s4 = e.newLabel();
+  e.cmpImm(11, 0x80);
+  e.bCond(Encoder::Cc, s1);
+  e.movz(12, 0xE0);
+  e.andReg(13, 11, 12);
+  e.cmpImm(13, 0xC0);
+  e.bCond(Encoder::Eq, s2);
+  e.movz(12, 0xF0);
+  e.andReg(13, 11, 12);
+  e.cmpImm(13, 0xE0);
+  e.bCond(Encoder::Eq, s3);
+  e.movz(26, 4);
+  e.b(s4);
+  e.bind(s1);
+  e.movz(26, 1);
+  e.b(s4);
+  e.bind(s2);
+  e.movz(26, 2);
+  e.b(s4);
+  e.bind(s3);
+  e.movz(26, 3);
+  e.bind(s4);
+  e.addImm(0, 26, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  mallocCall = e.blExternal();
+  e.movReg(27, 0);  // str
+  e.strUoff(26, 27, 0);
+  e.addImm(28, 27, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.addReg(10, 21, 24);
+  e.movz(9, 0);
+  Encoder::Label cl = e.newLabel();
+  Encoder::Label cld = e.newLabel();
+  e.bind(cl);
+  e.cmpReg(9, 26);
+  e.bCond(Encoder::Ge, cld);
+  e.addReg(11, 10, 9);
+  e.ldrb(12, 11, 0);
+  e.addReg(11, 28, 9);
+  e.strb(12, 11, 0);
+  e.addImm(9, 9, 1);
+  e.b(cl);
+  e.bind(cld);
+  e.movReg(0, 23);
+  e.movReg(1, 25);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(3, 27);
+  e.bl(rt.arraySet);
+  e.addImm(25, 25, 1);
+  e.addReg(24, 24, 26);
+  e.b(loop);
+  e.bind(done);
+  e.strUoff(25, 23, static_cast<std::uint32_t>(kAotArrayLengthOffset));
+  e.movz(0, static_cast<std::uint16_t>(kTagArray));
+  e.movReg(1, 23);
+  e.ldpPost(27, 28, 31, 2);
+  e.ldpPost(25, 26, 31, 2);
   e.ldpPost(23, 24, 31, 2);
   e.ldpPost(21, 22, 31, 2);
   e.ldpPost(19, 20, 31, 2);
@@ -3541,6 +4033,43 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
             e.bl(rt.strReverse);
             emitStore(e, ins.a, 0, 1);
             e.b(done);
+          } else if (name == "trim" || name == "trimStart" || name == "trimEnd") {
+            e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
+            const std::uint32_t side = name == "trim" ? 0u : (name == "trimStart" ? 1u : 2u);
+            e.movz(1, side);
+            e.bl(rt.strTrim);
+            emitStore(e, ins.a, 0, 1);
+            e.b(done);
+          } else if (name == "substr") {
+            e.ldrUoff(10, kRegFileBase, slot(ins.a + 1));
+            e.cmpImm(10, static_cast<std::uint32_t>(kTagInt));
+            Encoder::Label argOk = e.newLabel();
+            e.bCond(Encoder::Eq, argOk);
+            emitFailCall(e, rt.fail, rt.methodArgType);
+            e.bind(argOk);
+            e.ldrUoff(1, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
+            if (ins.b == 2) {
+              e.ldrUoff(10, kRegFileBase, slot(ins.a + 2));
+              e.cmpImm(10, static_cast<std::uint32_t>(kTagInt));
+              Encoder::Label arg2Ok = e.newLabel();
+              e.bCond(Encoder::Eq, arg2Ok);
+              emitFailCall(e, rt.fail, rt.methodArgType);
+              e.bind(arg2Ok);
+              e.ldrUoff(3, kRegFileBase, slot(ins.a + 2) + kSlotPayload);
+              e.movz(2, 1);
+            } else {
+              e.movz(2, 0);
+              e.movz(3, 0);
+            }
+            e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
+            e.bl(rt.strSubstr);
+            emitStore(e, ins.a, 0, 1);
+            e.b(done);
+          } else if (name == "chars") {
+            e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
+            e.bl(rt.strChars);
+            emitStore(e, ins.a, 0, 1);
+            e.b(done);
           } else {
             e.b(unsupported);
           }
@@ -4409,6 +4938,11 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.strIndexOf = e.newLabel();
   rt.strRepeat = e.newLabel();
   rt.strReverse = e.newLabel();
+  rt.strTrim = e.newLabel();
+  rt.strSubstr = e.newLabel();
+  rt.strChars = e.newLabel();
+  rt.decodeCodePoint = e.newLabel();
+  rt.isSpace = e.newLabel();
   const Message space = addMessage(e, blobs, " ");
   const Message newline = addMessage(e, blobs, "\n");
   const Message trueText = addMessage(e, blobs, "true");
@@ -4494,6 +5028,11 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   emitStringIndexOf(e, rt, rt.strIndexOf);
   const auto repeatMallocs = emitStringRepeat(e, rt, rt.strRepeat);
   const std::size_t reverseMalloc = emitStringReverse(e, rt.strReverse);
+  emitDecodeCodePoint(e, rt.decodeCodePoint);
+  emitIsSpace(e, rt.isSpace);
+  const std::size_t trimMalloc = emitStringTrim(e, rt, rt.strTrim);
+  const std::size_t substrMalloc = emitStringSubstr(e, rt, rt.strSubstr);
+  const std::size_t charsMalloc = emitStringChars(e, rt, rt.strChars);
 
   const Encoder::Label program = e.newLabel();
   e.bind(program);
@@ -4535,6 +5074,9 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
       ExternalRef{repeatMallocs.first, "malloc", true, RelocKind::Branch26},
       ExternalRef{repeatMallocs.second, "malloc", true, RelocKind::Branch26},
       ExternalRef{reverseMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{trimMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{substrMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{charsMalloc, "malloc", true, RelocKind::Branch26},
   };
   return image;
 }
