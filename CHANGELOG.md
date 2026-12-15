@@ -29,6 +29,16 @@ may change between minor versions.
   `lower_test`'s `testSelfLessMethodKeepsTheTableShareable`.
 
 ### Added
+- **`@Override`.** A class method marked `@Override` asserts that it overrides
+  a method the parent class declares (inherited from an ancestor or injected
+  from an interface included) or one an implemented interface requires; a
+  method that overrides nothing is a compile error, so a renamed parent method
+  no longer turns the child's method into a silent addition. `init` cannot be
+  marked, the annotation takes no arguments and is not repeated, and `Override`
+  is a reserved annotation name. It is compile-time metadata and emits no
+  bytecode, so the VM, the AOT backend and WASM agree by construction.
+  Fixture: `tests/159_override.oskl` (VM/AOT parity) plus the
+  `tests/errors/override_*.oskl` refusals.
 - **`MenuItem` for `Menu`.** A menu row can now be a `MenuItem` with a
   right-aligned shortcut, an icon glyph, a disabled flag and a check box;
   strings and `MenuItem` values mix in one menu. `Menu.isItemDisabled`,

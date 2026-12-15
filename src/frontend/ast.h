@@ -657,6 +657,12 @@ struct ClassMethodInfo {
   std::string ownerClass;
   bool isAsync = false;
   /**
+   * `@Override`: the method asserts it overrides a method the parent declares
+   * (or a method an implemented interface requires). The parser validates the
+   * assertion and the flag emits nothing.
+   */
+  bool isOverride = false;
+  /**
    * True when an `init` body mentions `super(...)` or `super.init`; the
    * generated constructor then leaves the parent init call to the user.
    */
