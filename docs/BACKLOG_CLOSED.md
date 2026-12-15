@@ -712,6 +712,18 @@ the ones that only ever had a one-line record.
     execute there. `docs/oskel-lsp.md` records the conservative refusals of
     rename and the roots the ABI receives.
 
+16. **[P2]** `oskelint` is finished as specified: `builtin-shadow`,
+    `unused-declaration` and `var-never-reassigned` are the three rules, the
+    `[lint]` table of the nearest `oskel.toml` turns one off per project with
+    `--disable`/`--enable` overriding it, and `--fix` rewrites a
+    never-reassigned `var` as `let` and removes a provably unused declaration
+    whose initializer has no observable effect when it occupies its line alone.
+    The ~300 `var`s the rule found in `std`, `examples` and `tools/oskelp/src`
+    are `let`, and `oskelint.clean_tree` fails the suite on a new
+    `var-never-reassigned` or `unused-declaration` anywhere in those trees.
+    `@MustUse` stays a compiler warning on purpose: `oskel` already reports a
+    discarded call, and a second copy could disagree with it.
+
 ## Closed item index
 
 The one-line record of every closed item, decided or out of scope. They keep
@@ -1004,6 +1016,9 @@ numbers are stable and never reused.
   hover, definition, rename, references, highlights, symbols, folding,
   `workspace/symbol`) in both servers, pinned by `tests/lsp_session.py`;
   the C++ server stays the arm64 fallback by design. (closed).
+- #16 — `oskelint` carries the three rules, the `[lint]` config and `--fix`,
+  the corpus is clean and `oskelint.clean_tree` keeps it that way; `@MustUse`
+  stays a compiler warning. (closed).
 - #18 — `oskel -c --json` prints `{ok, file, diagnostics:[{file, line, column,
   severity, code, message}]}`; the VS Code extension consumes it and sets
   `Diagnostic.code`. (closed).

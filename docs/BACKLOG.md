@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 5 | 2 | 28 | 7 |
-| | **Total** | **0** | **11** | **35** | **18** | **213** | **64** |
+| 20 | Tooling and project | 0 | 0 | 4 | 2 | 30 | 6 |
+| | **Total** | **0** | **11** | **34** | **18** | **215** | **63** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1416,18 +1416,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     today because the AOT backend has no optimization level to select; a
     `--release` that changes nothing would be a cosmetic lie.
 
-16. **[P2]** `oskelint` has `builtin-shadow`, `unused-declaration` and
-    `var-never-reassigned`; the `[lint]` table of the nearest `oskel.toml`
-    turns a rule off per project (`--disable`/`--enable` override it); and
-    `--fix` rewrites a never-reassigned `var` as `let` and deletes an unused
-    declaration whose initializer has no observable effect (a literal, an
-    aggregate of those, a lambda, or none), when it occupies its line alone.
-    The ~300 `var`s the rule found in `std`, `examples` and `tools/oskelp/src`
-    are now `let`, and `oskelint.clean_tree` fails the suite on a new
-    `var-never-reassigned` or `unused-declaration` anywhere in those trees, so
-    the debt cannot come back.
-    `@MustUse` stays a compiler warning, not a lint rule: `oskel` already
-    reports a discarded call, and a second copy could disagree with it.
 
 19. **[P2]** Decide whether `oskelp` has a public registry. If it does, the
     lockfile must record a content hash per package before `oskelp` is called
