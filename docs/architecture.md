@@ -233,7 +233,7 @@ order.
 `bytecode_io.cpp` serialises the root chunk and its children. The image is the
 **contract** between the front end and the three engines: the VM loads it, the
 JIT reads the same `Bytecode`, and the AOT/WASM backends lower it. The layout,
-the version (`kOskcVersion` 10) and the validation rules are in §5.4; the rule
+the version (`kOskcVersion` 11) and the validation rules are in §5.4; the rule
 for a front-end change is that anything serialised — a field, an opcode, an
 `AsmFunction` — updates `writeChunk`/`readChunk` and the layout comment in
 `include/bytecode_io.h` in the same commit.
@@ -713,9 +713,14 @@ is never a silently different behaviour and never a mis-compiled image.
 
 ```text
 magic "OSKC" | version u32 | flags u32 | abi u32 | needs u32 | root chunk
+             | optional documentation model (only with --emit-docs)
 ```
 
-Version 10 today. Three invariants make it portable:
+Version 11 today. Version 11 appends the optional documentation model after
+the chunk, so `oskeldoc` can render an image whose source is gone; the section
+is empty unless the source was compiled with `--emit-docs`, which keeps the
+erasure contract of a plain compile (`tests/docs_erasure.cmake`). Three
+invariants make it portable:
 
 1. Every field is written with an explicit little-endian encoding — no
    `memcpy` of a C++ struct, no `sizeof`.
@@ -847,11 +852,14 @@ message and exit 65 rather than emit an incomplete image.
   `GETTABLE`, `ITER`), maps lower (`NEWTABLE`, string-keyed `GETTABLE`/
   `SETTABLE`, `ITER` yielding key and value), and strings lower for `+`,
   ordering, `length`/`byteLength`, indexing and `for c in s`.
-- **Still missing:** slicing (`s[a:b]`), the string methods and the `str()`
-  builtin. The remaining slices are the AAPCS64 extern thunk (callbacks and
-  struct-by-value) and the arm64 unwind/function-start tables, before the
-  target can be enabled. A shape the lowering cannot handle throws instead of
-  emitting a wrong image.
+- Slicing (`s[a:b]`), `str()` and the string methods `trim`/`trimStart`/
+  `trimEnd`, `substr`, `chars`, `contains`, `startsWith`, `endsWith`,
+  `indexOf`, `repeat` and `reversed` lower too.
+- **Still missing:** the string methods `upper`, `lower`, `split`, `lines`,
+  `replace`, `replaceFirst`, `padStart` and `padEnd`. The remaining slices are
+  the AAPCS64 extern thunk (callbacks and struct-by-value) and the arm64
+  unwind/function-start tables, before the target can be enabled. A shape the
+  lowering cannot handle throws instead of emitting a wrong image.
 
 The plan is [`phase10-arm64-design.md`](phase10-arm64-design.md); the live gap
 list is the end of [`BACKLOG.md`](BACKLOG.md) §6 item 31.
