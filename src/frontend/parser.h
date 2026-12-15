@@ -21,6 +21,11 @@
 struct AttributeSet {
   bool mustUse = false;
   bool test = false;
+  /**
+   * `@Override`: accepted only on a class method; `parseAttributedDecl`
+   * rejects it everywhere else.
+   */
+  bool isOverride = false;
   Deprecation deprecation;
   /**
    * `@Public`: a top-level `_`-prefixed name is exported by its own module.
@@ -421,6 +426,12 @@ class Parser {
   };
   std::vector<PendingImplementation> pendingImplementations_;
   void validateInterfaces();
+  /**
+   * `@Override` asserts that a method overrides one the parent declares or one
+   * an implemented interface requires. Validated after the interfaces, so an
+   * injected default method counts, and before the classes are expanded.
+   */
+  void validateOverrides();
   /**
    * `super` is rewritten while a class body is parsed: it becomes the hidden
    * `$super$<parent>` table attached to `self`. These hold the class being
