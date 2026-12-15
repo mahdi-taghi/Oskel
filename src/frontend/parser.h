@@ -341,9 +341,9 @@ class Parser {
    * seen-set keeps this O(log n) per warning instead of the linear rescan that
    * went quadratic with many overflowing constants.
    */
-  void warn(const std::string& message, int line, int col) const {
+  void warn(const std::string& message, int line, int col, const std::string& code = {}) const {
     if (!warningKeys_.emplace(line, col, message).second) return;
-    warnings_.push_back(Warning{message, line, col});
+    warnings_.push_back(Warning{message, line, col, code});
   }
 
   /**

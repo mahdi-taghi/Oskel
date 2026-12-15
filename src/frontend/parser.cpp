@@ -1324,7 +1324,7 @@ bool Parser::foldConstant(const Expr& expr, Value& out, std::string& reason) con
             const int64_t value = operand.asInt();
             if (value == INT64_MIN) {
               warn("integer overflow in a constant expression; the value wraps around", u->opLine,
-                   u->opCol);
+                   u->opCol, "int-overflow");
             }
             out = Value(static_cast<int64_t>(0ULL - static_cast<uint64_t>(value)));
             return true;
@@ -1423,8 +1423,8 @@ bool Parser::foldConstant(const Expr& expr, Value& out, std::string& reason) con
         // `foldOverflow` records a warning at the operator's position but keeps
         // the wrapped value, so the bytecode is unchanged and the program runs.
         auto foldOverflow = [&]() {
-          warn("integer overflow in a constant expression; the value wraps around",
-               b.opLine, b.opCol);
+          warn("integer overflow in a constant expression; the value wraps around", b.opLine,
+               b.opCol, "int-overflow");
         };
         switch (b.op) {
           case Tok::Plus:
