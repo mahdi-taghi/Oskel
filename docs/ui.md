@@ -439,7 +439,6 @@ a headless test can drive the same state:
 | `pointerUp(root, x, y)` | release the press; runs the handler or toggles the checkbox or switch only if the release lands on the pressed widget |
 | `pointerCancel(root)` | clear hover and pressed when the pointer leaves the window or focus is lost |
 | `click(root, x, y)` | a complete press and release at one point |
-| `accessibility(root)` | return the semantic tree: one entry per meaningful widget in paint order, carrying `role`, `label`, `value`, `disabled`, `focused` and bounds; standard widgets get their role automatically and `withAccessibility(role, label)` overrides it |
 | `applyTheme(root, theme)` | copy a theme's palette and radii onto the tree, skipping a field that no longer holds its built-in default; see [Theming and rounded corners](#theming-and-rounded-corners) |
 | `focusNext(root)` / `focusPrevious(root)` | move focus through `Button`, `Checkbox`, `Switch`, `Radio`, `TextField`, `Slider`, `DoubleSlider`, `List`, `TreeView`, `Breadcrumb`, `Tabs`, `Expander`, `Rating`, `Chip`, `Pagination`, `Stepper`, `Select`, `Menu` and `MenuBar` in tree order |
 | `clearFocus(root)` | drop focus from every interactive widget |
@@ -579,8 +578,7 @@ they are not part of the public API and are not documented for users.
 | Class | Meaning |
 | --- | --- |
 | `Component()` | base for every widget: frame, `hover`/`pressed`/`focus`/`disabled` state, flex item properties (`withFlex(grow, shrink, basis)`), a corner radius (`withRadius(px)`, 0 by default) and no-op defaults; not drawn on its own |
-| `Component(...).withDisabled(true)` || `Component.withAccessibility(role, label)` | overrides the role and label `ui.accessibility` reports; the role uses the platform vocabulary (`button`, `checkbox`, `textbox`, `slider`, `list`, `table`, `dialog`, ...) and the label is what a screen reader announces |
- disables an interactive widget: it is not hit, takes no focus and paints muted colours; `withDisabled(false)` restores it |
+| `Component(...).withDisabled(true)` | disables an interactive widget: it is not hit, takes no focus and paints muted colours; `withDisabled(false)` restores it |
 | `Window(title, width, height, child)` | top-level frame and background; `withResponsive()` makes it follow the viewport passed to `layout`/`layoutWith` instead of its constructor size, so a resizable host window reflows; `withOverlay(child, x, y)` adds a layer drawn above `child`, hit-tested first and clipped to the window, for popups and menus that must escape the content tree. Pass an array (or use `withOverlays(children, x, y)`) to compose the widgets into one `Overlay`, so a modal, a toast and a tooltip share the slot |
 | `Column(gap, children)` | vertical stack |
 | `Row(gap, children)` | horizontal stack |
@@ -795,6 +793,13 @@ Ctrl+Left/Right move by word and Ctrl+Shift+Left/Right extend the selection by
 word; Ctrl+Backspace/Delete remove the word before or after the caret.
 Ctrl+Z undoes the last text edit, while Ctrl+Shift+Z or Ctrl+Y redoes it; the
 history is per field and a new edit clears the redo stack.
+
+## Accessibility
+
+| API | Meaning |
+| --- | --- |
+| `ui.accessibility(root)` | return the semantic tree in paint order: one entry per meaningful widget with `role`, `label`, `value`, `disabled`, `focused` and window-relative bounds |
+| `Component.withAccessibility(role, label)` | override the role and label the tree reports; standard widgets already get their role (`Button` a `button`, `TextField` a `textbox`, `Slider` a `slider`, `Table` a `table`, ...), and a widget with no role is decorative and stays out |
 
 ## Layout
 
