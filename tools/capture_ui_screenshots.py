@@ -152,6 +152,7 @@ GIFS = {
         ROOT / "examples/ui/menubar_typeahead.oskl",
         ROOT / "examples/ui/screenshots/menubar_typeahead.gif",
         (0, 1, 2, 1, 3, 0),
+    ),
     "toast_pause": (
         ROOT / "examples/ui/toast_pause.oskl",
         ROOT / "examples/ui/screenshots/toast_pause.gif",
