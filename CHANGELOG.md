@@ -19,6 +19,15 @@ may change between minor versions.
   RLE form, so a frame never grows past its payload plus the framing.
   `tests/check_zstd_encoder_interop.py` decompresses every frame with Python's
   `zstandard`.
+- **`std.xml`, the XML reader and writer.** A document is a tree of maps
+  (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
+  comments, processing instructions, a `DOCTYPE` and `CDATA`, decodes the
+  named and numeric entities and reports a malformed document with its line
+  and column, while `tryParse` answers it as an `error` value. `child`,
+  `children`, `findAll`, `attr`, `text` and `allText` walk the tree,
+  `escape`/`unescape` handle the entities and `toText` writes it back.
+  `tests/check_xml_interop.py` compares the tree and the serialisation with
+  Python's `xml.etree`.
 
 - **`codegen_test` executes the `ucomisd`, all-register `push`/`pop` and
   x87 paths.** The byte-exact encodings were already pinned; the new cases run
@@ -28,6 +37,7 @@ may change between minor versions.
   `jne`) matches `std::fmod` across one reduction, an exact multiple, a
   negative dividend, a multi-`fprem` pair and a 1e300 dividend (BACKLOG §19
   #15).
+
 - **`oskeldoc`: the generated `docs/std` tree, HTML tables and nested lists, and
   a `.oskc` mode (BACKLOG §20 #23).** The standard library is now documented by
   a checked-in, generated tree: `docs/std` is rendered from the modules' own doc
@@ -43,6 +53,7 @@ may change between minor versions.
   contract and is refused by name with exit 65 instead of printing `{}`.
   `tests/run_oskeldoc_case.cmake` drives the blocks, the summary and the image
   round trip.
+
 - **arm64: array and string slicing.** `$slice` lowers for both receivers: an
   array answers a fresh `AotArray` of the selected items and a string a fresh
   `AotString` of the selected code points, following Python's slice rule (a

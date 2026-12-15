@@ -21,10 +21,18 @@ struct CompileError : std::exception {
   CompileError() = default;
   CompileError(std::string errorMessage, int errorLine, int errorCol)
       : message(std::move(errorMessage)), line(errorLine), col(errorCol) {}
+  CompileError(std::string errorMessage, int errorLine, int errorCol, std::string errorCode)
+      : message(std::move(errorMessage)),
+        line(errorLine),
+        col(errorCol),
+        code(std::move(errorCode)) {}
 
   std::string message;
   int line = 1;
   int col = 1;
+  // A stable identifier for the diagnostic kind (empty when uncoded), so a
+  // tool classifies it without matching the message text.
+  std::string code;
 
   const char* what() const noexcept override { return message.c_str(); }
 };
@@ -40,6 +48,9 @@ struct Warning {
   std::string message;
   int line = 1;
   int col = 1;
+  // A stable identifier for the warning kind (empty when uncoded), so a tool
+  // can suppress or classify it without matching the message text.
+  std::string code;
 };
 
 /**
