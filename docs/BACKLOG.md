@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 7 | 2 | 26 | 9 |
-| | **Total** | **0** | **11** | **37** | **18** | **211** | **66** |
+| 20 | Tooling and project | 0 | 0 | 6 | 2 | 28 | 8 |
+| | **Total** | **0** | **11** | **36** | **18** | **213** | **65** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1464,36 +1464,4 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     atomic, tagged items with closure criteria. Until that split lands, keep an
     "atomic follow-ups" list at the top of each essay so a contributor can act
     without reading the whole history.
-
-22. **[P2]** `oskel-lsp` is the editor server. It shares the formatter's token
-    stream and the front-end compiler, so `textDocument/formatting` and the
-    diagnostics come from the same code the CLI uses, not from a second parser.
-    Landed: `initialize`/`shutdown`/`exit`, `didOpen`/`didChange`/`didSave`/
-    `didClose`, `publishDiagnostics` (errors and warnings) and
-    `textDocument/formatting`, `textDocument/completion` (top-level symbols,
-    locals and parameters, typed members, keywords, builtins and annotations),
-    `textDocument/hover`, `textDocument/definition` and
-    `textDocument/prepareRename`/`rename` (same document, with the conservative
-    refusals documented in `docs/oskel-lsp.md`), tested by
-    `tests/lsp_session.py`; the JSON-RPC framing and JSON value live in
-    `tools/lsp_json.cpp` and the symbol/resolution index in
-    `tools/lsp_completion.cpp`. The Oskel server is
-    `tools/lsp/src/oskel_lsp/main.oskl`: it owns the protocol, document store,
-    capabilities, diagnostics, formatting and the dispatch of
-    completion, signature help, hover, definition and rename, while the language answers come from
-    the front end C ABI (`docs/tooling-migration.md`). CMake builds it as
-    `oskel-lsp-oskl` on x86-64 and `oskel.lsp_oskl` runs the same session; on
-    those platforms CMake installs it as `oskel-lsp` beside the private
-    `oskel-frontend` and `oskel.lsp_install` drives the staged binary
-    without a library path. The C++ server remains the arm64 fallback.
-    Cross-file definition, hover and rename are implemented over the import
-    graph (the open document and its resolved modules), references include the
-    declaration on request, document highlights classify the occurrences in the
-    open document, the document outline lists every top-level declaration with
-    class/struct/enum members as children, folding covers multi-line brace
-    blocks and import runs, and `workspace/symbol` scans the
-    workspace root for declarations outside that graph. Incremental
-    sync (`change: 2`) is implemented, including UTF-16 range application, and
-    `initializationOptions`/`workspace/didChangeConfiguration` set the
-    `OSKEL_MODULE_ROOT` and `OSKEL_PACKAGES` roots through the ABI.
 
