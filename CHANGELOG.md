@@ -10,6 +10,11 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Fixed
+- **`std/ui.oskl` is formatted again.** The wrapped `if` that dispatches
+  typeahead to `Menu`/`ContextMenu`/`MenuBar` landed with a hand-indented
+  continuation line, so `oskel.fmt_corpus` failed on `main`; the corpus style
+  puts the continuation at the statement's own indentation (`std/ini.oskl`
+  and `std/sql.oskl` show the same shape).
 - **One method that never mentions `self` no longer costs a class its shared
   method table.** `analyzeMethodBuilder` required every method body to carry
   exactly one upvalue (the receiver), so a single factory method
@@ -38,6 +43,16 @@ may change between minor versions.
   member of a single alternative is reached. Fixture:
   `tests/union_member_common.oskl` (VM, AOT and WASM); rejections in
   `tests/errors/union_member_{missing,error,assign}.oskl`.
+- **`@Override`.** A class method marked `@Override` asserts that it overrides
+  a method the parent class declares (inherited from an ancestor or injected
+  from an interface included) or one an implemented interface requires; a
+  method that overrides nothing is a compile error, so a renamed parent method
+  no longer turns the child's method into a silent addition. `init` cannot be
+  marked, the annotation takes no arguments and is not repeated, and `Override`
+  is a reserved annotation name. It is compile-time metadata and emits no
+  bytecode, so the VM, the AOT backend and WASM agree by construction.
+  Fixture: `tests/159_override.oskl` (VM/AOT parity) plus the
+  `tests/errors/override_*.oskl` refusals.
 - **`MenuItem` for `Menu`.** A menu row can now be a `MenuItem` with a
   right-aligned shortcut, an icon glyph, a disabled flag and a check box;
   strings and `MenuItem` values mix in one menu. `Menu.isItemDisabled`,
@@ -50,9 +65,10 @@ may change between minor versions.
   matches that fixed shape and the backend writes the entries itself, so the
   map is indistinguishable (same keys, same values, same order) while the calls
   disappear. A field whose initializer is an expression and a class with a
-  parent keep their builder. 200 000 constructions of a two-field class went
-  from 13.1 ms to 9.7 ms, and `classes-shared` from 40.7 ms to 38.0 ms. Fixture:
-  `tests/native_build_ctor.oskl`.
+  parent keep their builder. Two million constructions of a two-field class went
+  from 18.9 ms to 12.9 ms and the same class with an `init` from 109.7 ms to
+  65.9 ms, while an empty class is unmoved; `classes-shared` 40.7 ms to
+  38.0 ms. Fixture: `tests/native_build_ctor.oskl`.
 - **A UI tutorial, and the gate that keeps its example compiling.**
   `docs/tutorial-ui.md` builds `examples/ui/hello.oskl` -- a 42-line window with
   a heading, two lines of text and a button that counts its clicks -- line by
