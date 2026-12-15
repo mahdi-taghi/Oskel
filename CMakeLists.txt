@@ -1040,6 +1040,11 @@ if(BUILD_TESTING)
   target_compile_options(lsp_json_test PRIVATE ${OSKEL_WARNINGS})
   add_test(NAME lsp_json_test COMMAND lsp_json_test
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME oskel.check_json
+    COMMAND ${CMAKE_COMMAND}
+      "-DOSKEL=$<TARGET_FILE:oskel>"
+      "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/check_json_case"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_check_json_case.cmake")
   add_test(NAME oskel.fmt_cli
     COMMAND ${CMAKE_COMMAND}
       "-DOSKEL_FMT=$<TARGET_FILE:oskel-fmt>"
