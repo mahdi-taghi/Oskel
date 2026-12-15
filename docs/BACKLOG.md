@@ -1279,14 +1279,23 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     Python at level 19 are the reproduction and `check_zstd_interop.py`'s
     `wide` case pins it.
 
-    **What is left.** Frames whose literals use a large alphabet still decode
-    *wrong* rather than failing: a 4000-byte payload of
-    `random.Random(11).randrange(128)` compressed at level 19 comes back with
-    the right length and the wrong bytes. The tree passes the weight-sum
-    check, so the defect is in the count the FSE loop produces (the described
-    list is shorter than the tree needs) or in the 4-stream literal split, and
-    the decoder must not be trusted for those frames until it is found. The
-    encoder is unaffected: it writes the direct description only.
+    **What is left: the count.** Frames whose literals use a large alphabet
+    can still decode *wrong* rather than failing. Reproduction: a 4000-byte
+    payload of `random.Random(11).randrange(128)` at level 19. Its literals
+    section is `10 10df4b 85ee26c78108` -- a 3-byte table description and a
+    7-byte stream -- and the weights loop returns **120** weights (all 2)
+    where the tree needs 127, so it builds a complete 256-slot table of the
+    wrong symbols and the literals come back wrong with no error at all.
+    `zstd` decodes those weights with `FSE_decompress_wksp`
+    (`lib/common/fse_decompress.c`), whose loop is four symbols per turn and
+    whose stop condition is `BIT_reloadDStream == BIT_DStream_overflow`
+    (`bitsConsumed > 64`), not "the first bit past the buffer start" as the
+    loop here does. The next step is a faithful port of that reader: the
+    section above is small enough to follow by hand, and a port that
+    reproduces the reference on `skew6000` (which decodes correctly today)
+    is the yardstick. Until then the decoder must not be trusted for
+    large-alphabet frames; the encoder is unaffected, since it writes the
+    direct description only.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
