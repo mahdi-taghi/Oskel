@@ -10,6 +10,16 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`@Override`.** A class method marked `@Override` asserts that it overrides
+  a method the parent class declares (inherited from an ancestor or injected
+  from an interface included) or one an implemented interface requires; a
+  method that overrides nothing is a compile error, so a renamed parent method
+  no longer turns the child's method into a silent addition. `init` cannot be
+  marked, the annotation takes no arguments and is not repeated, and `Override`
+  is a reserved annotation name. It is compile-time metadata and emits no
+  bytecode, so the VM, the AOT backend and WASM agree by construction.
+  Fixture: `tests/159_override.oskl` (VM/AOT parity) plus the
+  `tests/errors/override_*.oskl` refusals.
 - **arm64: `chars`.** `s.chars()` returns one single-character string per code
   point, so a multibyte character is one element. Pinned by `arm64_runtime_test`
   (the array is indexed, since the backend does not render an array of strings

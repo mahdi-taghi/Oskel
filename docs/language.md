@@ -86,6 +86,7 @@ The language surface this reference documents is implemented on the development 
    - [7.7 `@MustUse`](#77-mustuse)
    - [7.7.1 `@Deprecated`](#771-deprecated)
    - [7.7.2 `@Public`](#772-public)
+   - [7.7.3 `@Override`](#773-override)
    - [7.8 User-defined annotations](#78-user-defined-annotations)
 8. [Arrays](#8-arrays)
    - [8.1 Literals and indexes](#81-literals-and-indexes)
@@ -1677,6 +1678,11 @@ print(type(Puppy("Bit")));        // Puppy
   its parameter list, because it defines the child's constructor signature; an
   ordinary method may not. Overriding an `async fn` with a synchronous method
   (or the reverse) is a compile error.
+- **`@Override` asserts that a method overrides something.** A method marked
+  `@Override` must override one the parent declares or one an implemented
+  interface requires; otherwise the compiler reports it instead of accepting a
+  method that is a silent addition (§7.7.3). The annotation is compile-time
+  metadata and emits nothing.
 - **Fields are inherited, not copied into the child declaration.** A child may
   not redeclare a parent field, and a field may not share a name with a method
   anywhere in the hierarchy: both are keys of the same instance map. Parent
@@ -3330,13 +3336,51 @@ as an `@interface`.
 A name that does not start with `_` is exported without the attribute, so
 `@Public` on one changes nothing; it is the `_` names that need it.
 
-`@MustUse`, `@Deprecated`, `@Test` and `@Public` are built in. Other attributes
-are user-defined annotations (§7.8), and an attribute must precede a `fn`,
-`async fn`, `native fn`, `struct`, `class` or `enum` declaration (or a
-top-level `let`, `var` or `const`, for `@Public`). An unknown attribute is a
-compile error rather than being silently ignored, so a typo cannot drop a
-check. Attribute names are `PascalCase` (`@MustUse`), so they are never
-confused with the `camelCase` of ordinary identifiers.
+### 7.7.3 `@Override`
+
+A class method may be declared `@Override`: the annotation asserts that the
+method overrides one the parent class declares (including one the parent
+inherited from its own ancestors, or a default method an interface injected
+into it) or one an interface the class implements requires:
+
+```oskel
+class Animal {
+  fn speak(): string { return "..."; }
+}
+
+class Dog extends Animal {
+  @Override
+  fn speak(): string { return "woof"; }
+}
+```
+
+If nothing is overridden, the annotation is a **compile error**, not a warning:
+the class has no parent and no implemented interface declares the name, or the
+parent has no such method. That is the case it exists to catch — a parent method
+renamed or removed would otherwise turn the child's method into a silent
+addition that the reader believes is an override.
+
+The annotation is compile-time metadata: it emits no bytecode, and the compiled
+image is identical with and without it, so the VM, the AOT backend and WASM
+behave the same. It does not replace the existing override rules: the method
+must still keep the parent's arity and async-ness (§4.7.1), and an `async fn`
+override may be marked like any other method.
+
+`@Override` applies to a method only. Writing it on `init` is an error, because
+the constructor defines the child's own signature rather than overriding an
+inherited member; writing it on a field, a top-level function or any other
+declaration is an error too, as is giving it arguments or repeating it. Like
+`@MustUse`, `@Deprecated`, `@Test` and `@Public`, the name `Override` is
+reserved and cannot be declared as an `@interface`.
+
+`@MustUse`, `@Deprecated`, `@Test`, `@Public` and `@Override` are built in.
+Other attributes are user-defined annotations (§7.8), and an attribute must
+precede a `fn`, `async fn`, `native fn`, `struct`, `class` or `enum`
+declaration (or a top-level `let`, `var` or `const`, for `@Public`; or a class
+method, for `@Override`). An unknown attribute is a compile error rather than
+being silently ignored, so a typo cannot drop a check. Attribute names are
+`PascalCase` (`@MustUse`), so they are never confused with the `camelCase` of
+ordinary identifiers.
 
 ---
 
