@@ -26,7 +26,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 8 | 8 | 1 | 47 | 17 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 8 | 1 | 49 | 16 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -41,7 +41,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
 | 20 | Tooling and project | 0 | 0 | 7 | 2 | 26 | 9 |
-| | **Total** | **0** | **11** | **37** | **18** | **211** | **66** |
+| | **Total** | **0** | **10** | **37** | **18** | **213** | **65** |
 
 <!-- backlog-dashboard:end -->
 
@@ -139,112 +139,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 ---
 
 ## 6. AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`)
-
-26. **[P1]** WebAssembly backend gaps (PHASE 9). **Parity target (owner
-    decision, 2026-12):** the module covers the whole language and the portable
-    standard library; only what a WebAssembly module cannot host stays out -- a
-    native UI window, OS threads, a raw FFI/loader, C `errno` and sockets. The
-    remaining language-level gap is the file family (the 16
-    `readFile`/`writeFile`/`fileExists`/`fs*` names), which a WASI or Node host
-    can back, so it is the next slice rather than a permanent exception. That
-    slice changes a design line: `include/native/builtin_catalogue.h` records
-    `Files` as a hosted surface WebAssembly lacks, and
-    `tests/check_builtin_catalogue.cmake` requires the module to implement
-    exactly the `Core` names, so the catalogue needs a WASM capability (or the
-    check needs the file names as an explicit WASM set) before the builtins
-    land. The
-    backend behind
-    `Target::wasm32()` (`src/frontend/native/wasm.cpp`) covers the scalar core,
-    arrays, maps, slicing, variadic functions, the array/map/string/range
-    methods, `random`/`seed`, `std/json`, `std/datetime`, `std/collections`,
-    `std/path`, `std/csv`, `std/hash`, `std/uuid`, `std/url`, `std/cli`,
-    `std/log`, `std/semver`, `std/toml`, `std/terminal`, `std/mem`,
-    `std/regex` and the bound half of `std.math`, and its `double` printing
-    is the same shortest round-trip form as `std::to_chars`. What is still
-    open:
-    - A builtin with no WASM body is seeded as a trapping closure: declaring it
-      is harmless, calling it reports the gap. The unbound names are the
-      complement of `supportedBuiltins()`; the file builtins are in that set
-      today.
-    - `memSize` is a host import. `oskel.memSize()` returns the total physical
-      memory in bytes, or 0 when the host has no view of the machine; the Node
-      runner reports `os.totalmem()`, the browser demo uses
-      `navigator.deviceMemory`, and the WASI adapter reports 0.
-      `tests/native_build_wasm_memsize.oskl` pins the type, the non-negative
-      value and the zero-argument arity; `native_build_wasm_memsize_host.oskl`
-      pins the positive Node value.
-    - The transcendental builtins (`pow`, `sin`, `cos`, `tan`, `log`, `exp`)
-      are host imports, because WebAssembly has no such instructions. The host
-      supplies `Math.pow`/`Math.sin`/...; `tests/native_build_wasm_math_builtins.oskl`
-      pins the values that are exactly representable and bounds the rest, because
-      neither libm nor `Math` is correctly rounded and the two may differ in the
-      last bit (the same "agrees to 1 ulp" contract as the AOT musl ports).
-    - `input` and `args` are host imports. `oskel.input(promptPtr, promptLen)`
-      writes the prompt and returns a string block (or 0 at end of input), and
-      `oskel.argc()`/`oskel.arg(index)` build the vector `args()` returns. The
-      portable host allocates each block through `__oskel_alloc`, the Node CLI
-      feeds the same vector and stdin to the VM and the module, and the WASI
-      adapter reads lines with `fd_read`. `tests/native_build_wasm_input.oskl`
-      and `tests/native_build_wasm_args.oskl` pin the empty, empty-line and
-      end-of-input cases.
-    - `pcall` is a host trampoline. The builtin calls `oskel.pcall`, whose host
-      invokes the exported `__oskel_invoke` inside a `try`; `oskel.fail` throws
-      the runtime error to that host, which rebuilds it as an error value. The
-      tried call unwinds, the module continues, and `exit()` still leaves the
-      process, as in the VM. `tests/native_build_wasm_pcall.oskl` covers the
-      success path, nesting, the strong sort guarantee and a deep unwind.
-    - The host surface is reusable: `hosts/wasm/oskel_host.mjs` works in any
-      JavaScript runtime, `hosts/wasm/browser.html` is a browser demo and
-      `hosts/wasm/wasi.mjs` maps the streams and clocks onto
-      `wasi_snapshot_preview1`. `oskel.build_wasm_wasi_host` and
-      `oskel.build_wasm_pcall_wasi` run the same fixtures through the adapter.
-    - `pcall` makes the WASM runtime messages observable. The three families
-      that used to be shorter now match the VM: a math argument of the wrong
-      type reports `sin() expects a number argument, got 'string'` (and the
-      same shape for `floor`, `ceil`, `round`, `sqrt`, `pow`, `cos`, `tan`,
-      `log` and `exp`), an out-of-range array index reports
-      `array index <index> out of range (length <length>)`, and an unknown
-      class field reports `class '<Type>' has no field '<name>'`. The messages
-      are built at run time from `concat`, `fmtInt` and `typeName`, and
-      `tests/native_build_wasm_errors.oskl` pins them on the Node and WASI
-      hosts. The pointer builtins are pinned there too (PHASE 9.11): a wrong
-      type reports `<fn>() expects <what>, got '<type>'`, an arity error
-      carries the actual count, and a released handle is rejected by every
-      reader. The generic `sBadArity` sentence is gone (PHASE 9.12): every
-      builtin, bound method and user function reports `<fn>() expects <n>
-      argument(s)[ or more], got <m>`, including `needBetween`'s
-      "between L and H" form. `unshift` now requires exactly one argument, as
-      the VM does, while `push` stays variadic; `error()`'s second argument
-      reports `error() expects an integer code, got '<type>'`. A message that
-      still uses a fixed sentence is the remaining per-message parity gap.
-    - The pointer builtins (`cstring`, `buffer`, `cstr`, `byteLen`, `loadByte`,
-      `storeByte`, `intToPtr`, `ptrToInt`, `free`) are bound since PHASE 9.6.
-      A handle is the `AotPtr` layout in linear memory
-      (`{kind, data, length, released}`); `type()` reports `cstring` for a
-      CString handle, `str`/`repr` render a `cstring` as its text (quoted for
-      `repr`) and every other handle as `<ptr>`, and `free` marks the handle
-      released without reclaiming the arena. `tests/native_build_wasm_pointers.oskl`
-      covers the happy paths; the error paths are pinned by
-      `tests/native_build_wasm_errors.oskl` on the Node and WASI hosts. A
-      `buffer` size is bounded by the 32-bit address
-      space: a larger request fails with `buffer() size is too large`, and
-      `alloc` reports `out of memory` on a wrapped cursor or a failed
-      `memory.grow`. The VM has no such cap, so it is a WASM-only bound.
-      `ptrToInt` returns the token only for a `void *`; a buffer or cstring
-      returns `0`, as in the VM.
-    - A used `extern "C"` or `native fn` symbol with no builtin stub is a build
-      error, mirroring the AOT backend's message.
-    Each gap fails cleanly (build error 65 or a runtime error), never a
-    mis-compiled module. `tests/native_build_wasm.oskl`,
-    `tests/native_build_datetime.oskl`, `tests/native_build_collections.oskl`,
-    `tests/native_build_math.oskl`,
-    `tests/native_build_wasm_range_methods.oskl`,
-    `tests/native_build_wasm_pointers.oskl`,
-    `tests/native_build_wasm_math_builtins.oskl`,
-    `tests/native_build_wasm_errors.oskl`,
-    `tests/native_build_wasm_pcall.oskl` and
-    `tests/native_build_double_format.oskl` pin the supported surface against
-    the VM byte for byte.
 
 30. **[P1]** The own linker (PHASE 10.1/10.2/10.2b) closes one or more x86-64
     Linux objects (and System V/GNU `ar` archives) into a dynamic ELF, and `-r`
