@@ -29,6 +29,8 @@ also closes it when `dismissible` is true.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `items: array`
 - `selected: int`
 - `onSelect: function`
@@ -47,6 +49,8 @@ also closes it when `dismissible` is true.
 - `focusWidth: int`
 - `hoverIndex: int`
 - `disabledItems: map`
+- `rowCount: int`
+- `rowBuilder: any`
 - `submenus: map`
 - `expanded: map`
 - `separators: map`
@@ -99,6 +103,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 
 Returns the component with `radius` pixels of corner rounding.
 
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
+
 #### `contains(x: int, y: int): bool`
 
 True when `x, y` lies inside the component's frame.
@@ -150,6 +158,14 @@ Returns the list with item `index` disabled.
 #### `withDisabledItems(indexes: array)`
 
 Returns the list with `indexes` disabled.
+
+#### `withRowBuilder(count: int, builder: function)`
+
+Returns the list with `count` rows built by `builder`.
+
+#### `itemAt(index: int): string`
+
+Returns the text of row `index`, from the array or the builder.
 
 #### `isItemDisabled(index: int): bool`
 

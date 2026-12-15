@@ -49,6 +49,8 @@ The module is pure Oskel over the portable primitive surface, so the VM,
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 
@@ -73,6 +75,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -130,6 +136,8 @@ Returns the widget with `padding` pixels of inner space.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 - `direction: Direction`
@@ -160,6 +168,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -245,6 +257,8 @@ top to bottom, so `columns` is the only structural parameter.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 - `columns: int`
@@ -271,6 +285,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -341,6 +359,8 @@ topmost widget wins.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 - `align: Align`
@@ -366,6 +386,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -436,6 +460,8 @@ viewport instead of shrink-wrapping its children.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 - `positions: array`
@@ -461,6 +487,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -522,6 +552,8 @@ Adds `child` at `x, y`.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 - `child`
@@ -549,6 +581,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -615,6 +651,8 @@ container and takes no focus.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 - `direction: Direction`
@@ -644,6 +682,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -721,6 +763,8 @@ Returns the widget with `color` divider colour.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 - `north`
@@ -751,6 +795,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -832,6 +880,8 @@ Returns the border layout with `child` in the east slot.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 - `edges: array`
@@ -858,6 +908,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -923,6 +977,8 @@ Adds `child` at `x, y`.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 - `gap: int`
@@ -951,6 +1007,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 
@@ -1024,6 +1084,8 @@ Returns the widget aligned along the main axis.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `visibleY: int`
+- `visibleH: int`
 - `children: array`
 - `padding: int`
 - `child`
@@ -1052,6 +1114,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withVisibleRange(y: int, h: int)`
+
+Returns the component with the visible range of its clipping ancestor.
 
 #### `contains(x: int, y: int): bool`
 

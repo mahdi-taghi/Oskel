@@ -216,6 +216,7 @@ class Popover extends Component implements contracts.Interactive {
     if (innerH < 0) {
       innerH = 0;
     }
+    internal.inheritViewport(self, self.content);
     self.content.place(self.panelX + self.padding,
     self.panelY + self.padding,
     innerW, innerH, measure);

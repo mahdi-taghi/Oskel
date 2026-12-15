@@ -100,7 +100,9 @@ class TabView extends Component {
     if (bodyH < 0) {
       bodyH = 0;
     }
+    internal.inheritViewport(self, self.tabs);
     self.tabs.place(x, y, w, header[1], measure);
+    internal.inheritViewport(self, self.body);
     self.body.place(x, bodyY, w, bodyH, measure);
     return self;
   }

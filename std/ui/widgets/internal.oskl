@@ -38,6 +38,13 @@ fn max(a: any, b: any): any {
   return b;
 }
 
+// Passes the clipping ancestor's visible range down to a child. A container
+// that does not clip propagates its own range unchanged; the root carries
+// `0, 0`, which clears a stale range from an earlier placement.
+fn inheritViewport(parent: any, child: any): void {
+  _ = child.withVisibleRange(parent.visibleY, parent.visibleH);
+}
+
 // The default advance used when no renderer supplies a font metric.
 fn fixedAdvance(text: string, size: int): int {
   return int(len(text) * size * 0.6);

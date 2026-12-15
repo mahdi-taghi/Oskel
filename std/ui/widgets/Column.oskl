@@ -42,6 +42,7 @@ class Column extends Component {
     var cursor = y;
     for child in self.children {
       let size = child.measure(w, measure);
+      internal.inheritViewport(self, child);
       child.place(x, cursor, w, size[1], measure);
       cursor = cursor + size[1] + self.gap;
     }

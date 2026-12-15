@@ -67,6 +67,14 @@ may change between minor versions.
   (`tests/native_build_ui_reactive.oskl`, `oskel.build_binary_ui_reactive`,
   `oskel.build_wasm_ui_reactive`); `examples/ui/reactive.oskl` is the counter
   reference.
+- **`std.ui`: virtualized `List`.** `List.withRowBuilder(count, builder)`
+  builds rows on demand instead of holding an array, and a `List` inside a
+  `Scroll` (directly or through a plain container) now paints only the rows
+  inside the visible viewport. A 100 000-row list costs the viewport, not the
+  data, and `itemAt(index)` reads any row. A standalone list keeps painting
+  every row. Fixtures: `tests/native_build_ui_virtual_list.oskl`,
+  `oskel.build_binary_ui_virtual_list` and
+  `oskel.build_wasm_ui_virtual_list`.
 
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,

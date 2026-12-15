@@ -68,6 +68,7 @@ class Card extends Panel {
     if (innerHeight < 0) {
       innerHeight = 0;
     }
+    internal.inheritViewport(self, self.child);
     self.child.place(x + self.padding, y + self.titleHeight + self.padding,
     innerWidth, innerHeight, measure);
     return self;
