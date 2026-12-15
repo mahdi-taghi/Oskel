@@ -48,6 +48,7 @@ message. It is a plain container and takes no focus.
 - `messageSize: int`
 - `helpColor: int`
 - `errorColor: int`
+- `validator: function`
 
 **Methods**
 
@@ -160,4 +161,12 @@ Returns the field with its validation error removed.
 #### `hasError(): bool`
 
 Returns whether the field currently shows a validation error.
+
+#### `withValidator(check: function)`
+
+Returns the field with `check` as its validator.
+
+#### `validate(): bool`
+
+Runs the validator; true when the field passes.
 

@@ -15,8 +15,10 @@ const HEIGHT = 760;
 let theme = ui.darkTheme();
 
 let slider = ui.Slider(0, 100, 64, (value: int) => nil).withStep(1);
-let balance = ui.DoubleSlider(0.0, 1.0, 0.35,
+let balance = ui.DoubleSlider(0.0, 1.0, 0.0,
 (value: double) => nil).withStep(0.05);
+let balanceField = ui.FormField("Balance", balance).withLabelColor(theme.muted)
+.withValidator((child: any) => child.value <= 0.0 ? "Balance must be positive." : "");
 let rating = ui.Rating(4, 5, (value: int) => nil);
 let radios = ui.RadioGroup(["Compact", "Comfortable", "Spacious"], 1,
 (index: int) => nil);
@@ -59,8 +61,7 @@ ui.Row(16, [
 ui.Panel(theme.surfaceAlt, 14, ui.Column(14, [
 ui.FormField("Volume", slider).withLabelColor(theme.muted)
 .withRequired(true).withHelp("0 mutes the output."),
-ui.FormField("Balance", balance).withLabelColor(theme.muted)
-.withError("Balance must be positive."),
+balanceField,
 ui.FormField("Rating", rating).withLabelColor(theme.muted),
 ])).withSize(440, 250),
 ui.Panel(theme.surfaceAlt, 14, ui.Column(12, [
@@ -86,6 +87,7 @@ ui.Text("Image placeholder", 12).withColor(theme.muted),
 ]))).withMenuBar(menuBar);
 root.background = theme.background;
 ui.applyTheme(root, theme);
+_ = ui.validate(root);
 ui.layout(root, WIDTH, HEIGHT);
 
 let argv = args();
