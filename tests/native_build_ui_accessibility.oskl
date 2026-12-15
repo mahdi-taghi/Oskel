@@ -13,14 +13,15 @@ let name = ui.TextField("Ada", "Name", () => {})
 let agree = ui.Checkbox("I agree", true, () => {})
   .withAccessibility("checkbox", "Terms")
   .withDisabled(true);
+let volume = ui.Slider(0, 100, 40, () => {});
 let button = ui.Button("Save", () => {})
   .withAccessibility("button", "Save the form");
-let column = ui.Column(8, [name, agree, button]);
+let column = ui.Column(8, [name, agree, volume, button]);
 let root = ui.Window("Accessibility", 320, 240, column);
 ui.layout(root, 320, 240);
 
 let tree = ui.accessibility(root);
-assert(len(tree) == 3);
+assert(len(tree) == 4);
 assert(tree[0].role == "textbox");
 assert(tree[0].label == "Full name");
 assert(tree[0].value == "Ada");
@@ -28,11 +29,13 @@ assert(tree[0].disabled == false);
 assert(tree[1].role == "checkbox");
 assert(tree[1].value == "true");
 assert(tree[1].disabled == true);
-assert(tree[2].role == "button");
-assert(tree[2].w > 0 && tree[2].h > 0);
+assert(tree[2].role == "slider");
+assert(tree[2].label == "40");
+assert(tree[3].role == "button");
+assert(tree[3].w > 0 && tree[3].h > 0);
 
 _ = ui.focusNext(root);
 let focused = ui.accessibility(root);
 assert(focused[0].focused == true);
 
-print("a11y " + str(len(tree)) + " " + tree[2].label);
+print("a11y " + str(len(tree)) + " " + tree[3].label);

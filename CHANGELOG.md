@@ -87,13 +87,15 @@ may change between minor versions.
   `oskel.build_binary_ui_virtual_views` and
   `oskel.build_wasm_ui_virtual_views`.
 
-- **Accessibility semantics.** `Component.withAccessibility(role, label)` opts
-  a widget into the semantic tree, and `ui.accessibility(root)` returns one
-  entry per opted-in widget in paint order with its role, label, current value,
-  `disabled`/`focused` state and window-relative bounds. A widget with no role
-  is decorative and stays out, so the tree carries only what a screen reader
-  needs. Fixture: `tests/native_build_ui_accessibility.oskl` (VM, AOT and
-  WASM).
+- **Accessibility semantics.** `ui.accessibility(root)` returns the semantic
+  tree in paint order: one entry per meaningful widget with its role, label,
+  current value, `disabled`/`focused` state and window-relative bounds. Standard
+  widgets get their role automatically (`Button` is a `button`, `TextField` a
+  `textbox`, `Slider` a `slider`, `Table` a `table`, ...), and
+  `Component.withAccessibility(role, label)` overrides both fields. A widget
+  with no role is decorative and stays out, so the tree carries only what a
+  screen reader needs. Fixture: `tests/native_build_ui_accessibility.oskl` (VM,
+  AOT and WASM).
 
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,

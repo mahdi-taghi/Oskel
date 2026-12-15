@@ -21,6 +21,10 @@ the facade never re-exports it.
 
 ### `inheritViewport(parent: any, child: any): void`
 
+### `defaultA11yRole(kind: string): string`
+
+### `defaultA11yLabel(node: any, kind: string): string`
+
 ### `collectAccessibility(node: any, out: array): void`
 
 ### `fixedAdvance(text: string, size: int): int`

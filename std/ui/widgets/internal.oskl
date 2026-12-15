@@ -64,10 +64,115 @@ fn _a11yChildren(node: any): array {
   return kids;
 }
 
-// The semantic tree a screen reader consumes: one entry per widget that named
-// a role, in paint order, with its current bounds and state.
+// The standard widgets already carry a meaning; only a widget with no role at
+// all is decorative. `withAccessibility` overrides both fields.
+fn defaultA11yRole(kind: string): string {
+  if (kind == "Button" || kind == "IconButton" || kind == "SplitButton" ||
+  kind == "Chip" || kind == "FilePicker") {
+    return "button";
+  }
+  if (kind == "Checkbox" || kind == "Switch" || kind == "ToggleButton") {
+    return "checkbox";
+  }
+  if (kind == "Radio") {
+    return "radio";
+  }
+  if (kind == "RadioGroup") {
+    return "radiogroup";
+  }
+  if (kind == "TextField" || kind == "Input" || kind == "SearchField" ||
+  kind == "PasswordField" || kind == "NumberField" || kind == "OtpInput" ||
+  kind == "CodeEditor" || kind == "TagInput") {
+    return "textbox";
+  }
+  if (kind == "Combobox" || kind == "Select" || kind == "ColorPicker") {
+    return "combobox";
+  }
+  if (kind == "Slider" || kind == "DoubleSlider" || kind == "Rating") {
+    return "slider";
+  }
+  if (kind == "Stepper") {
+    return "spinbutton";
+  }
+  if (kind == "List" || kind == "TransferList") {
+    return "list";
+  }
+  if (kind == "Table") {
+    return "table";
+  }
+  if (kind == "TreeView") {
+    return "tree";
+  }
+  if (kind == "Tabs" || kind == "SegmentedControl") {
+    return "tablist";
+  }
+  if (kind == "Menu" || kind == "MenuBar" || kind == "ContextMenu") {
+    return "menu";
+  }
+  if (kind == "Dialog" || kind == "Modal" || kind == "CommandPalette") {
+    return "dialog";
+  }
+  if (kind == "Tooltip") {
+    return "tooltip";
+  }
+  if (kind == "ProgressBar" || kind == "Spinner") {
+    return "progressbar";
+  }
+  if (kind == "Pagination" || kind == "Breadcrumb") {
+    return "navigation";
+  }
+  if (kind == "Alert" || kind == "Toast") {
+    return "alert";
+  }
+  if (kind == "Link") {
+    return "link";
+  }
+  if (kind == "Image" || kind == "Avatar" || kind == "Sparkline") {
+    return "img";
+  }
+  if (kind == "Toolbar" || kind == "StatusBar") {
+    return "toolbar";
+  }
+  if (kind == "Drawer") {
+    return "complementary";
+  }
+  if (kind == "Expander" || kind == "Accordion" || kind == "FormField") {
+    return "group";
+  }
+  return "";
+}
+
+fn defaultA11yLabel(node: any, kind: string): string {
+  if (node.accessibilityLabel != "") {
+    return node.accessibilityLabel;
+  }
+  if (node.label != nil && node.label != "") {
+    return str(node.label);
+  }
+  if (node.content != nil && type(node.content) == "string") {
+    return node.content;
+  }
+  if (node.title != nil && node.title != "") {
+    return str(node.title);
+  }
+  if (node.placeholder != nil && node.placeholder != "") {
+    return str(node.placeholder);
+  }
+  if (node.value != nil) {
+    return str(node.value);
+  }
+  return kind;
+}
+
+// The semantic tree a screen reader consumes: one entry per meaningful widget,
+// in paint order, with its current bounds and state.
 fn collectAccessibility(node: any, out: array): void {
-  if (node.accessibilityRole != "") {
+  let kind = type(node);
+  var role = node.accessibilityRole;
+  if (role == "") {
+    role = defaultA11yRole(kind);
+  }
+  if (role != "") {
     var value = "";
     if (node.value != nil) {
       value = str(node.value);
@@ -75,8 +180,8 @@ fn collectAccessibility(node: any, out: array): void {
       value = str(node.checked);
     }
     out[len(out)] = {
-      role: node.accessibilityRole,
-      label: node.accessibilityLabel,
+      role: role,
+      label: defaultA11yLabel(node, kind),
       value: value,
       disabled: node.disabled,
       focused: node.focus,
