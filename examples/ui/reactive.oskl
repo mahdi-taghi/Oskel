@@ -33,15 +33,15 @@ ui.bind(doubled, (value: any) => {
 });
 
 let root = ui.Window("Reactive counter", WIDTH, HEIGHT,
-  ui.Column(12, [
-    countLabel,
-    doubleLabel.withColor(theme.muted),
-    ui.Row(8, [
-      ui.Button("-", () => count.update((value: any) => value - 1)),
-      ui.Button("+", () => count.update((value: any) => value + 1)),
-      ui.Button("Reset", () => count.set(0)),
-    ]),
-  ]));
+ui.Column(12, [
+countLabel,
+doubleLabel.withColor(theme.muted),
+ui.Row(8, [
+ui.Button("-", () => count.update((value: any) => value - 1)),
+ui.Button("+", () => count.update((value: any) => value + 1)),
+ui.Button("Reset", () => count.set(0)),
+]),
+]));
 root.background = theme.background;
 ui.applyTheme(root, theme);
 _ = ui.flush();
