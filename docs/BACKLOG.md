@@ -546,13 +546,19 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     the missing piece is `BIT_reloadDStream`'s partial-slide rule (the third
     branch, which returns `endOfBuffer` while `ptr` is between `start` and
     `start+8`), and a port must reproduce `wide` before it is worth keeping.
-    Note what the damage looks like: the n128 frame comes back with the right
-    length and only **two** wrong bytes, not the couple of hundred a missing
-    seven symbols would cost, so the tree is close to right and the suspect
-    is the code assignment for symbols that share a weight (or the implicit
-    last symbol), not the alphabet. Until then the decoder must not be
-    trusted for large-alphabet frames; the encoder is unaffected, since it
-    writes the direct description only.
+    Measured: the decoded output holds **121 distinct symbols** where the
+    payload holds **128**, so the tree really is short by seven symbols and
+    3953 of the 4000 bytes come back wrong. The two initial states read
+    naturally from the end are `(2, 0)`; sweeping all 32x32 pairs finds eight
+    that give a tree of exactly 128 symbols, but forcing those states does
+    not decode the frame correctly -- the walk diverges from the first
+    symbol on -- so the defect is in **how the two states are taken out of
+    the bitstream** (their bit order or their position), not in the table
+    and not in the code assignment. (The frame that comes back with only two
+    wrong bytes is `skew300`, a different and milder case: `226` decodes as
+    `220`.) Until this is solved the decoder must not be trusted for
+    large-alphabet frames; the encoder is unaffected, since it writes the
+    direct description only.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
