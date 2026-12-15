@@ -970,7 +970,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     large-alphabet frames; the encoder is unaffected, since it writes the
     direct description only.
 
-54. **[P2] Printing an instance with no fields diverges between the engines.**
+55. **[P2] Printing an instance with no fields diverges between the engines.**
     The VM answers `Empty {}}` (a doubled closing brace) and the AOT image
     `Empty {  }` (the empty-map padding) for the same `class Empty { fn
     hello(): int { return 1; } }` with `print(e)`; a plain `{}` prints `{}` on
