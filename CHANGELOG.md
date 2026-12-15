@@ -76,6 +76,14 @@ may change between minor versions.
   `oskel.build_binary_ui_virtual_list` and
   `oskel.build_wasm_ui_virtual_list`.
 
+- **Widget queries and `scrollIntoView`.** `Component.withId(id)` names a
+  widget, `ui.findById` reads it back, and `ui.find`/`ui.findAll` search the
+  tree by predicate or `type()`. The walk covers `children`, `child`, `overlay`
+  and `menuBar`, so a popup is part of the query. `ui.scrollIntoView(root,
+  target)` moves every ancestor `Scroll`, inner first, until the widget is
+  visible and reports whether an offset changed. Fixture:
+  `tests/native_build_ui_query.oskl` (VM, AOT and WASM).
+
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
   comments, processing instructions, a `DOCTYPE` and `CDATA`, decodes the

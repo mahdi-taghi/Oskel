@@ -21,6 +21,14 @@ the facade never re-exports it.
 
 ### `inheritViewport(parent: any, child: any): void`
 
+### `findById(node: any, id: string): any`
+
+### `collectWhere(node: any, predicate: function, out: array): void`
+
+### `widgetPath(root: any, target: any): array`
+
+### `scrollIntoView(root: any, target: any): bool`
+
 ### `fixedAdvance(text: string, size: int): int`
 
 ### `wrapText(content: string, size: int, maxWidth: int, measure: function): array`

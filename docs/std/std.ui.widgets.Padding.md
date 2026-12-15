@@ -26,6 +26,7 @@ Insets one child by `all` pixels on every side.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `id: string`
 - `visibleY: int`
 - `visibleH: int`
 - `all: int`
@@ -52,6 +53,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withId(id: string)`
+
+Returns the component with `id` as its stable identifier.
 
 #### `withVisibleRange(y: int, h: int)`
 

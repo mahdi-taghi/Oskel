@@ -439,6 +439,9 @@ a headless test can drive the same state:
 | `pointerUp(root, x, y)` | release the press; runs the handler or toggles the checkbox or switch only if the release lands on the pressed widget |
 | `pointerCancel(root)` | clear hover and pressed when the pointer leaves the window or focus is lost |
 | `click(root, x, y)` | a complete press and release at one point |
+| `findById(root, id)` | return the widget whose `withId(id)` set `id`, or `nil`; the walk covers `children`, `child`, `overlay` and `menuBar` |
+| `find(root, predicate)` / `findAll(root, kind)` | return every widget matching a predicate or a `type()` name |
+| `scrollIntoView(root, target)` | move every ancestor `Scroll` so `target` is visible, inner first; true when an offset changed, so lay the tree out again |
 | `applyTheme(root, theme)` | copy a theme's palette and radii onto the tree, skipping a field that no longer holds its built-in default; see [Theming and rounded corners](#theming-and-rounded-corners) |
 | `focusNext(root)` / `focusPrevious(root)` | move focus through `Button`, `Checkbox`, `Switch`, `Radio`, `TextField`, `Slider`, `DoubleSlider`, `List`, `TreeView`, `Breadcrumb`, `Tabs`, `Expander`, `Rating`, `Chip`, `Pagination`, `Stepper`, `Select`, `Menu` and `MenuBar` in tree order |
 | `clearFocus(root)` | drop focus from every interactive widget |
@@ -579,6 +582,7 @@ they are not part of the public API and are not documented for users.
 | --- | --- |
 | `Component()` | base for every widget: frame, `hover`/`pressed`/`focus`/`disabled` state, flex item properties (`withFlex(grow, shrink, basis)`), a corner radius (`withRadius(px)`, 0 by default) and no-op defaults; not drawn on its own |
 | `Component(...).withDisabled(true)` | disables an interactive widget: it is not hit, takes no focus and paints muted colours; `withDisabled(false)` restores it |
+| `Component.withId(id)` | names the widget for `findById`; the id is plain metadata and does not change layout or painting |
 | `Window(title, width, height, child)` | top-level frame and background; `withResponsive()` makes it follow the viewport passed to `layout`/`layoutWith` instead of its constructor size, so a resizable host window reflows; `withOverlay(child, x, y)` adds a layer drawn above `child`, hit-tested first and clipped to the window, for popups and menus that must escape the content tree. Pass an array (or use `withOverlays(children, x, y)`) to compose the widgets into one `Overlay`, so a modal, a toast and a tooltip share the slot |
 | `Column(gap, children)` | vertical stack |
 | `Row(gap, children)` | horizontal stack |

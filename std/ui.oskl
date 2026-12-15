@@ -1438,6 +1438,38 @@ fn hitTest(root: any, x: int, y: int): any {
   return root.hitTest(x, y);
 }
 
+// Widget queries. `findById` reads the identifier set with
+// `Component.withId(id)`, `find` runs a predicate over every node and
+// `findAll` selects one widget type; all three walk `children`, `child`,
+// `overlay` and `menuBar`, so an overlay is part of the tree.
+/** Returns the widget named `id`, or `nil`. */
+@MustUse
+fn findById(root: any, id: string): any {
+  return internal.findById(root, id);
+}
+
+/** Returns every widget for which `predicate(widget)` is true. */
+@MustUse
+fn find(root: any, predicate: function): array {
+  let out = [];
+  internal.collectWhere(root, predicate, out);
+  return out;
+}
+
+/** Returns every widget whose `type()` is `kind`. */
+@MustUse
+fn findAll(root: any, kind: string): array {
+  return find(root, (node: any) => type(node) == kind);
+}
+
+// Scrolls every ancestor `Scroll` until `target` is visible, inner first, and
+// returns whether an offset moved. Lay the tree out again after a true result.
+/** Scrolls `target` into view; true when an offset changed. */
+@MustUse
+fn scrollIntoView(root: any, target: any): bool {
+  return internal.scrollIntoView(root, target);
+}
+
 // Focus traversal and keyboard activation. `focusNext`/`focusPrevious` cycle
 // through `Button`, `Checkbox`, `Chip`, `Select`, `TextField`, `Input`,
 // `Slider`, `Pagination`, `Stepper`, `List` and `Menu` in tree order;
