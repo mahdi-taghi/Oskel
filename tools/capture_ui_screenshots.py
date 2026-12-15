@@ -117,6 +117,9 @@ EXAMPLES = [
     ("time_picker", ROOT / "examples/ui/time_picker.oskl",
      "Oskel time picker",
      ROOT / "examples/ui/screenshots/time_picker.png"),
+    ("menu_typeahead", ROOT / "examples/ui/menu_typeahead.oskl",
+     "Oskel menu typeahead",
+     ROOT / "examples/ui/screenshots/menu_typeahead.png"),
     ("menubar_typeahead", ROOT / "examples/ui/menubar_typeahead.oskl",
      "Oskel menu bar typeahead",
      ROOT / "examples/ui/screenshots/menubar_typeahead.png"),
@@ -153,6 +156,11 @@ GIFS = {
         ROOT / "examples/ui/input_scroll.oskl",
         ROOT / "examples/ui/screenshots/input_scroll.gif",
         tuple(range(0, 161, 8)) + tuple(range(152, -1, -8)),
+    ),
+    "menu_typeahead": (
+        ROOT / "examples/ui/menu_typeahead.oskl",
+        ROOT / "examples/ui/screenshots/menu_typeahead.gif",
+        (0, 1, 2, 3, 2, 1, 0),
     ),
 }
 
