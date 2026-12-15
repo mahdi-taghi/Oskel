@@ -9,6 +9,20 @@ may change between minor versions.
 
 ## [Unreleased]
 
+### Fixed
+- **One method that never mentions `self` no longer costs a class its shared
+  method table.** `analyzeMethodBuilder` required every method body to carry
+  exactly one upvalue (the receiver), so a single factory method
+  (`fn make(): P { return P(); }`) -- or any method that only uses its
+  parameters -- sent the class back to a per-instance table and every
+  construction rebuilt the N method closures. A body that captures nothing is
+  now accepted: it is stored as-is, and the receiver the unbound call appends
+  is a slot it never reads. 200 000 constructions of a two-field class with one
+  self-less method went from 37.8 ms to 13.9 ms, and a six-method class from
+  53.0 ms to 13.0 ms, with identical output. Fixtures:
+  `tests/102_shared_method_table.oskl` (`Constant`, `Factory`) and
+  `lower_test`'s `testSelfLessMethodKeepsTheTableShareable`.
+
 ### Added
 - **`@Override`.** A class method marked `@Override` asserts that it overrides
   a method the parent class declares (inherited from an ancestor or injected
@@ -20,6 +34,36 @@ may change between minor versions.
   bytecode, so the VM, the AOT backend and WASM agree by construction.
   Fixture: `tests/159_override.oskl` (VM/AOT parity) plus the
   `tests/errors/override_*.oskl` refusals.
+- **`MenuItem` for `Menu`.** A menu row can now be a `MenuItem` with a
+  right-aligned shortcut, an icon glyph, a disabled flag and a check box;
+  strings and `MenuItem` values mix in one menu. `Menu.isItemDisabled`,
+  `isItemCheckable` and `isItemChecked` read the item's own state, and
+  activation toggles it. Fixture: `tests/native_build_ui_application.oskl`.
+
+- **A class's field map is filled in place by a native build.** The
+  `$class$fields$Name` builder inserted one constant per field with a
+  `SETTABLE` call each -- a helper call, a name scan and a growth check per
+  field, on the one code path that runs per instance. `analyzeFieldBuilder`
+  matches that fixed shape and the backend writes the entries itself, so the
+  map is indistinguishable (same keys, same values, same order) while the calls
+  disappear. A field whose initializer is an expression and a class with a
+  parent keep their builder. 200 000 constructions of a two-field class went
+  from 13.1 ms to 9.7 ms, and `classes-shared` from 40.7 ms to 38.0 ms. Fixture:
+  `tests/native_build_ctor.oskl`.
+- **A UI tutorial, and the gate that keeps its example compiling.**
+  `docs/tutorial-ui.md` builds `examples/ui/hello.oskl` -- a 42-line window with
+  a heading, two lines of text and a button that counts its clicks -- line by
+  line, the way `docs/tutorial-cli.md` does for the CLI: the three layers
+  (`std.ui` portable, `std.ui.window` presentation, the SDL3/Skia bindings
+  internal), why a handler rebuilds `root.child` and when `ui.bind` is the
+  better answer, how to run it on an installed SDK and as a native binary, and
+  how `--dump` renders the display list with no display -- the path
+  `tools/capture_ui_screenshots.py --only hello` paints into the screenshot the
+  page opens with. The programs under `examples/ui/` are outside the
+  `examples/*.oskl` glob (they need SDL3 to run and cannot be built
+  freestanding), so nothing compiled them; `oskel.check_ui_examples` now runs
+  `oskel -c` over all of them on every platform.
+
 - **arm64: `chars`.** `s.chars()` returns one single-character string per code
   point, so a multibyte character is one element. Pinned by `arm64_runtime_test`
   (the array is indexed, since the backend does not render an array of strings
@@ -1217,6 +1261,18 @@ may change between minor versions.
   way.
 
 ### Changed
+- **The §6 design diaries moved to `docs/`.** `docs/BACKLOG.md` §6 mixed
+  measurements, reverted experiments and future work with actionable entries, so
+  the arena and collector record became `docs/phase14-arena-design.md` and the
+  library build `docs/phase10-library-design.md`; §6 keeps atomic items with
+  closure criteria, `§6 #49` closed with the split (its two "still open" cases
+  no longer reproduce: `tests/118_std_fs.oskl` prints `std.fs ok` as an image,
+  and a 20 000-part interpolation inside `mem.scoped` agrees with the VM), and
+  the async and arm64 records now open with an **Atomic follow-ups** list. Three
+  documents that had drifted were corrected on the way: `AGENTS.md` still said
+  the arena had no reclamation, `docs/architecture.md` still pointed at `§6 #49`
+  for a disagreement that is gone, and the arm64 essay still called the scalar
+  lowering "the next piece" after it had landed.
 - **`oskelp` states that there is one build profile.** A Cargo user looks for
   `--release` by habit, and the flag is deliberately absent: the AOT backend has
   no optimization level to select, so `target/<name>` is the same image either

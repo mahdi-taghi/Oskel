@@ -66,7 +66,12 @@ also closes it when `dismissible` is true.
 - `separatorColor: int`
 - `indentWidth: int`
 - `checkWidth: int`
+- `iconWidth: int`
 - `arrowWidth: int`
+- `shortcutWidth: int`
+- `shortcutGap: int`
+- `shortcutSize: int`
+- `shortcutColor: int`
 - `pendingMenu: any`
 - `pendingIndex: int`
 - `pendingRow: int`
@@ -201,7 +206,7 @@ Returns the text of row `index`, from the array or the builder.
 
 #### `isItemDisabled(index: int): bool`
 
-True when item `index` is disabled.
+True when item `index` is disabled, including a `MenuItem`'s own flag.
 
 #### `adjust(delta: int): bool`
 

@@ -1,7 +1,10 @@
 # Building a library
 
 `oskel build` produces an executable. A **library** is the other half
-(PHASE 10.4/10.5): a relocatable object that a C program links and calls.
+(PHASE 10.4/10.5): a relocatable object that a C program links and calls. The
+design record — the state block, the wrapper, the two container writers that
+still refuse an arm64 or merged Mach-O data block — is
+[`phase10-library-design.md`](phase10-library-design.md).
 
 ```sh
 oskel build --mode hosted --emit-object -o mylib.o mylib.oskl

@@ -599,6 +599,22 @@ the ones that only ever had a one-line record.
    `... 1 more ...` with the same 20 frame lines.
    `testRuntimeTraceElision` pins both sides of it.
 
+49. **[P1]** The AOT arena never reclaimed a value that a long-running loop
+    allocates and drops. It does now, in four layers: the frame rewind, the
+    implicit loop mark (`ARENA_MARK`/`ARENA_RELEASE` around a body whose
+    allocations provably stay inside it), the explicit
+    `arenaMark()`/`arenaRelease()` pair behind `std.mem.scoped`, and a
+    mark-and-sweep collector reached from `oskel_alloc`'s failure path and
+    enabled on every target. A streaming 1M-line JSON scan went from 1.08 GB to
+    ~10 MB, and a loop that builds ~1.4 MB per iteration and keeps a length from
+    258.8 MB to 5.2 MB. The design record -- the chunk footer, the page table,
+    the free lists and the twenty-odd rules each crash or mis-compile taught --
+    is `docs/phase14-arena-design.md`. The two "still open" cases the item
+    carried are closed: `tests/118_std_fs.oskl` builds and prints `std.fs ok`
+    (a zero-byte request indexed a size class before the table), and a 20 000
+    part interpolation inside `mem.scoped` returns the same 40 000 bytes on the
+    VM and in the image.
+
 ### 11. Lexer (`src/frontend/lexer.cpp`)
 
 2. **[P2]** `skipQuoted` for an interpolated string is not fragile: a
@@ -750,6 +766,33 @@ the ones that only ever had a one-line record.
     `var-never-reassigned` or `unused-declaration` anywhere in those trees.
     `@MustUse` stays a compiler warning on purpose: `oskel` already reports a
     discarded call, and a second copy could disagree with it.
+
+8. **[P3]** The UI tutorial exists: `docs/tutorial-ui.md` builds
+    `examples/ui/hello.oskl` -- a 42-line window with a heading, two lines of
+    text and a button that counts its clicks -- line by line, in the shape
+    `docs/tutorial-cli.md` established (one complete program, explained section
+    by section, with what not to do and where to go next). It covers the three
+    layers (`std.ui` portable, `std.ui.window` presentation, the SDL3/Skia
+    bindings internal), why a handler rebuilds `root.child` and when to reach
+    for `ui.bind` instead, how to run the window on an installed SDK and as a
+    native binary, and how `--dump` renders the display list with no display --
+    the path `tools/capture_ui_screenshots.py --only hello` paints into the
+    screenshot the page opens with. The example is registered in that script
+    and in a new gate, `oskel.check_ui_examples`, which compiles every program
+    under `examples/ui/` with `oskel -c` on every platform: those programs are
+    outside the `examples/*.oskl` glob (they need SDL3 to run and cannot be
+    built freestanding), so nothing compiled them and an example could stop
+    parsing unnoticed.
+21. **[P2]** The §6 design diaries were split out. The arena and collector
+    record is `docs/phase14-arena-design.md` and the library build is
+    `docs/phase10-library-design.md`; §6 keeps only atomic items with closure
+    criteria, and `§6 #49` closed with the split because its two "still open"
+    cases no longer reproduce. The async and arm64 records already lived in
+    `docs/phase11-async-design.md` and `docs/phase10-arm64-design.md`, and each
+    of the four essays now opens with an **Atomic follow-ups** list, so a
+    contributor can act without reading the history. `AGENTS.md`'s arena note
+    was corrected in the same change: it still said the arena had no
+    reclamation.
 
 ## Closed item index
 
@@ -911,6 +954,7 @@ numbers are stable and never reused.
   `oskel.fs*` imports (Node and WASI), so the module covers the whole language
   and the portable standard library; a native UI window, threads, a raw
   FFI/loader, `errno` and sockets stay out by design. (closed).
+- #49 — The AOT arena reclaims: the frame rewind, the implicit loop mark, `arenaMark()`/`arenaRelease()` behind `std.mem.scoped` and a mark-and-sweep collector on every target (1.08 GB -> ~10 MB on a 1M-line scan); design record in `docs/phase14-arena-design.md`. (closed).
 
 ### 7. FFI (`src/runtime/ffi.cpp`)
 
@@ -1043,6 +1087,7 @@ numbers are stable and never reused.
 
 ### 20. Tooling and project
 
+- #21 — The §6 design diaries moved to `docs/phase14-arena-design.md` and `docs/phase10-library-design.md`; §6 keeps atomic items, and every essay opens with an **Atomic follow-ups** list. (closed).
 - #20 — `oskelp build` has no `--release`/`--debug`; the one profile is
   documented in `docs/oskelp.md` (**Build profiles**) and in `oskelp --help`,
   and pinned by `tests/run_oskelp_case.cmake`. (closed).
@@ -1055,6 +1100,9 @@ numbers are stable and never reused.
 - #16 — `oskelint` carries the three rules, the `[lint]` config and `--fix`,
   the corpus is clean and `oskelint.clean_tree` keeps it that way; `@MustUse`
   stays a compiler warning. (closed).
+- #8 — `docs/tutorial-ui.md` walks `examples/ui/hello.oskl` from an empty
+  file to a clickable window, and `oskel.check_ui_examples` compiles every
+  `examples/ui/*.oskl` on every platform. (closed).
 - #18 — `oskel -c --json` prints `{ok, file, diagnostics:[{file, line, column,
   severity, code, message}]}`; the VS Code extension consumes it and sets
   `Diagnostic.code`. (closed).

@@ -984,8 +984,14 @@ what is not true rather than reporting it as a caveat:
   placement-bound, a 12-byte shift of the image is worth 2x on `arith`
   (BACKLOG §6 item 42).
 
-- The AOT arena is a bump allocator with no reclamation; PHASE 14.1 hands it
-  back per frame. A proto rewinds the cursor to its entry mark on return when
+- The AOT arena is a bump allocator, and three layers hand it back: the frame
+  rewind (14.1), the implicit loop mark and the explicit `mem.scoped` pair, and
+  a mark-and-sweep collector (14.2) reached from `oskel_alloc`'s failure path
+  and enabled on every target -- so a value that escapes to a global is
+  reclaimed too (1M JSON lines: 1.08 GB -> ~10 MB). The design record, including
+  the rules each crash taught, is `docs/phase14-arena-design.md`; do not
+  reintroduce a statement here that the collector makes false.
+  A proto rewinds the cursor to its entry mark on return when
   nothing it allocates can outlive the frame: it has no
   `SETGLOBAL`/`SETUPVAL`/`CLOSURE`/`SETTABLE`, and every `CALL` targets a
   builtin that does not retain its arguments (`kPureBuiltins` in
@@ -1325,6 +1331,17 @@ what is not true rather than reporting it as a caveat:
 
 ## Classes in the AOT backend (shared method tables)
 
+- A `$class$fields$Name` builder whose map is a list of constant pairs is
+  filled **in place** (PHASE 14.15): `analyzeFieldBuilder` matches the shape and
+  the backend writes the entries itself -- one allocation, then the key's
+  address, the value and the original key per entry, in declaration order --
+  instead of one `SETTABLE` call per field. The entries are exactly what the
+  helper inserts, so the map is indistinguishable; a field whose initializer is
+  an expression, a class with a parent (its builder calls the parent's first)
+  and a builder with no fields keep their code. `LoweredChunk::instanceBuilds`
+  counts the fast path because the difference is invisible in behaviour, which
+  is why `lower_test` asks the counter and `tests/native_build_ctor.oskl` the
+  output.
 - A `class` is parser sugar (DEVELOPMENT.md PHASE 6.8), and the AOT backend
   builds the method table **once** for a class it can prove is uniform: the
   constructor body is exactly the desugared shape (`NEWTABLE` entries,
@@ -1433,9 +1450,14 @@ what is not true rather than reporting it as a caveat:
   class on the per-instance table. A read has to answer a bound closure and a
   shared table stores unbound bodies, so sharing it would change
   `p.m == p.m` (the per-instance table answers the same closure twice, and
-  `tests/102_shared_method_table.oskl` pins that). A class whose methods never
-  mention `self` is not shared either, because `analyzeMethodBuilder` requires
-  the single `self` upvalue.
+  `tests/102_shared_method_table.oskl` pins that). A method body is either
+  unbound over `self` (its single upvalue, index 0) or captures nothing at all;
+  a body with **no** upvalue is accepted and simply never reads the receiver the
+  call appends. Requiring exactly one upvalue made one factory method
+  (`fn make(): P { return P(); }`) cost the whole class its table, and every
+  instance then rebuilt the N method closures -- 2.8x the construction,
+  measured; `lower_test`'s `testSelfLessMethodKeepsTheTableShareable` pins the
+  analysis and `tests/102_shared_method_table.oskl` the behaviour.
 - Reading a method twice from one instance answers the same value (the fused
   bound-method cache holds it) and two instances answer different ones, which
   is what the per-instance table gave for free. A reassignment

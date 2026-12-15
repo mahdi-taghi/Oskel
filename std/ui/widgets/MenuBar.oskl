@@ -317,7 +317,7 @@ class MenuBar extends Component implements contracts.Interactive {
     while (i < len(rows)) {
       let row = rows[i];
       if (row.menu == menu && row.kind == "item" && !row.disabled) {
-        if (str(menu.items[row.index]).lower().startsWith(prefix)) {
+        if (menu._labelOf(menu.items[row.index]).lower().startsWith(prefix)) {
           return i;
         }
       }

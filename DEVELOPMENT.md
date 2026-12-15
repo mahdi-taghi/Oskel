@@ -1120,6 +1120,19 @@ The VM and the WebAssembly backend still allocate per instance; a shared table
 is an AOT image property, not a runtime type, and the two engines agree because
 the sharing is invisible.
 
+**A method body that captures nothing must not disqualify the table.** The
+analysis (`analyzeMethodBuilder`) requires every body to be either unbound over
+`self` (its single upvalue, index 0) or to capture nothing at all; a body with
+no upvalue is stored as-is, the call appends the receiver it never reads, and
+the VM's `bindUserMethod` returns such a body unchanged. Requiring exactly one
+upvalue made **one** factory method (`fn make(): P { return P(); }`) send the
+whole class back to a per-instance table, and every construction then rebuilt
+the N method closures: 200 000 constructions of a two-field class with one
+self-less method went from 37.8 ms to 13.9 ms, and a six-method class from
+53.0 to 13.0. The analysis is pinned by `lower_test`'s
+`testSelfLessMethodKeepsTheTableShareable` and the behaviour by
+`tests/102_shared_method_table.oskl`'s `Constant`/`Factory` classes.
+
 Tested by `tests/58_classes.oskl` (VM), the `tests/errors/class_*.oskl` cases
 (parse-time rejections), `tests/60_class_hardening.oskl` and
 `tests/61_class_field_typo.oskl` (the PHASE 6.8.1 surface, registered as
@@ -3824,6 +3837,29 @@ three lowerings.
   `length`). Measured on the same three rows (median of 5 runs of the whole
   process): `fields` 8.4 -> 3.7 ms, `classes` 47.0 -> 30.3 ms and
   `classes-shared` 41.2 -> 27.2 ms, checksums identical.
+- **14.15 (done) — the field builder fills its map in place.** With the access
+  and the dispatch cached, the remaining cost of `classes` was **construction**:
+  a two-field instance cost 65 ns, of which 30 were the two `SETTABLE` calls --
+  each a helper call, a name scan and a growth check -- and 36 the three
+  constructor calls. `$class$fields$Name` is a fixed shape (a `NEWTABLE`, then
+  one `LOADK` + `SETTABLE` pair per field, all constants), so
+  `analyzeFieldBuilder` matches it and the backend writes the entries itself:
+  one allocation, then the key's address, the value and the original key per
+  entry, in declaration order. The entries are exactly what the helper inserts,
+  so the map is indistinguishable and every observable (`len`, iteration order,
+  printing, `type`, a later `mapSet`) is unchanged; the fast path is AOT-only
+  and the VM keeps its builder, so parity holds by construction. A field whose
+  initializer is an expression, a class with a parent (its builder starts by
+  calling the parent's) and a builder with no fields keep their code. 200 000
+  constructions of a two-field class: 13.1 -> 9.7 ms (-26%), with or without
+  `init`; `benchmarks/classes-shared.oskl` 40.7 -> 38.0 ms. The `classes` row
+  barely moves (47.4 -> 46.7) because the image shift dominates at that size
+  (§6 item 42), so the fixture is the metric of record. Tests:
+  `tests/native_build_ctor.oskl` (every constant kind, the three refused
+  shapes, `len`/iteration/printing/`type`, an `init` that overrides the filled
+  values) and `lower_test`'s `testFieldBuilderIsFilledInPlace`, which asks
+  `LoweredChunk::instanceBuilds` because the difference is invisible in
+  behaviour by design.
 
 ### PHASE 15 — Real threads (`std.thread`) ✅
 

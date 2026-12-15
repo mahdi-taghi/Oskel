@@ -5,6 +5,7 @@
 namespace {
 
 constexpr const char* kBuilderPrefix = "$class$methods$";
+constexpr const char* kFieldsPrefix = "$class$fields$";
 
 }  // namespace
 
@@ -71,6 +72,51 @@ std::vector<int> fusedMemberCalls(const Bytecode& proto,
   return fused;
 }
 
+// The field builder's shape, so the backend can fill the map in place. The
+// map-set helper costs a call, a name scan and a growth check per field, and a
+// constructor is the one place that runs per instance.
+bool analyzeFieldBuilder(const Bytecode& proto, FieldBuilderShape& out) {
+  out = FieldBuilderShape{};
+  if (proto.name.rfind(kFieldsPrefix, 0) != 0) return false;
+  if (proto.numParams != 0 || proto.variadic || !proto.upvalues.empty()) return false;
+  if (proto.code.size() < 3) return false;
+  const Instruction& newTable = proto.code[0];
+  if (newTable.op != OpCode::NEWTABLE || newTable.c != 1) return false;
+  std::size_t i = 1;
+  std::vector<std::pair<int, int>> fields;
+  while (i + 1 < proto.code.size() && proto.code[i].op == OpCode::LOADK) {
+    const Instruction& load = proto.code[i];
+    const Instruction& store = proto.code[i + 1];
+    if (store.op != OpCode::SETTABLE || store.a != load.a || store.b != newTable.a ||
+        store.c >= 0) {
+      return false;
+    }
+    const std::size_t keyIndex = static_cast<std::size_t>(-store.c - 1);
+    if (keyIndex >= proto.constants.size()) return false;
+    const Value& key = proto.constants[keyIndex];
+    if (!key.isStr()) return false;
+    // Only a constant the image can materialise into an entry slot: the shape
+    // stays a pure copy of what `SETTABLE` would insert.
+    const std::size_t valueIndex = static_cast<std::size_t>(load.b);
+    if (valueIndex >= proto.constants.size()) return false;
+    const Value& value = proto.constants[valueIndex];
+    if (!value.isNil() && !value.isBool() && !value.isInt() && !value.isFloat() &&
+        !value.isDouble() && !value.isStr()) {
+      return false;
+    }
+    fields.emplace_back(load.b, static_cast<int>(keyIndex));
+    i += 2;
+  }
+  if (fields.empty()) return false;
+  // The map is built, then returned: nothing else may touch it in between.
+  if (i >= proto.code.size() || proto.code[i].op != OpCode::DECLLOCAL) return false;
+  out.className = proto.name.substr(std::string(kFieldsPrefix).size());
+  out.tableRegister = newTable.a;
+  out.fields = std::move(fields);
+  out.end = i;
+  return true;
+}
+
 bool analyzeMethodBuilder(const Bytecode& proto, MethodTableShape& out) {
   out = MethodTableShape{};
   if (proto.name.rfind(kBuilderPrefix, 0) != 0) return false;
@@ -101,8 +147,15 @@ bool analyzeMethodBuilder(const Bytecode& proto, MethodTableShape& out) {
         }
         if (in.b < 0 || static_cast<std::size_t>(in.b) >= proto.children.size()) return false;
         const Bytecode* method = proto.children[static_cast<std::size_t>(in.b)].get();
-        if (method == nullptr || method->variadic || method->upvalues.size() != 1 ||
-            !method->upvalues[0].inParentLocal || method->upvalues[0].index != 0) {
+        // A body that never mentions `self` captures nothing, so it takes no
+        // upvalue and there is no receiver to bind: the table can still be
+        // shared. Requiring exactly one upvalue made one factory method
+        // (`fn make(): P { return P(); }`) cost the whole class its shared
+        // table, and every instance then rebuilt the N method closures.
+        if (method == nullptr || method->variadic) return false;
+        if (!method->upvalues.empty() &&
+            (method->upvalues.size() != 1 || !method->upvalues[0].inParentLocal ||
+             method->upvalues[0].index != 0)) {
           return false;
         }
         const Value& key = proto.constants.at(static_cast<std::size_t>(-store.c - 1));
