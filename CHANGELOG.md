@@ -10,6 +10,11 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`MenuItem` for `Menu`.** A menu row can now be a `MenuItem` with a
+  right-aligned shortcut, an icon glyph, a disabled flag and a check box;
+  strings and `MenuItem` values mix in one menu. `Menu.isItemDisabled`,
+  `isItemCheckable` and `isItemChecked` read the item's own state, and
+  activation toggles it. Fixture: `tests/native_build_ui_application.oskl`.
 - **WebAssembly: the file surface.** `std.fs` and `std.fs.dir` now build and run
   on the WebAssembly backend: the 16 `readFile`/`writeFile`/`fileExists`/`fs*`
   builtins are lowered and reach the host through `oskel.fs*` imports. The Node

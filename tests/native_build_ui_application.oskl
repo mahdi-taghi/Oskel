@@ -32,6 +32,11 @@ fn findColor(commands: array, color: int): any {
 
 var selectCalls: int = 0;
 var selectValue: int = -1;
+var menuItemPicked: int = -1;
+
+fn onMenuItem(index: int): void {
+  menuItemPicked = index;
+}
 
 fn onSelect(index: int): void {
   selectCalls = selectCalls + 1;
@@ -472,6 +477,39 @@ fn testTooltip(): void {
   assertEq(widgetTip.x, hover.x + hover.w / 2 - widgetTip.w / 2);
 }
 
+fn testMenuItem(): void {
+  let save = ui.MenuItem("Save").withShortcut("Ctrl+S").withIcon("S");
+  let wrap = ui.MenuItem("Word wrap").withChecked(true);
+  let quit = ui.MenuItem("Quit").withDisabled(true);
+  let menu = ui.Menu([
+    ui.MenuItem("Open").withShortcut("Ctrl+O"),
+    save,
+    wrap,
+    quit,
+    "About",
+  ], onMenuItem);
+  let root = ui.Window("Menu", 320, 240, ui.Column(8, [menu]));
+  ui.layout(root, 320, 240);
+  let rows = menu._rows();
+  assertEq(rows[1].label, "Save");
+  assertEq(rows[1].shortcut, "Ctrl+S");
+  assertEq(rows[1].icon, "S");
+  assertEq(rows[4].label, "About");
+  assertEq(menu.isItemDisabled(3), true);
+  assertEq(menu.isItemCheckable(2), true);
+  assertEq(menu.isItemChecked(2), true);
+  assert(!menu.select(3));
+  assert(menu.select(2));
+  assert(menu.activate());
+  assertEq(wrap.checked, false);
+  assertEq(menu.isItemChecked(2), false);
+  assertEq(menuItemPicked, 2);
+  let commands = ui.commands(menu);
+  assertEq(findText(commands, "Ctrl+S").text, "Ctrl+S");
+  assertEq(findText(commands, "S").text, "S");
+  assertEq(findText(commands, "About").text, "About");
+}
+
 fn testApplicationTheme(): void {
   let dark = ui.darkTheme();
   let select = ui.Select(["One", "Two"], 0, onSelect);
@@ -569,5 +607,6 @@ testOverlayArray();
 testOverlayPosition();
 testToast();
 testTooltip();
+testMenuItem();
 testApplicationTheme();
 print("ui application ok");

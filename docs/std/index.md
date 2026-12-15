@@ -126,6 +126,7 @@
 - [std.ui.widgets.List](std.ui.widgets.List.md) — `std.ui.widgets.List` is a class module: one file, one public class.
 - [std.ui.widgets.Menu](std.ui.widgets.Menu.md) — `std.ui.widgets.Menu` is a class module: one file, one public class.
 - [std.ui.widgets.MenuBar](std.ui.widgets.MenuBar.md) — `std.ui.widgets.MenuBar` is a class module: one file, one public class.
+- [std.ui.widgets.MenuItem](std.ui.widgets.MenuItem.md) — `std.ui.widgets.MenuItem` is a class module: one file, one public class.
 - [std.ui.widgets.Modal](std.ui.widgets.Modal.md) — `std.ui.widgets.Modal` is a class module: one file, one public class.
 - [std.ui.widgets.NumberField](std.ui.widgets.NumberField.md) — `std.ui.widgets.NumberField` is a class module: one file, one public class.
 - [std.ui.widgets.OtpInput](std.ui.widgets.OtpInput.md) — `std.ui.widgets.OtpInput` is a class module: one file, one public class.
