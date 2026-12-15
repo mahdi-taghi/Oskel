@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 4 | 2 | 30 | 6 |
-| | **Total** | **0** | **10** | **34** | **18** | **217** | **62** |
+| 20 | Tooling and project | 0 | 0 | 4 | 1 | 32 | 5 |
+| | **Total** | **0** | **10** | **34** | **17** | **219** | **61** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1181,13 +1181,25 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     where the tree needs 127, so it builds a complete 256-slot table of the
     wrong symbols and the literals come back wrong with no error at all.
     `zstd` decodes those weights with `FSE_decompress_wksp`
-    (`lib/common/fse_decompress.c`), whose loop is four symbols per turn and
-    whose stop condition is `BIT_reloadDStream == BIT_DStream_overflow`
-    (`bitsConsumed > 64`), not "the first bit past the buffer start" as the
-    loop here does. The next step is a faithful port of that reader: the
-    section above is small enough to follow by hand, and a port that
-    reproduces the reference on `skew6000` (which decodes correctly today)
-    is the yardstick. Until then the decoder must not be trusted for
+    (`lib/common/fse_decompress.c`): four symbols per turn over a sliding
+    64-bit window (`BIT_DStream`), stopping on `BIT_DStream_overflow`
+    (`bitsConsumed > 64`), never on "the first bit past the buffer start" as
+    the loop here does. A first port of that window was tried and **reverted**
+    because it stopped after a handful of symbols and broke the `wide` case:
+    the missing piece is `BIT_reloadDStream`'s partial-slide rule (the third
+    branch, which returns `endOfBuffer` while `ptr` is between `start` and
+    `start+8`), and a port must reproduce `wide` before it is worth keeping.
+    Measured: the decoded output holds **121 distinct symbols** where the
+    payload holds **128**, so the tree really is short by seven symbols and
+    3953 of the 4000 bytes come back wrong. The two initial states read
+    naturally from the end are `(2, 0)`; sweeping all 32x32 pairs finds eight
+    that give a tree of exactly 128 symbols, but forcing those states does
+    not decode the frame correctly -- the walk diverges from the first
+    symbol on -- so the defect is in **how the two states are taken out of
+    the bitstream** (their bit order or their position), not in the table
+    and not in the code assignment. (The frame that comes back with only two
+    wrong bytes is `skew300`, a different and milder case: `226` decodes as
+    `220`.) Until this is solved the decoder must not be trusted for
     large-alphabet frames; the encoder is unaffected, since it writes the
     direct description only.
 
@@ -1334,12 +1346,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     does not, say so in `docs/oskelp.md` and keep `OSKEL_REGISTRY` explicitly
     local. The local registry already publishes and yanks; the missing decision
     is the trust model, not the code.
-
-20. **[P3]** `oskelp build` has no debug/release distinction because the AOT
-    backend has no optimization level (item 13), and a `--release` that changed
-    nothing would be a cosmetic lie. State it prominently in `docs/oskelp.md`: a
-    Cargo user expects `--release`, and an absent flag is better than a silent
-    no-op one, but only if the absence is documented.
 
 21. **[P2]** The §6 async, JIT (PHASE 14) and own-linker (PHASE 10.3) items are
     design diaries -- measurements, reverted experiments, traps and future work
