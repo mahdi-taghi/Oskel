@@ -439,11 +439,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     parks in `poll(2)`; a **Windows** image waits on kernel handles with
     `WaitForMultipleObjects` and parks the timer in `Sleep`, answering a disk
     handle through `GetFileType` and mapping a hosted CRT descriptor with
-    `_get_osfhandle` first (an invalid or closed descriptor still words its
-    error differently: the VM says `wait() needs a file system`, the image
-    names the target; only that invalid-input path differs); **bare metal** has
-    no descriptor source, so it keeps
-    the timer spin and reports a descriptor set as unsupported (exit 70,
+    `_get_osfhandle` first. An invalid or closed hosted descriptor is the VM's
+    `wait() needs a file system` on both engines, and a POSIX `poll` error is
+    "nothing ready" in both, exactly as `PlatformPosix::waitReadable` reports
+    it; a bare-metal target has no descriptor source, so it keeps the timer
+    spin and reports a descriptor set as unsupported (exit 70,
     `waiting on file descriptors is not supported on this target`); and a
     **wasm** module parks its timer in the host's `oskel.sleep` import, so it
     no longer spins, but it still has no descriptor binding, so `$wait` with a
