@@ -738,8 +738,10 @@ needs the bundled SDL3 and Skia libraries.
   `oskel build --mode hosted`; a freestanding image reports the unresolved
   symbol and exits 65.
 - The streaming and directory file builtins need a filesystem. They are seeded
-  on Linux freestanding, Windows freestanding and hosted builds; bare metal
-  rejects a use by name.
+  on Linux freestanding, Windows freestanding and hosted builds, and the
+  WebAssembly module reaches them through the host's file imports (Node's
+  `node:fs` and WASI preopens); bare metal and a browser host reject a use by
+  name.
 - `args()` is available where the entry point receives an argument vector:
   Linux freestanding and hosted, and Windows hosted. The freestanding Windows
   image has no command line. `memSize()` is bare-metal only.
