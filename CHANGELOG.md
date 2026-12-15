@@ -10,6 +10,16 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections`: AVL trees, graphs and thread-safe collections.**
+  `SortedSet`/`SortedMap` now use an AVL tree, so insertion, removal and lookup
+  are `O(log n)`; `TreeSet`/`TreeMap` are their conventional spellings.
+  `SortedBag`/`TreeBag` add an ordered multiset. `Graph`/`Digraph` cover
+  adjacency, BFS, DFS, components, topological order and Dijkstra.
+  `ConcurrentMap` and `BlockingQueue` live in `std.collections.concurrent` and
+  are hosted-only because they use `std.thread`. Fixtures:
+  `tests/157_std_collection_advanced.oskl`,
+  `tests/native_build_concurrent_collections.oskl` and
+  `examples/collections_stdlib.oskl`.
 - **`std.collections`: seven more stateful classes.** `LinkedList` (doubly
   linked with recycled slots), `SortedSet`/`SortedMap` (comparator-ordered),
   `MultiMap` (key to many values), `Trie` (string prefix tree), `UnionFind`

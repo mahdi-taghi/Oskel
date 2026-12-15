@@ -606,17 +606,25 @@ previous one.
   form works there.
   The stateful collections are class modules under `std/collections/`:
   `Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache`,
-  `RingBuffer`, `LinkedList`, `SortedSet`, `SortedMap`, `MultiMap`, `Trie`,
-  `UnionFind` and `BitSet`. Each PascalCase file is one public class, so
+  `RingBuffer`, `LinkedList`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`,
+  `SortedBag`/`TreeBag`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph` and
+  `Digraph`. Each PascalCase file is one public class, so
   `import std.collections.Stack;` binds the class itself; the `std.collections`
-  facade re-exports all fifteen. They are plain Oskel over arrays, maps and
-  closures, so the three engines agree by construction. The scalar-keyed
-  classes (`Set`, `Bag`, `LruCache`, `MultiMap`, `UnionFind`) index with a
+  facade re-exports all twenty-one. `SortedSet`/`SortedMap` and their `Tree`
+  spellings use an AVL tree, so insertion, removal and lookup are `O(log n)`;
+  `Graph`/`Digraph` cover BFS, DFS, components, topological order and Dijkstra.
+  They are plain Oskel over arrays, maps and closures, so the three engines
+  agree by construction. The scalar-keyed classes (`Set`, `Bag`, `LruCache`,
+  `MultiMap`, `UnionFind`, `Graph`, `Digraph`, `ConcurrentMap`) index with a
   private type-tagged key, so `1` and `"1"` are distinct; a container or class
   instance is rejected because a mutable key would invalidate its own index.
-  See `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
-  `tests/153_std_collection_classes.oskl` and the AOT/WASM fixture
-  `tests/native_build_collection_classes.oskl`.
+  `ConcurrentMap` and `BlockingQueue` live in `std.collections.concurrent`,
+  which imports `std.thread` and is therefore hosted-only. See
+  `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
+  `tests/153_std_collection_classes.oskl`,
+  `tests/157_std_collection_advanced.oskl`, the AOT/WASM fixture
+  `tests/native_build_collection_classes.oskl` and the hosted fixture
+  `tests/native_build_concurrent_collections.oskl`.
 - **Standard library: `std.strings`** — **done**: a pure-Oskel module of text
   helpers that the string methods do not express: `words`, `isBlank`, `countOf`,
   `indexOfAll`, `containsAll`, `containsAny`, `padBoth` and `truncate`. Every
