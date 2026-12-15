@@ -10,6 +10,16 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.zstd` compresses.** `encode` now writes compressed blocks: a block
+  that is not one repeated byte is Huffman-coded as a literals section with
+  `Number_of_Sequences = 0`, with the tree in the direct weight description
+  and one stream for a small block or four for a large one. A block that does
+  not shrink, a block whose highest byte is above 128 (the direct description
+  names at most 129 symbols) and a code longer than 11 bits keep the raw or
+  RLE form, so a frame never grows past its payload plus the framing.
+  `tests/check_zstd_encoder_interop.py` decompresses every frame with Python's
+  `zstandard`.
+
 - **`oskel -c --json`, a structured check report.** `--check --json` prints one
   object to stdout -- `{ok, file, diagnostics:[{file, line, column, severity,
   code, message}]}` -- instead of the text report, with the same exit codes
@@ -1141,6 +1151,13 @@ may change between minor versions.
   portable surface, and the VM, AOT and WebAssembly fixtures still agree.
 
 ### Fixed
+- **`std.zstd.decode` reads a Huffman table whose shortest code is longer than
+  one bit.** The table log was taken from the largest weight instead of the
+  smallest power of two that holds the described weights, so a frame `zstd`
+  itself writes for four equally frequent symbols (every weight 1) was
+  rejected as `corrupt huffman tree`. The regression is pinned by the
+  equal-frequency case in `tests/144_std_zstd.oskl`.
+
 - **The Windows CI job no longer fails on line endings.** Every text file is
   checked out with LF (`.gitattributes`), because `oskel fmt --check` treats a
   CRLF file as one it would rewrite and `std_docs` compares the committed

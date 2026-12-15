@@ -26,7 +26,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 8 | 7 | 1 | 47 | 16 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 8 | 8 | 1 | 47 | 17 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -1210,6 +1210,40 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     where to look. Unblocked by a Windows host, or by a root-capable image with
     `mingw-w64` and `wine64` so the cross build the AGENTS notes describe can
     run the image locally (this sandbox has neither and cannot install them).
+
+53. **[P2] The `std.zstd` encoder stops at Huffman literals.**
+    `encode` writes raw, RLE and compressed blocks whose only content is a
+    Huffman-coded literals section with `Number_of_Sequences = 0`, so it is an
+    entropy coder and not a compressor: a repeated sentence shrinks to about
+    three fifths, where `zstd -19` reaches a tenth, because no LZ match is ever
+    emitted. The other half of the same gap is the tree description: the
+    direct weight form names at most 129 symbols (`headerByte = 127 + count`,
+    `headerByte` is one byte), so a block holding a byte above 128 -- any
+    UTF-8 text with an accent, any binary -- stays raw and the frame is the
+    payload plus its headers. Both are unblocked by the FSE **encoder** the
+    decoder already mirrors (`_buildFse` is the decode table; the encoder
+    needs its dual, `FSE_writeNCount` and a two-state backward bitstream):
+    the same machinery writes the weight description for a full 256-symbol
+    alphabet and the sequences section with the predefined distributions. The
+    fixtures that pin the current behaviour are `tests/144_std_zstd.oskl`,
+    `tests/native_build_zstd.oskl` and
+    `tests/check_zstd_encoder_interop.py`; each asserts a *fallback* for the
+    high-byte case, so it has to change with the alphabet, not before it.
+
+    **The FSE weight encoder is written and blocked on the decoder's tail.**
+    A prototype (normalized counts, `FSE_writeNCount`, the inverse of
+    `_buildFse` and two interleaved chains) round-trips through this
+    repository's own `_readHuffman`, and the reference rejects the frame with
+    "Data corruption detected". The difference is the termination rule: our
+    branch decodes a symbol and *then* tests `br.byte < br.start`, so it emits
+    one or two symbols more than the encoder wrote unless the encoder tunes
+    the tail to that test, while `zstd` tests `BIT_reloadDStream` *before* it
+    decodes and therefore stops on the count the stream really carries. A
+    stream tuned to one rule is malformed for the other, so the order is:
+    correct the decoder's FSE tail (check before the symbol, and re-run the
+    interop fixtures against real frames), then write the encoder against that
+    single rule. Doing it the other way round is what produced the
+    reference-rejected frame.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
