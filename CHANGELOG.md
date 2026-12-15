@@ -10,6 +10,26 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`oskel -c --json`, a structured check report.** `--check --json` prints one
+  object to stdout -- `{ok, file, diagnostics:[{file, line, column, severity,
+  code, message}]}` -- instead of the text report, with the same exit codes
+  (0 clean, 65 compile error) and a usage error (64) when `--json` comes
+  without `--check`. The column stays the compiler's UTF-8 byte column. The VS
+  Code extension now runs `-c --json` and falls back to the stderr parser when
+  the output is not the document (an engine that predates the flag), so the
+  diagnostic carries `Diagnostic.code` and a tool can select it without
+  matching its prose. `tests/run_check_json_case.cmake` pins the document.
+- **Every diagnostic carries a stable code.** The `code` field of
+  `CompileError` and `Warning` now comes from a closed vocabulary in
+  `src/core/errors.h` (`diag::`): the errors are `syntax`, `lex`, `semantic`,
+  `unknown-name`, `unknown-type`, `arity`, `not-assignable`,
+  `duplicate-declaration`, `unsupported`, `constant`, `module` and `internal`,
+  and the warnings `unused-must-use`, `deprecated`, `no-such-field`,
+  `duplicate-case` and `int-overflow`. A `CompileError` raised without a
+  code is `syntax`, because the parser owns most of the sites; `Compiler::fail`
+  defaults to `semantic` and the lexer passes `lex`, and the actionable
+  families are named where they are raised. The vocabulary is documented in
+  `docs/language.md` beside the JSON report.
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,
   comments, processing instructions, a `DOCTYPE` and `CDATA`, decodes the
