@@ -697,6 +697,14 @@ the ones that only ever had a one-line record.
     change no program. `tests/run_fmt_case.cmake` covers the walk, the skipped
     `build/`, the empty directory and the missing path.
 
+20. **[P3]** The single build profile is stated where a Cargo user looks for
+    `--release`. `docs/oskelp.md` gained a **Build profiles** section, the
+    `oskelp build` section links to it, and `oskelp --help` says it outright:
+    there is no `--release` and no `--debug`, because the AOT backend has no
+    optimization level to select and `target/<name>` is the same image either
+    way. `tests/run_oskelp_case.cmake` pins the help wording, so the sentence
+    cannot disappear while the flag stays absent.
+
 ## Closed item index
 
 The one-line record of every closed item, decided or out of scope. They keep
@@ -984,6 +992,9 @@ numbers are stable and never reused.
 
 ### 20. Tooling and project
 
+- #20 — `oskelp build` has no `--release`/`--debug`; the one profile is
+  documented in `docs/oskelp.md` (**Build profiles**) and in `oskelp --help`,
+  and pinned by `tests/run_oskelp_case.cmake`. (closed).
 - #18 — `oskel -c --json` prints `{ok, file, diagnostics:[{file, line, column,
   severity, code, message}]}`; the VS Code extension consumes it and sets
   `Diagnostic.code`. (closed).
