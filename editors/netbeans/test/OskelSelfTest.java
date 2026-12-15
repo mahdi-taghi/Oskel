@@ -362,6 +362,13 @@ public final class OskelSelfTest {
         OskelUiPreview preview = OskelUiPreview.parse(dump.getOutput());
         check(preview.getWidth() == 320 && preview.getHeight() == 200,
                 "the dump carries the viewport the program laid out");
+        // A host without the JIT makes the engine print an advisory before the
+        // program runs, so the dump is not necessarily the first line.
+        OskelUiPreview afterAdvisory = OskelUiPreview.parse(
+                "oskel: the JIT is unavailable on this host (windows); running interpreted"
+                        + System.lineSeparator() + dump.getOutput());
+        check(afterAdvisory.getWidth() == 320,
+                "the dump is read past the engine's advisory line");
         check(preview.getCommands().size() >= 3,
                 "the dump carries the display list, got " + preview.getCommands().size());
         boolean text = false;
