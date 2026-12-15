@@ -24,6 +24,13 @@ may change between minor versions.
   `hasError()` reports it. The label keeps its size and colour across the
   rebuild, and the hint and error use their own muted and red defaults. Fixture:
   `tests/native_build_ui_form_field.oskl` (VM, AOT and WASM).
+- **Anchored tooltips.** `Tooltip.withAnchor(widgetOrRect, gap)` places the
+  label centered above its anchor, flips it below when the top overflows and
+  clamps it to the viewport; `withPlacement("bottom")` starts below. The
+  position is recomputed on every layout, so a resize or a scroll keeps the
+  tooltip attached. Fixture: `tests/native_build_ui_application.oskl` (VM, AOT
+  and WASM); `examples/ui/gallery.oskl` anchors its tooltip to the dialog
+  button.
 - **The diagnostic `code` reaches the editor.** `oskel_frontend_check` now
   carries the file name and the diagnostic `code` in its JSON
   (`{ok, file, diagnostics:[{file, severity, line, col, code, message}]}`), and

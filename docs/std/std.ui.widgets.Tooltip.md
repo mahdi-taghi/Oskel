@@ -8,8 +8,11 @@
 
 A small floating label. Build it, place it through
 `Window.withOverlay(tooltip, x, y)` and toggle `show()`/`hide()` from the
-owner's hover state. `withTimeout(ms)` makes `show()` expire automatically
-through `ui.tickAnimations(root)`. It never takes focus or pointer events.
+owner's hover state. `withAnchor(widgetOrRect, gap)` places it above that
+anchor and flips it below or clamps it to the viewport when the preferred
+side does not fit; `withPlacement("bottom")` starts below instead.
+`withTimeout(ms)` makes `show()` expire automatically through
+`ui.tickAnimations(root)`. It never takes focus or pointer events.
 
 **Fields**
 
@@ -46,6 +49,9 @@ through `ui.tickAnimations(root)`. It never takes focus or pointer events.
 - `background: int`
 - `color: int`
 - `borderColor: int`
+- `anchor: any`
+- `gap: int`
+- `placement: string`
 
 **Methods**
 
@@ -138,6 +144,14 @@ Returns the widget with its padding and font size set.
 #### `withVisible(visible: bool)`
 
 Returns the widget shown or hidden.
+
+#### `withAnchor(anchor: any, gap: int)`
+
+Returns the widget anchored to `anchor` (a widget or `[x, y, w, h]`).
+
+#### `withPlacement(placement: string)`
+
+Returns the widget preferring `top` or `bottom` around its anchor.
 
 #### `withTimeout(ms: int)`
 
