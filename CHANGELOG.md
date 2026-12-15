@@ -1246,6 +1246,18 @@ may change between minor versions.
   way.
 
 ### Changed
+- **The §6 design diaries moved to `docs/`.** `docs/BACKLOG.md` §6 mixed
+  measurements, reverted experiments and future work with actionable entries, so
+  the arena and collector record became `docs/phase14-arena-design.md` and the
+  library build `docs/phase10-library-design.md`; §6 keeps atomic items with
+  closure criteria, `§6 #49` closed with the split (its two "still open" cases
+  no longer reproduce: `tests/118_std_fs.oskl` prints `std.fs ok` as an image,
+  and a 20 000-part interpolation inside `mem.scoped` agrees with the VM), and
+  the async and arm64 records now open with an **Atomic follow-ups** list. Three
+  documents that had drifted were corrected on the way: `AGENTS.md` still said
+  the arena had no reclamation, `docs/architecture.md` still pointed at `§6 #49`
+  for a disagreement that is gone, and the arm64 essay still called the scalar
+  lowering "the next piece" after it had landed.
 - **`oskelp` states that there is one build profile.** A Cargo user looks for
   `--release` by habit, and the flag is deliberately absent: the AOT backend has
   no optimization level to select, so `target/<name>` is the same image either

@@ -453,9 +453,10 @@ Reclamation has two layers:
    alive, exactly like the VM's.
 
 The collector is what bounds a value that reaches a global, a caller's array or
-another thread. A few large-block shapes still disagree with the VM and are
-tracked in `BACKLOG.md` §6 item 49; `std.mem.scoped` remains the explicit
-escape hatch for a streaming program whose values do not escape.
+another thread; `std.mem.scoped` remains the explicit escape hatch for a
+streaming program whose values do not escape. The design record -- the chunk
+footer, the page table, the free lists and the rules each crash or mis-compile
+taught -- is [`phase14-arena-design.md`](phase14-arena-design.md).
 
 ### 3.11 What a program can observe
 
