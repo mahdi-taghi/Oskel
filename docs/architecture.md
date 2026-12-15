@@ -771,7 +771,7 @@ A target is `(arch, os, abi)`; a **link mode** decides how the image is closed.
 | `x86_64-macos-sysv` | ❌ | ✅ default | Mach-O + ad-hoc signature |
 | `x86_64-bare-metal` | ✅ multiboot kernel | ❌ | flat image + `.bss` |
 | `wasm32-freestanding-wasm` | ✅ | ❌ | `.wasm` module |
-| `aarch64-macos-aapcs64` | ❌ | ❌ (not enabled yet, §6.7) | Mach-O (object + linker) |
+| `aarch64-macos-aapcs64` | ❌ | ✅ default | Mach-O (object + linker) |
 
 An unsupported pair is **reported**, never emitted. macOS has no freestanding
 image, so `oskel build` defaults to hosted there and an explicit
@@ -832,9 +832,12 @@ determinism contract testable.
 
 ### 6.7 arm64 today
 
-The object, the container and part of the runtime are in the tree; the target is
-not enabled yet, and the CLI rejects `aarch64-macos-aapcs64` with a dedicated
-message and exit 65 rather than emit an incomplete image.
+The target is enabled: `oskel build --target macos-arm64` lowers through
+`arm64::lowerArm64Program`, writes the Mach-O object and closes it with the host
+C compiler (`-arch arm64`, the destination's architecture) or with
+`--linker own`, which needs no C toolchain. It is hosted-only, because macOS has
+no freestanding image, and a shape the lowering does not bind is a clean
+exit-65 refusal rather than an incomplete image.
 
 - `include/native/arm64.h` is a standalone encoder with two-pass labels, and
   `arm64_codegen_test` pins every word against an independent assembler.
@@ -857,10 +860,12 @@ message and exit 65 rather than emit an incomplete image.
   `trimEnd`, `substr`, `chars`, `contains`, `startsWith`, `endsWith`,
   `indexOf`, `repeat` and `reversed` lower too.
 - **Still missing:** the string methods `upper`, `lower`, `split`, `lines`,
-  `replace`, `replaceFirst`, `padStart` and `padEnd`. The remaining slices are
-  the AAPCS64 extern thunk (callbacks and struct-by-value) and the arm64
-  unwind/function-start tables, before the target can be enabled. A shape the
-  lowering cannot handle throws instead of emitting a wrong image.
+  `replace`, `replaceFirst`, `padStart` and `padEnd`, the rest of the `Core`
+  builtin catalogue the runtime seeds (`$nonNull`, `$range`, `len`, `type`,
+  `ord`/`chr`, the numeric conversions and the transcendentals), non-string map
+  keys, the source-position tracking the x86-64 image carries, and the AAPCS64
+  extern thunk with the unwind/function-start tables. A shape the lowering
+  cannot handle throws instead of emitting a wrong image.
 
 The plan is [`phase10-arm64-design.md`](phase10-arm64-design.md); the live gap
 list is the ARM64 paragraph of [`BACKLOG.md`](BACKLOG.md) §6 item 30, with the

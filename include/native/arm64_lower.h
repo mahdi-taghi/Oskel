@@ -12,8 +12,10 @@
 // arm64 path starts with the register file and the scalar opcodes.
 //
 // The caller wraps the bytes with `buildRelocatableObject(Target::macArm64(),
-// ...)` and exports `main` at offset 0. `oskel build` still rejects the target
-// until the lowering covers a real program.
+// ...)` and exports `main` at offset 0. `oskel build --target macos-arm64`
+// does exactly that and closes the object with the host C compiler or the
+// project's own Mach-O linker; the destination is hosted-only, because macOS
+// has no freestanding image.
 namespace arm64 {
 
 /**
@@ -62,15 +64,17 @@ RuntimePrelude emitRuntimePrelude(const std::string& message = "hello\n");
  * plus one cell pointer per captured local, allocated on the heap (`malloc`) so
  * it can outlive the frame that built it. A captured local lives in a shared
  * 16-byte cell; `GETUPVAL`/`SETUPVAL` read and write it through the closure,
- * and a nested function is lowered recursively. A variadic function, a boxed
- * upvalue (async) and every collection opcode are rejected with
- * `LoweringError` rather than mis-compiled. `==`/`!=` are total over int, bool,
- * nil, string and function identity; a numeric promotion across int/double is
- * not lowered yet.
+ * and a nested function is lowered recursively. A variadic function packs its
+ * extras into an array; a boxed upvalue (async) and an `export fn` wrapper are
+ * rejected with `LoweringError` rather than mis-compiled.
  *
- * The image is not wired into `oskel build` yet: the target is still rejected
- * until the lowering covers collections, float/double and the rest of the
- * runtime.
+ * The bound surface is the scalar set (`int`, `bool`, `nil`, `float`,
+ * `double`, `string`), the arithmetic, bitwise and comparison opcodes,
+ * closures and upvalues, arrays and maps with `GETTABLE`/`SETTABLE`/`ITER`,
+ * slicing and the string methods the runtime seeds, `print`/`str` and
+ * interpolation. `std` modules over that surface build; what is still missing
+ * is the rest of the `Core` builtin catalogue and the source-position tracking
+ * the x86-64 image carries.
  */
 struct Arm64Image {
   std::vector<std::uint8_t> text;

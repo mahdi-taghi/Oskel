@@ -41,6 +41,7 @@
 #include "frontend/lexer.h"
 #include "frontend/module_resolver.h"
 #include "frontend/parser.h"
+#include "native/arm64_lower.h"
 #include "native/bare_metal.h"
 #include "native/codegen.h"
 #include "native/elf.h"
@@ -377,18 +378,25 @@ void copyUiRuntimeBeside(const std::string& output) {
   }
 }
 
+// The `-arch` a macOS host link names. The flag describes the *destination*,
+// never the host: an arm64 runner cross-links the x86-64 image and vice versa,
+// which is how the arm64 tests build both.
+const char* machOArchFlag(const Target& target) {
+  return target.arch == Arch::Aarch64 ? "arm64" : "x86_64";
+}
+
 // Links a relocatable object into a hosted executable by invoking the host C
 // compiler (PHASE 7f.4). `objectPath` is the object just written and `output`
 // the requested executable. On Linux `-no-pie` keeps the fixed-address
 // assumptions of the backend and `-lm` provides the libm symbols a `std.math`
 // extern may name; macOS needs neither (`-lm` is part of libSystem and the
-// Mach-O relocations are PC-relative) and gets `-arch x86_64` so an arm64 host
-// can cross-link the x86-64 object. Windows drives `cl`, whose output flag is
-// `/Fe:` and whose default libraries already carry the CRT. Each entry of
-// `linkLibs` is appended after the object, so the linker sees the undefined
-// symbols before it is asked for the library that defines them. Returns 0 on
-// success, 65 when the toolchain is missing or the link fails -- never a
-// half-linked image.
+// Mach-O relocations are PC-relative) and gets `-arch <destination>` so a host
+// of the other architecture can cross-link the object. Windows drives `cl`,
+// whose output flag is `/Fe:` and whose default libraries already carry the
+// CRT. Each entry of `linkLibs` is appended after the object, so the linker
+// sees the undefined symbols before it is asked for the library that defines
+// them. Returns 0 on success, 65 when the toolchain is missing or the link
+// fails -- never a half-linked image.
 int linkHostedObject(const std::string& objectPath, const std::string& output, const Target& target,
                      const std::string& tool, const std::vector<std::string>& linkLibs,
                      const std::vector<std::string>& libraryPaths,
@@ -428,7 +436,7 @@ int linkHostedObject(const std::string& objectPath, const std::string& output, c
     }
     command += " -o " + shellQuote(output);
     if (target.os == Os::Linux) command += " -no-pie";
-    if (target.os == Os::MacOs) command += " -arch x86_64";
+    if (target.os == Os::MacOs) command += std::string(" -arch ") + machOArchFlag(target);
     if (target.os == Os::Windows) command += " -lws2_32";
     // `std.thread` (PHASE 15.2a) reaches pthread_create/join through the hosted
     // prelude. glibc before 2.34 keeps them in libpthread, so name the flag on
@@ -510,7 +518,7 @@ int linkHostedSharedObject(const std::string& objectPath, const std::string& out
     }
     command += " -o " + shellQuote(output);
     if (target.os == Os::MacOs) {
-      command += " -dynamiclib -arch x86_64";
+      command += std::string(" -dynamiclib -arch ") + machOArchFlag(target);
     } else {
       command += " -shared";
       if (target.os == Os::Linux) {
@@ -673,31 +681,48 @@ int emitNativeImage(const Bytecode& bytecode, const std::string& output, const T
       }
       return 0;
     }
-    // A runtime error names the source the program was compiled from
-    // (PHASE 7g.3). The chunk's own `sourcePath` wins: when the input is an
-    // `.oskc` image, `sourceName` is the image's path, but the program's
-    // position belongs to the `.oskl` the image was compiled from. Building
-    // from the image and from the source therefore emit the same binary.
-    const std::string& origin = bytecode.sourcePath.empty() ? sourceName : bytecode.sourcePath;
-    // The snippet quotes the failing line, so the source text travels with the
-    // path. An `.oskc` image names its original `.oskl`; if that file is not
-    // readable the position and trace still work and only the snippet is lost.
-    std::string sourceText;
-    if (sourcePositions && sourceSnippet && !bytecode.sourcePath.empty()) {
-      readSourceFile(origin, sourceText);
+    // The lowering: x86-64 goes through `lowerToX64` and arm64 through its own
+    // emitter (PHASE 10.3f). Both answer an object the linkers close; the
+    // freestanding containers below stay on the x86-64 path, because the arm64
+    // target has no freestanding image -- `requireSupportedLinkMode` enforces
+    // that before this point.
+    LoweredChunk chunk;
+    std::vector<std::uint8_t> object;
+    std::vector<ExportedSymbol> exports;
+    if (isArm64Target(target)) {
+      arm64::Arm64Image lowered = arm64::lowerArm64Program(bytecode);
+      exports = std::move(lowered.exports);
+      object = buildRelocatableObject(target, lowered.text, {}, lowered.externals, exports);
+    } else {
+      // A runtime error names the source the program was compiled from
+      // (PHASE 7g.3). The chunk's own `sourcePath` wins: when the input is an
+      // `.oskc` image, `sourceName` is the image's path, but the program's
+      // position belongs to the `.oskl` the image was compiled from. Building
+      // from the image and from the source therefore emit the same binary.
+      const std::string& origin = bytecode.sourcePath.empty() ? sourceName : bytecode.sourcePath;
+      // The snippet quotes the failing line, so the source text travels with
+      // the path. An `.oskc` image names its original `.oskl`; if that file is
+      // not readable the position and trace still work and only the snippet is
+      // lost.
+      std::string sourceText;
+      if (sourcePositions && sourceSnippet && !bytecode.sourcePath.empty()) {
+        readSourceFile(origin, sourceText);
+      }
+      chunk = lowerToX64(target, bytecode, CodeGen{}, mode,
+                         DebugSource{sourcePositions ? origin : std::string(),
+                                     std::move(sourceText), sourcePositions && sourceTable},
+                         host.sockets);
+      exports = chunk.exports;
+      if (mode == LinkMode::Hosted) {
+        // The hosted image is an object a linker closes against libc
+        // (PHASE 7f.4). The object emitter turns the code buffer's external
+        // references into relocations; from here either the host C compiler or
+        // the project's own linker resolves them and writes the executable.
+        object = buildRelocatableObject(target, chunk.code, {}, chunk.externals, chunk.exports,
+                                        chunk.functions, chunk.data);
+      }
     }
-    LoweredChunk chunk =
-        lowerToX64(target, bytecode, CodeGen{}, mode,
-                   DebugSource{sourcePositions ? origin : std::string(), std::move(sourceText),
-                               sourcePositions && sourceTable},
-                   host.sockets);
     if (mode == LinkMode::Hosted) {
-      // The hosted image is an object a linker closes against libc (PHASE 7f.4).
-      // The object emitter turns the code buffer's external references into
-      // relocations; from here either the host C compiler or the project's own
-      // linker resolves them and writes the executable.
-      std::vector<std::uint8_t> object = buildRelocatableObject(
-          target, chunk.code, {}, chunk.externals, chunk.exports, chunk.functions, chunk.data);
       if (emitObject) {
         // `--emit-object` stops before the link. The object is the input of
         // `oskelld`, and in PHASE 10.2 it becomes the unit of a relocatable
@@ -721,8 +746,8 @@ int emitNativeImage(const Bytecode& bytecode, const std::string& output, const T
           return 74;
         }
         std::vector<std::string> exported;
-        exported.reserve(chunk.exports.size());
-        for (const ExportedSymbol& symbol : chunk.exports) exported.push_back(symbol.name);
+        exported.reserve(exports.size());
+        for (const ExportedSymbol& symbol : exports) exported.push_back(symbol.name);
         const int linkStatus =
             linkHostedSharedObject(objectPath, output, target, tool, effectiveLinkLibs,
                                    effectiveLibraryPaths, linkObjects, runPaths, exported);
@@ -768,6 +793,10 @@ int emitNativeImage(const Bytecode& bytecode, const std::string& output, const T
         }
         return linkStatus;
       }
+    } else if (isArm64Target(target)) {
+      // Unreachable while `isSupportedLinkMode` says hosted-only, and a hard
+      // error rather than an empty image if that ever changes.
+      throw LoweringError("native: the arm64 target has no freestanding image");
     } else if (target.os == Os::Windows) {
       image = buildStaticPe(target, chunk.code, chunk.processEntry, chunk.functions);
     } else if (target.os == Os::Freestanding) {
@@ -1220,6 +1249,7 @@ int runBuildCommand(const std::vector<std::string>& arguments, const std::string
                   << "' (supported: " << targetName(Target::linuxX64()) << " (linux-x64), "
                   << targetName(Target::winX64()) << " (windows-x64), "
                   << targetName(Target::macX64()) << " (macos-x64), "
+                  << targetName(Target::macArm64()) << " (macos-arm64), "
                   << targetName(Target::bareMetalX64()) << " (baremetal-x64), "
                   << targetName(Target::wasm32()) << " (wasm32))\n";
         return 64;
@@ -1422,8 +1452,8 @@ int runBuildCommand(const std::vector<std::string>& arguments, const std::string
     }
     if (!isOwnLinkerTarget(buildTarget)) {
       std::cerr << tool << ": '--linker own' supports " << targetName(Target::linuxX64()) << ", "
-                << targetName(Target::winX64()) << " and " << targetName(Target::macX64())
-                << " (PHASE 10.1/10.3)\n";
+                << targetName(Target::winX64()) << ", " << targetName(Target::macX64()) << " and "
+                << targetName(Target::macArm64()) << " (PHASE 10.1/10.3)\n";
       return 64;
     }
   }

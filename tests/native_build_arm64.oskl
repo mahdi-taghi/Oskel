@@ -1,0 +1,98 @@
+// The arm64 acceptance fixture: the surface the arm64 lowering covers today,
+// run on the VM (the reference), on the x86-64 AOT backend and on an arm64
+// macOS image (`oskel build --target macos-arm64`). Every line is a shape the
+// lowering claims, so a regression names itself in the diff. A shape it does
+// not bind yet (the rest of the `Core` builtin catalogue, `split`, `upper`,
+// non-string map keys) is a clean exit-65 refusal, not a case here.
+
+fn add(a: int, b: int): int {
+  return a + b;
+}
+
+fn makeAdder(n: int): any {
+  return (x: int) => x + n;
+}
+
+fn sumAll(values: int...): int {
+  var total = 0;
+  for v in values {
+    total = total + v;
+  }
+  return total;
+}
+
+// Scalars, the arithmetic opcodes and the comparisons.
+print(1 + 2 * 3);
+print(7 / 2);
+print(7 % 3);
+print(-5);
+print(!true);
+print(1 < 2);
+print(2 <= 2);
+print(3 > 4);
+print("a" < "b");
+
+// float/double: the promotion, the arithmetic and the printed text.
+print(1.5 + 1.5);
+print(0.1 + 0.2);
+print(1.0 / 3.0);
+print(1 + 1.5);
+print(2 == 2.0);
+
+// Functions: a direct call, a closure built by a function and a variadic.
+print(add(2, 3));
+let inc = makeAdder(1);
+print(inc(41));
+print(sumAll(1, 2, 3, 4));
+
+// Arrays: the literal, indexing from both ends, length, a write and for-in.
+let xs = [10, 20, 30];
+print(xs[0]);
+print(xs[-1]);
+print(xs.length);
+xs[1] = 99;
+print(xs[1]);
+var total = 0;
+for x in xs {
+  total = total + x;
+}
+print(total);
+
+// Maps: the literal, a keyed read, growth and the key/value loop.
+let m = {"a": 1, "b": 2};
+print(m["a"]);
+print(m.length);
+m["c"] = 3;
+print(m.length);
+var sum = 0;
+for k, v in m {
+  sum = sum + v;
+}
+print(sum);
+
+// Strings: concatenation, the code-point length, indexing, iteration and the
+// methods the lowering binds.
+print("ab" + "cd");
+print("héllo".length);
+print("abc"[1]);
+for c in "hi" {
+  print(c);
+}
+print("hello world".contains("world"));
+print("hello".startsWith("he"));
+print("hello".endsWith("lo"));
+print("hello".indexOf("ll"));
+print("ab".repeat(3));
+print("abc".reversed());
+
+// Slicing over both receivers.
+let a = [1, 2, 3, 4, 5];
+print(a[1:3].length);
+print(a[::-1][0]);
+print("hello"[1:3]);
+
+// `str` and interpolation.
+print(str(42));
+print(str(true));
+print(str(1.5));
+print("n=${xs.length}");

@@ -29,6 +29,22 @@ may change between minor versions.
   `lower_test`'s `testSelfLessMethodKeepsTheTableShareable`.
 
 ### Added
+- **The arm64 macOS target is on the CLI.** `oskel build --target macos-arm64`
+  lowers through `arm64::lowerArm64Program`, writes the Mach-O object and closes
+  it with the host C compiler (`-arch arm64`, the destination's architecture, so
+  either Mac cross-links the other) or with `--linker own`, which needs no C
+  toolchain and emits the image's ad-hoc signature. The destination is
+  hosted-only: macOS has no freestanding image, so `--mode freestanding` is
+  reported rather than silently replaced. An `export fn` is refused with the
+  same "no C entry point yet" message a freestanding x86-64 build gives, and
+  `oskelld -r` still rejects an arm64 object. The fixture
+  `tests/native_build_arm64.oskl` covers the surface the lowering binds today
+  (scalars, arithmetic and comparison, closures and upvalues, variadics,
+  arrays, maps, strings and their methods, slicing, `str` and interpolation) and
+  runs on the VM, on the x86-64 AOT backend and, on an Apple Silicon runner, on
+  the arm64 image itself. `oskelc.parity_arm64` pins the two entry points to the
+  same bytes on every host.
+
 - **`@Override`.** A class method marked `@Override` asserts that it overrides
   a method the parent class declares (inherited from an ancestor or injected
   from an interface included) or one an implemented interface requires; a

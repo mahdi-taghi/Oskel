@@ -777,18 +777,21 @@ Mach-O without a C compiler, an SDK or a target sysroot:
 oskel build app.oskl --target linux-x64                 # static ELF, no libc
 oskel build app.oskl --target windows-x64               # PE32+, kernel32 only
 oskel build app.oskl --target macos-x64 --linker own    # hosted Mach-O
+oskel build app.oskl --target macos-arm64 --linker own  # hosted Mach-O, arm64
 oskel build app.oskl --target wasm32                    # .wasm module
 ```
 
 The canonical names (`x86_64-linux-sysv`, `x86_64-windows-win64`,
-`x86_64-macos-sysv`, `wasm32-freestanding-wasm`) stay accepted; the short
-aliases name the same targets. `linux-x64` and `windows-x64` default to the
-freestanding image: no libc, no dynamic loader, and `ldd` reports *not a
-dynamic executable*. macOS has no freestanding image, so it is hosted against
-libSystem; `--linker own` closes it without `$CC` and the resulting binary
-carries its own ad-hoc signature. A build is deterministic: two runs over the
-same source are byte-identical, which is what makes the release matrix
-reproducible.
+`x86_64-macos-sysv`, `aarch64-macos-aapcs64`, `wasm32-freestanding-wasm`) stay
+accepted; the short aliases name the same targets. `linux-x64` and
+`windows-x64` default to the freestanding image: no libc, no dynamic loader,
+and `ldd` reports *not a dynamic executable*. macOS has no freestanding image,
+so it is hosted against libSystem; `--linker own` closes it without `$CC` and
+the resulting binary carries its own ad-hoc signature. The arm64 macOS image is
+the one an Apple Silicon machine executes natively, and the host link names the
+destination's architecture (`-arch arm64`), so either Mac cross-links the
+other's image. A build is deterministic: two runs over the same source are
+byte-identical, which is what makes the release matrix reproducible.
 
 The freestanding path is fully host-independent. A *hosted* Linux link still
 reads the target libc's symbols to verify them, so cross-linking a hosted Linux
@@ -978,11 +981,14 @@ Current limitations:
 Ideas for future versions:
 
 - **Parity before new surface.** The VM and the x86-64 AOT backend define the
-  language today. WebAssembly is closing the last host-backed gap (the file
-  family, which a WASI or Node host can back) and arm64 is closing the
-  string-method and map-key gap before its target is exposed on the CLI. A
-  feature that does not run on all three engines is unfinished, and the JIT
-  stays inside its formal subset until the core is complete there.
+  language today. WebAssembly is closing the last host-backed gaps (the file
+  family, which a WASI or Node host can back, landed; the string methods and
+  the remaining builtin families follow) and arm64 is on the CLI now
+  (`--target macos-arm64`, hosted) with the rest of the `Core` builtin
+  catalogue, six string methods, non-string map keys and source positions
+  still to come. A feature that does not run on all three engines is
+  unfinished, and the JIT stays inside its formal subset until the core is
+  complete there.
 - Completing the remaining AOT targets and container work (PHASE 7/10):
   the portable language and library surface already compiles to native code.
 - User-defined methods on structs.

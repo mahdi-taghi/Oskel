@@ -4864,6 +4864,13 @@ RuntimePrelude emitRuntimePrelude(const std::string& message) {
 }
 
 Arm64Image lowerArm64Program(const Bytecode& proto) {
+  // A library build wraps each `export fn` in a C entry point, which the arm64
+  // emitter does not write yet. Rejecting it here is what keeps `--emit-object`
+  // from handing C an object whose only entry point is `main`.
+  if (!proto.exportedFns.empty()) {
+    throw LoweringError("arm64: export fn '" + proto.exportedFns.front().name +
+                        "' has no C entry point yet");
+  }
   const GlobalPlan globals = collectGlobals(proto);
 
   Encoder e;
