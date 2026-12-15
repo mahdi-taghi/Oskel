@@ -72,7 +72,10 @@ may change between minor versions.
   `Scroll` (directly or through a plain container) now paints only the rows
   inside the visible viewport. A 100 000-row list costs the viewport, not the
   data, and `itemAt(index)` reads any row. A standalone list keeps painting
-  every row. Fixtures: `tests/native_build_ui_virtual_list.oskl`,
+  every row. A `Scroll` nested inside another now intersects its child's
+  visible range with the inherited one, so a list that an outer scroll has
+  not reached builds no rows and one that is partly clipped builds only the
+  intersection. Fixtures: `tests/native_build_ui_virtual_list.oskl`,
   `oskel.build_binary_ui_virtual_list` and
   `oskel.build_wasm_ui_virtual_list`.
 
