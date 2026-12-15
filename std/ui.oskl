@@ -1472,6 +1472,30 @@ fn scrollIntoView(root: any, target: any): bool {
   return internal.scrollIntoView(root, target);
 }
 
+// Form validation. Every `FormField` in the tree runs its own validator, the
+// first one that fails takes the focus and the answer says whether the whole
+// form passed. A field with no validator passes unless it already shows an
+// error, so a message the program set itself is not cleared by accident.
+/** Validates every `FormField`; true when all pass. */
+@MustUse
+fn validate(root: any): bool {
+  let fields = findAll(root, "FormField");
+  var ok = true;
+  var first = nil;
+  for field in fields {
+    if (!field.validate()) {
+      ok = false;
+      if (first == nil) {
+        first = field.content;
+      }
+    }
+  }
+  if (first != nil) {
+    _ = internal.focusWidget(root, first);
+  }
+  return ok;
+}
+
 // Focus traversal and keyboard activation. `focusNext`/`focusPrevious` cycle
 // through `Button`, `Checkbox`, `Chip`, `Select`, `TextField`, `Input`,
 // `Slider`, `Pagination`, `Stepper`, `List` and `Menu` in tree order;

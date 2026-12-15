@@ -22,6 +22,7 @@ class FormField extends Column {
   messageSize: int = 11;
   helpColor: int = 0xFF6B7280;
   errorColor: int = 0xFFB91C1C;
+  validator: function = nil;
 
   /** Creates the widget. */
   fn init(label: string, child) {
@@ -100,5 +101,25 @@ class FormField extends Column {
   /** Returns whether the field currently shows a validation error. */
   fn hasError(): bool {
     return self.errorText != "";
+  }
+
+  /** Returns the field with `check` as its validator. */
+  fn withValidator(check: function) {
+    self.validator = check;
+    return self;
+  }
+
+  /** Runs the validator; true when the field passes. */
+  fn validate(): bool {
+    if (self.validator == nil) {
+      return !self.hasError();
+    }
+    let message = self.validator(self.content);
+    if (message == nil || message == "") {
+      _ = self.clearError();
+      return true;
+    }
+    _ = self.withError(str(message));
+    return false;
   }
 }

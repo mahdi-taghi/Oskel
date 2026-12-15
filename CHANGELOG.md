@@ -21,12 +21,27 @@ may change between minor versions.
   `Files`, `isCore` includes it, and `builtin_catalogue` now requires the module
   to implement those names, so a builtin added to the VM or the x86-64 backend
   without a WASM body fails the suite instead of trapping at run time.
+- **Form-wide validation.** `FormField.withValidator(check)` installs a
+  callback that receives the child and answers `""` when it passes or the
+  message to show; `FormField.validate()` runs it and shows or clears the
+  error. `ui.validate(root)` walks every `FormField`, runs each validator,
+  focuses the first field that fails and returns whether the whole form
+  passed. A field without a validator passes unless it already shows an error,
+  so a program-set message survives the sweep. Fixture:
+  `tests/native_build_ui_form_field.oskl` (VM, AOT and WASM).
 - **`FormField` validation states.** `withRequired(true)` appends `*` to the
   label, `withHelp(text)` adds a hint below the child and `withError(text)`
   replaces it with a validation message; `clearError()` removes it and
   `hasError()` reports it. The label keeps its size and colour across the
   rebuild, and the hint and error use their own muted and red defaults. Fixture:
   `tests/native_build_ui_form_field.oskl` (VM, AOT and WASM).
+- **Anchored tooltips.** `Tooltip.withAnchor(widgetOrRect, gap)` places the
+  label centered above its anchor, flips it below when the top overflows and
+  clamps it to the viewport; `withPlacement("bottom")` starts below. The
+  position is recomputed on every layout, so a resize or a scroll keeps the
+  tooltip attached. Fixture: `tests/native_build_ui_application.oskl` (VM, AOT
+  and WASM); `examples/ui/gallery.oskl` anchors its tooltip to the dialog
+  button.
 - **The diagnostic `code` reaches the editor.** `oskel_frontend_check` now
   carries the file name and the diagnostic `code` in its JSON
   (`{ok, file, diagnostics:[{file, severity, line, col, code, message}]}`), and
