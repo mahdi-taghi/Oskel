@@ -45,6 +45,31 @@ fn inheritViewport(parent: any, child: any): void {
   _ = child.withVisibleRange(parent.visibleY, parent.visibleH);
 }
 
+// Stable paint order for a container's children: ascending `zIndex`, with
+// insertion order as the tie-break. Painting walks it forward and hit testing
+// walks it backward, so a higher layer paints later and wins the pointer.
+fn paintOrder(children: array): array {
+  let order = [];
+  var index = 0;
+  while (index < len(children)) {
+    order[len(order)] = index;
+    index = index + 1;
+  }
+  var current = 1;
+  while (current < len(order)) {
+    let key = order[current];
+    let z = children[key].zIndex;
+    var probe = current - 1;
+    while (probe >= 0 && children[order[probe]].zIndex > z) {
+      order[probe + 1] = order[probe];
+      probe = probe - 1;
+    }
+    order[probe + 1] = key;
+    current = current + 1;
+  }
+  return order;
+}
+
 // The default advance used when no renderer supplies a font metric.
 fn fixedAdvance(text: string, size: int): int {
   return int(len(text) * size * 0.6);

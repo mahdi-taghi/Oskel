@@ -75,6 +75,12 @@ may change between minor versions.
   every row. Fixtures: `tests/native_build_ui_virtual_list.oskl`,
   `oskel.build_binary_ui_virtual_list` and
   `oskel.build_wasm_ui_virtual_list`.
+- **`std.ui`: sibling z-order.** `Component.withZIndex(n)` orders a child
+  inside its layout: a higher value paints later and wins the pointer, and equal
+  values keep insertion order. It applies to `Overlay`, `StackLayout`, `Column`,
+  `Row` and every `Layout` subclass, so a modal can sit above a toast without
+  depending on insertion order. Fixture:
+  `tests/native_build_ui_z_order.oskl` (VM, AOT and WASM).
 
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,

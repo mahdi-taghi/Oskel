@@ -28,6 +28,7 @@ it when `dismissible` is true. The child fills the panel below the padding.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `visibleY: int`
 - `visibleH: int`
 - `child`
@@ -68,6 +69,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `withVisibleRange(y: int, h: int)`
 

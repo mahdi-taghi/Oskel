@@ -21,6 +21,8 @@ the facade never re-exports it.
 
 ### `inheritViewport(parent: any, child: any): void`
 
+### `paintOrder(children: array): array`
+
 ### `fixedAdvance(text: string, size: int): int`
 
 ### `wrapText(content: string, size: int, maxWidth: int, measure: function): array`

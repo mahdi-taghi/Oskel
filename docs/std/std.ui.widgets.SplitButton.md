@@ -27,6 +27,7 @@ runs `onClick`; the right side toggles `menu`. Selecting a row closes it.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `visibleY: int`
 - `visibleH: int`
 - `label: string`
@@ -75,6 +76,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `withVisibleRange(y: int, h: int)`
 

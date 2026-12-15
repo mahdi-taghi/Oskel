@@ -29,6 +29,7 @@ focus from Tab or a click, and the window loop feeds it SDL text input.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `visibleY: int`
 - `visibleH: int`
 - `value: string`
@@ -92,6 +93,10 @@ Returns the component with its flex grow, shrink and basis factors set.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `withVisibleRange(y: int, h: int)`
 
