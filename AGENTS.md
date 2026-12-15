@@ -984,8 +984,14 @@ what is not true rather than reporting it as a caveat:
   placement-bound, a 12-byte shift of the image is worth 2x on `arith`
   (BACKLOG §6 item 42).
 
-- The AOT arena is a bump allocator with no reclamation; PHASE 14.1 hands it
-  back per frame. A proto rewinds the cursor to its entry mark on return when
+- The AOT arena is a bump allocator, and three layers hand it back: the frame
+  rewind (14.1), the implicit loop mark and the explicit `mem.scoped` pair, and
+  a mark-and-sweep collector (14.2) reached from `oskel_alloc`'s failure path
+  and enabled on every target -- so a value that escapes to a global is
+  reclaimed too (1M JSON lines: 1.08 GB -> ~10 MB). The design record, including
+  the rules each crash taught, is `docs/phase14-arena-design.md`; do not
+  reintroduce a statement here that the collector makes false.
+  A proto rewinds the cursor to its entry mark on return when
   nothing it allocates can outlive the frame: it has no
   `SETGLOBAL`/`SETUPVAL`/`CLOSURE`/`SETTABLE`, and every `CALL` targets a
   builtin that does not retain its arguments (`kPureBuiltins` in

@@ -2071,7 +2071,9 @@ on kernel handles with `WaitForMultipleObjects` and parks its timer in `Sleep`.
 Bare metal has no descriptor source, so it spins on its monotonic clock for the
 timer and reports a descriptor set as a runtime error. A WebAssembly module
 parks its timer in the host's `oskel.sleep` import and reports a descriptor set
-as unsupported -- `docs/BACKLOG.md` §6 item 32 tracks the remaining bindings.
+as unsupported. Neither target has a descriptor source, so the descriptor
+bindings there are open by design and a program that needs them belongs on a
+hosted target.
 
 ```oskel
 async fn ticker(): void {

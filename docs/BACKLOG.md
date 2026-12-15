@@ -26,11 +26,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 7 | 9 | 1 | 49 | 17 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 6 | 9 | 1 | 50 | 16 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
-| 10 | Errors and diagnostics (`src/core/errors.h`, `src/frontend/diagnostic.cpp`) | 0 | 0 | 1 | 0 | 6 | 1 |
+| 10 | Errors and diagnostics (`src/core/errors.h`, `src/frontend/diagnostic.cpp`) | 0 | 0 | 1 | 0 | 7 | 1 |
 | 11 | Lexer (`src/frontend/lexer.cpp`) | 0 | 0 | 1 | 3 | 4 | 4 |
 | 12 | Builtins (`src/runtime/builtins.cpp`) | 0 | 0 | 0 | 1 | 0 | 1 |
 | 13 | Ops (`src/runtime/ops.cpp`) | 0 | 0 | 0 | 0 | 8 | 0 |
@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 4 | 0 | 34 | 4 |
-| | **Total** | **0** | **10** | **35** | **16** | **221** | **61** |
+| 20 | Tooling and project | 0 | 0 | 3 | 0 | 36 | 3 |
+| | **Total** | **0** | **9** | **34** | **16** | **225** | **59** |
 
 <!-- backlog-dashboard:end -->
 
@@ -286,13 +286,13 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     and zero-step errors worded like the VM. Method calls are fused from the
     `GETTABLE`/`CALL` pair (`fusedMemberCalls`), so `s.contains`, `s.startsWith`,
     `s.endsWith` and `s.indexOf` lower as direct byte operations (the last
-    answering the code-point index), and `s.repeat`/`s.reversed` are lowered too
+    answering the code-point index), `s.repeat`/`s.reversed` are lowered too
     (`repeat` guards the negative count and the 64 MiB ceiling, `reversed` walks
-    code points). Any method the backend does not lower yet exits 70 with a
-    dedicated message rather than mis-compiling. Still open: the remaining
-    string methods (`trim`, `substr`, `chars`, `split`, `lines`, `replace`,
-    `pad*`, and `upper`/`lower`, the last two needing the Unicode case tables),
-    so the `aarch64-macos-aapcs64` target
+    code points), and `trim`/`trimStart`/`trimEnd`, `substr` and `chars` have
+    landed since. Any method the backend does not lower yet exits 70 with a
+    dedicated message rather than mis-compiling. Still open: `split`, `lines`,
+    `replace`, `replaceFirst`, `padStart`/`padEnd` and `upper`/`lower` (the last
+    two needing the Unicode case tables), so the `aarch64-macos-aapcs64` target
     is still not exposed on the CLI and fails with a dedicated message (exit 65,
     no output).
 
@@ -721,7 +721,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     only when the author asks for it; (e) drop the marker and the two flags once (a) is empty, which is
     the release that makes the rule unconditional.
 
-32. **[P1]** Inline assembly (`asm fn`, PHASE 13) is a first slice. The
+54. **[P1]** Inline assembly (`asm fn`, PHASE 13) is a first slice. The
     supported surface is straight-line, GPR plus scalar SSE double: `mov`
     (register, immediate, `[base+disp]` or `[base+index*scale+disp]`),
     `add`/`sub`/`and`/`or`/`xor`/`cmp` (register or sign-extended imm32),
@@ -791,37 +791,16 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     process. Closing this needs an ownership distinction on the handle
     (borrowed vs owned) or a `cstrFree` that carries the source address, in the
 
-28. **[P2] The library surface is emitted; the arm64 block is not.** `oskel
-    build --mode hosted --emit-object` now turns a module with `export fn` into a
-    library object: one C entry point per export, `oskel_module_init`, and no
-    `main` (`tests/hosted/export_fn_caller.c` calls every class, driven by
-    `oskel.build_library`). The wrapper is `emitCallbackBody` with
-    `AotCallbackSignature::libraryState`, so the argument window and the return
-    conversion are the callback code, not a second copy of it. The program state
-    (global table, arena cursor/end) lives in a 48-byte block in `.data`; the
-    module body publishes it on every root exit and each entry reads it back, so
-    a `var counter` advances across calls exactly as in the VM. The C arguments
-    are staged **before** the first-call module init, because the body clobbers
-    every caller-saved register.
-    The signature surface is `int`, `double`, `bool`, `cstring` and `ptr` as a
-    parameter, and the first four as a return -- a `ptr` return would hand C an
-    arena handle instead of its own address
-    (`tests/errors/export_fn_return_ptr.oskl`). A freestanding build still
-    rejects `export fn` with exit 65.
-    `--emit-shared` closes the same object into a shared library through the
-    host C compiler (`$CC -shared`, `-dynamiclib`, `cl /LD`), because the own
-    linker has no `ET_DYN`, `SONAME` or GOT-based PIC yet; the Windows link
-    names each export (a COFF object marks none) and the Linux link writes the
-    soname. `oskel.build_library_shared{,_macos,_windows}` run the C caller
-    against the library. `--emit-header <file>` writes the C header from the
-    chunk's own export list (the inverse of `bindgen`), so a caller does not
-    restate the prototypes; `oskel.build_library_header{,_macos,_windows}`
-    compile the caller from it. What remains: the arm64 Mach-O writer's
-    ADRP/PAGEOFF12 pair for the state block, and the Mach-O `-r` merge renaming
-    each object's `oskel_data`.
-    Nothing here
-    is VM-visible: `export fn` is an AOT build directive, and the VM runs such a
-    function as an ordinary one.
+28. **[P2] The arm64 library block and the Mach-O `-r` data merge are missing.**
+    `--emit-object`/`--emit-shared`/`--emit-header` work on x86-64; the design
+    record is `docs/phase10-library-design.md`. Two container writers refuse the
+    writable state block rather than emit it wrongly: `object.cpp` answers
+    `native/object: writable data is not emitted for arm64 Mach-O yet`, and
+    `linkRelocatableMachO` answers `the Mach-O relocatable link does not merge
+    writable data yet: '<file>'`. Closed when (a) `oskel.build_library` passes on
+    an arm64 host, which needs the ADRP/PAGEOFF12 pair for `oskel_data`, and
+    (b) `oskelld -r` merges two Mach-O objects that both carry `.data`, by
+    renaming each object's `oskel_data` the way the COFF `-r` renames locals.
 
 47. **[P3]** An undefined global is a **build** error under `oskel build` and a
     catchable **runtime** error in the VM. `tests/23_pcall.oskl` reads
@@ -845,251 +824,6 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     stays a language-level escape hatch or moves to a standard-library/native
     build surface; this item tracks that decision, not a missing port.
 
-49. **[P1]** The AOT arena never reclaims a value that a long-running loop
-    allocates and drops. `protoReleasesArena` rewinds only a frame whose
-    allocations cannot escape, so a streaming program that calls a function per
-    line keeps every per-line string and map: `examples/osklog` over 1M JSON
-    lines (134.5 MB) peaked at about 1.08 GB under `oskel build`, while the VM
-    stayed near 11 MB. The measurement is in `examples/osklog/README.md`.
-
-    **The explicit half landed**: `arenaMark()`/`arenaRelease(mark)` and
-    `std.mem.scoped(body)` let a block hand its temporaries back in one store
-    (the builtins on all three engines, the wrapper in `std.mem`). A loop that
-    builds ~1.4 MB per iteration and keeps only a length went from 258.8 MB to
-    5.2 MB of peak RSS, which is what
-    `oskel.build_binary_arena_release_limit` pins under a 48 MiB ceiling.
-    What remains, in order:
-
-    - **The implicit loop mark (landed).** A `for`/`while`/`do`/`for-in` body
-      whose allocations provably stay inside it now rewinds at the end of every
-      iteration with no source change. The analysis is
-      `Compiler::arenaLoopIsEligible`, and it is fail-closed the way the frame
-      rewind is: no `SETGLOBAL`/`SETUPVAL`/`CLOSURE`/`SETTABLE`, no `defer`,
-      no `try`, no async body, no closure, and every `CALL` must target a
-      builtin from the shared list in `include/builtin_purity.h`. Three rules
-      were learned the hard way, each a real mis-compile first:
-      **only a plain variable may be assigned, and only a scalar** (a write
-      into an array or a map can reallocate the container's *storage* above the
-      mark while the container still points at it, and an interpolated key is
-      stored in the map, so `m["k${i}"] = v` escaped too); **a loop that cannot
-      allocate gets no pair** (the interpreter must not pay two instructions per
-      turn for nothing, which keeps `arith` untouched); and **the release is
-      emitted after the `continue` target** (so a `continue` skips it, which
-      leaves garbage instead of a dangling value).
-      The pair is two opcodes (`ARENA_MARK`/`ARENA_RELEASE`) rather than a call
-      to the builtins: a `CALL` makes the JIT refuse the whole proto, which
-      would have cost every arithmetic loop its compilation.
-      `tests/native_build_arena_loop_scope.oskl` pairs an eligible streaming
-      loop (200 iterations x ~1.4 MB, under a 48 MiB ceiling and 8 MiB in
-      practice) with the refused shapes -- a string into an outer variable, a
-      `for` step that keeps its value in the loop variable, an interpolated map
-      key, a `defer`, a `push` -- and asserts the VM/AOT/WASM output is
-      identical.
-      `examples/osklog` shows both halves: its `--count` path takes the
-      explicit scope in `handleJsonLine` plus `forEachLineScoped` (1M records
-      now peak near 10 MB), while its table path keeps rows and its `--stats`
-      path keeps every value for the median and p95, so neither can be scoped
-      as it stands -- and the conservative loop analysis refuses all of it for
-      the same reason.
-
-    - **The collector (landed on all three platforms).** It runs on Linux,
-      Windows and hosted macOS; `windows-latest` and the GC stress job are
-      green on the merged tree. Four Win64 defects had to be fixed after the
-      first landing, and each is a rule worth keeping: the 512 KiB mark stack
-      must be probed **a page at a time** before it is taken (Windows commits
-      a thread's stack page by page behind a guard page, so one large `sub rsp`
-      jumps it and the first write below faults -- Wine commits eagerly and
-      never reproduced it, which is why the VM passed on the same runner); an
-      arena rewind must clamp to the **block region's** end (`Limit`, where the
-      page table starts), not to the chunk's end, or a mark lands inside the
-      footer and the next allocation writes over the collector's own page map;
-      the allocator must check a block fits **before** writing its header; and
-      on Win64 the arena grow's saved length must stay out of the 32-byte
-      shadow space. The design came from the `wip/arena-collector` branch:
-      branch adds a mark/sweep over the chunk list for the values a scope
-      cannot bound. A block header carries its size and a mark bit; the chunk
-      footer carries the block region's end (`top`, the high-water) and a page
-      table; the roots are the saved registers, the stack down to the frame
-      recorded at init and the global table; the sweep rebuilds a free list per
-      size class plus one list for the large blocks. It is **not correct yet**
-      and what it established is worth keeping: every
-      rule below was a crash or a silent mis-compile first.
-      `scan_block` must end a payload at `header + 8 + size` (using
-      `header + size` skipped the last word of every block, which is where an
-      array keeps its `items` and a closure its last cell); the register dump
-      must not pop `rax` after reading it as the answer, or the collector
-      always claims to have freed something and the retry never grows; the
-      worklist must bound-check **before** storing its slot, because storing
-      first writes one word into the saved registers and they come back zero;
-      the retry flag has to be cleared on a free-list hit, or the program
-      collects once and then grows forever (261 MB against the VM's 5 MB); the
-      worklist's `rsp` save must be taken after `r13` holds the state block
-      (taken before, it writes 2 KB above a full chunk's cursor, into that
-      chunk's page table); and a helper that runs after `register_chunk` must
-      **reload the state**, because that call answers with `r10` pointing at
-      the *previous chunk's footer* -- storing `kGcRetried` through it zeroed
-      that chunk's `top`, the bound the mark phase needs to find its live
-      blocks, so every block in it silently became garbage. With those a
-      1M-iteration streaming loop peaks at 5.4 MB where the VM uses 5.4 MB,
-      and the small shapes (strings, maps, closures, arrays of strings, 200k
-      live elements) agree byte for byte.
-      A second round found four more, and they are design constraints rather
-      than slips. The page table maps **every page a block spans**, not only
-      the page it starts in, so a pointer into the middle of a megabyte block
-      resolves without a backward search and a page above the high-water keeps
-      the zero that says "nothing here". The high-water is only ever **raised**,
-      never lowered, because a block handed back out of a free list lives above
-      a cursor that a rewind moved down: publishing `top = cursor` at
-      collection entry made the mark blind to exactly those blocks. A
-      high-water outside `base + length - footer` is replaced by that ceiling,
-      so a wrong value can only widen the walk (leak a block) and never free a
-      live one. And the *restart* path of a rewind -- a mark from a chunk the
-      program outgrew -- takes the same `freeTop` clamp as the ordinary path,
-      or the bump cursor walks over the blocks the collector freed and hands
-      the same bytes out twice. An image with no collector state slot (the
-      hand-built ones in `freestanding_test`) degrades to growth:
-      `emitAotRuntime` binds `gcInit`/`gcRegisterChunk` as a bare `ret` and
-      `gcCollect` as `return 0`, and the retry-flag stores test the state word
-      first, because writing it through a null block is what crashed those
-      images. With that group `native_build_arena_growth`,
-      `native_build_join_large` and `freestanding_test` pass again.
-      The third round found the cause of the nondeterminism, and it was one
-      store: a rewind whose mark lives in a chunk the program outgrew
-      *restarts* the current chunk, and it restarted it at the chunk's base
-      instead of at `base + kAotArenaFirstOffset`. The first block then landed
-      in the 16 reserved bytes, the block walks -- which start at `base + 16` --
-      began in the middle of a payload and read a word as a size, and whether
-      that garbage happened to look like a block decided whether the run
-      crashed, which is why the same image passed and failed in turn. With the
-      restart skipping the reserved bytes `native_build_arena_release` and
-      `_limit` are green and stable over repeated runs. The walks are bounded
-      as well: a header that claims a size below 8 or an end past the chunk's
-      high-water now ends that chunk's walk instead of running the map, the
-      clear and the sweep out of the segment -- a broken chain above a rewind
-      leaks, it never frees.
-      Still open: the image of `tests/118_std_fs.oskl` segfaults where the VM
-      passes, and it does so only with the collector enabled (with the state
-      slot forced off the image prints `std.fs ok`). The fixture bisects to
-      `testCopyFile`, and it is the **large block** path: drop the
-      `"0123456789abcdef".repeat(5000)` part -- an 80 KB string, so a block
-      above `kGcMaxSmall` -- and the whole fixture prints `std.fs ok`. Its body
-      copied out of the fixture runs clean, so the trigger needs the fixture's
-      own allocation pattern on top: the large free list and its first fit are
-      the first place to look. A 20 000-part interpolation inside `mem.scoped` also
-      still loses bytes.
-      Until it lands a streaming program uses `mem.scoped` where its values do
-      not escape, bounds the input with `--limit`, or runs on the VM.
-
-      **The collector, first attempt.** The design needs no new
-      token, AST node, parser rule or opcode: the collection point is the
-      existing `oskel_alloc` failure path, so the JIT still compiles every
-      proto. A block carries an 8-byte header (`size | mark`); the chunk footer
-      grew from 16 to 64 bytes to hold the base, the mapped length, the
-      previous chunk, the high-water, the free-list high-water, the page table
-      and the state block; and each chunk carries a page table (8 bytes per
-      4 KiB page) mapping a page to the first block that starts in it, so
-      `mark_word` resolves an interior pointer without walking from the chunk
-      base. The state block holds the chunk list, the mark-stack top, the
-      reentrancy guard, the retry flag, 256 size-class heads (8-byte steps plus
-      a large list) and the freed count. The collector is mark-and-sweep over
-      every chunk: dump the whole register file, scan the stack up to the root
-      frame's high-water, scan the globals table, mark the state block through
-      its own header and never scan it (its free lists are metadata), then
-      drain a worklist that scans each block's words conservatively. `alloc`
-      retries once after a collection that freed something and maps a chunk
-      otherwise, so a request larger than every freed block cannot sweep
-      forever.
-
-      Nine rules came out of it, each a real crash first: the high-water must
-      be published from the **saved** cursor, because the cursor register holds
-      the state block by then; the page table is **rebuilt** per collection,
-      because an entry left by an earlier one names a block a rewind has since
-      overwritten; a walk that would wrap or leave the chunk stops instead of
-      dereferencing; the walk is bounded by the high-water, not by the chunk's
-      block limit, because a rejected allocation leaves its header at the
-      cursor; a zero-byte request still needs an 8-byte block, since the size
-      class is `size / 8 - 1` and would index one head before the table; the
-      free lists store **payload** addresses, so the allocator must not add 8;
-      **every** general register is a root, because the emitted helpers keep
-      live pointers in the caller-saved ones across an allocation
-      (`oskel_concat` reads its second operand out of rsi after `alloc`
-      returns); a clear-marks pass runs before marking, because a block the
-      previous sweep skipped keeps its bit and "already marked" means "already
-      scanned"; and a retried request that still does not fit maps a chunk
-      instead of collecting again.
-
-      Six more rules came out of the first working version, and each one was a
-      crash or a silent mis-compile first. `scan_block` ended a payload at
-      `header + size` instead of `header + 8 + size`, so the last word of every
-      block was never scanned -- which is exactly where an array keeps `items`
-      and a closure its final captured cell, so arrays lost their contents and
-      closures their capture while maps (which keep their block at `+16`)
-      worked. The register dump restored `rax` after using it for the answer,
-      so every collection claimed to have freed something. `mark_word` stored
-      the worklist slot **before** testing that the slot existed, running one
-      word into the saved registers (they came back zero). The retry flag was
-      never cleared on a successful retry, so a program collected once and then
-      grew the arena forever: 261 MB where the VM stays at 5 MB. The save of
-      `rsp` for the worklist overflow's way out was written while `r13` still
-      held the arena cursor rather than the state block, corrupting two
-      kilobytes above the cursor -- the page table and footer of a full chunk.
-      And the frame rewind had to be clamped against the free-list high-water,
-      because a rewind below it lets the bump path hand the same bytes out
-      twice.
-
-      With those in place the common cases are right: strings, maps, closures,
-      arrays of strings, 200 000 live elements, and a million-iteration
-      streaming loop that allocates ~260 bytes per turn and keeps nothing
-      peaks at **5.4 MB against the VM's 5.4 MB**.
-
-      **The collector landed** after a third round, and that round's two
-      failures were each a single instruction -- which is why the suite could
-      be green on one run and red on the next:
-
-      - A rewind whose mark lives in a chunk the program outgrew *restarts*
-        the current chunk, and it restarted at the chunk's base instead of at
-        `base + kAotArenaFirstOffset`. The first block then landed in the 16
-        reserved bytes, the block walks -- which start at `base + 16` -- began
-        in the middle of a payload and read a word as a size, and whether that
-        garbage looked like a block decided whether the run crashed. That is
-        the whole of "the same image passes and fails in turn";
-        `native_build_arena_release` is stable over repeated runs now.
-      - The free-list class is `size / 8 - 1`, and a **zero-byte request**
-        reached the lookup before the bump path clamped it, so it indexed one
-        head *before* the table and took whatever sits there as a pointer. An
-        empty string or an empty file is exactly that request, which is why
-        `118_std_fs` crashed in `testCopyFile` -- its empty-file case, and only
-        after the large-file case had run a collection. The clamp is the first
-        thing `oskel_alloc` does now.
-
-      The walks are bounded as well: a header whose size is below 8 or whose
-      end passes the chunk's high-water ends that chunk's walk instead of
-      running the map, the clear and the sweep out of the segment. A chain a
-      rewind broke above the cursor therefore **leaks and never frees**, which
-      is the right side to fail on.
-
-      What it deliberately does not do: it never compacts (the arena is a bump
-      region plus free lists, so peak memory is the sum of the chunks), it runs
-      only when an allocation no longer fits, and it never looks inside the
-      state block -- its free lists are metadata, and scanning them would
-      resurrect every free block. With it enabled the full CTest suite is
-      1017/1017.
-
-      **The Win64 gap is closed.** The emitted collector used to crash on
-      `x86_64-windows-win64`: sixteen AOT fixtures died with an access
-      violation while the VM passed. The cause was in `oskel_alloc`'s bump
-      path, not in the collector: it wrote the block header *before* checking
-      that the block fits, so a request that did not fit left a phantom header
-      at the old cursor. The collector walks an abandoned chunk up to its
-      high-water, read that size, and scanned a block that ran off the end of
-      the chunk. The Linux `mmap` slack hid the overrun; the Windows
-      `VirtualAlloc` prelude maps exactly the requested size, so the read
-      faulted. The allocator now computes the block's end and refuses it
-      before writing the header, and `lower.cpp` enables `extras.gcStateSlot`
-      on every target. `build_binary_arena_release`, `_reuse`, `_scope` and
-      `_loop_scope` prove the growth and rewind paths on Windows now.
-
-    A native JSON scanner would only move the allocation.
 
 ---
 
@@ -1386,11 +1120,4 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     local. The local registry already publishes and yanks; the missing decision
     is the trust model, not the code.
 
-21. **[P2]** The §6 async, JIT (PHASE 14) and own-linker (PHASE 10.3) items are
-    design diaries -- measurements, reverted experiments, traps and future work
-    -- not actionable backlog entries. Move the narrative to `docs/` (the
-    `phase10-arm64-design.md`/`phase11-async-design.md` pattern) and leave
-    atomic, tagged items with closure criteria. Until that split lands, keep an
-    "atomic follow-ups" list at the top of each essay so a contributor can act
-    without reading the whole history.
 
