@@ -472,6 +472,37 @@ fn testTooltip(): void {
   assertEq(widgetTip.x, hover.x + hover.w / 2 - widgetTip.w / 2);
 }
 
+fn testMenuTypeahead(): void {
+  let menu = ui.Menu(["Open", "Save", "Save As", "Close"], nil);
+  let root = ui.Window("Menu", 320, 200, ui.Column(8, [menu]));
+  ui.layout(root, 320, 200);
+  assert(ui.focusNext(root) == menu);
+  assert(ui.insertText(root, "s"));
+  assertEq(menu.selected, 1);
+  assert(ui.insertText(root, "a"));
+  assertEq(menu.selected, 2);
+  assert(!ui.insertText(root, "z"));
+  assertEq(menu.selected, 2);
+  assert(ui.insertText(root, "o"));
+  assertEq(menu.selected, 0);
+
+  let disabled = ui.Menu(["Open", "Save", "Save As"], nil);
+  _ = disabled.withDisabledItem(1, true);
+  let disabledRoot = ui.Window("Menu", 320, 200, ui.Column(8, [disabled]));
+  ui.layout(disabledRoot, 320, 200);
+  _ = ui.focusNext(disabledRoot);
+  assert(ui.insertText(disabledRoot, "s"));
+  assertEq(disabled.selected, 2);
+
+  let child = ui.Menu(["Alpha", "Beta"], nil);
+  let parent = ui.Menu(["File"], nil).withSubmenu(0, child).withPopup(true);
+  assert(parent.openSubmenu(0));
+  assert(parent.typeahead("b"));
+  assertEq(child.selected, 1);
+  assert(!parent.typeahead("z"));
+  assertEq(parent.selected, 0);
+}
+
 fn testMenuBarTypeahead(): void {
   let file = ui.Menu(["New", "Open"], nil);
   let edit = ui.Menu(["Copy", "Paste"], nil);
@@ -661,6 +692,7 @@ testOverlayArray();
 testOverlayPosition();
 testToast();
 testTooltip();
+testMenuTypeahead();
 testMenuBarTypeahead();
 testToastStack();
 testApplicationTheme();
