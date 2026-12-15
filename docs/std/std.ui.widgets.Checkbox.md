@@ -20,6 +20,8 @@ A checkbox with a label. A click toggles `checked` and calls
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -60,9 +62,11 @@ Creates the widget.
 
 Returns the component with the rectangle a floating child must stay inside.
 
-#### `withDisabled(enabled: bool)`
+#### `withAccessibility(role: string, label: string)`
 
-Returns the component with its `disabled` flag set from `enabled`.
+Returns the component with an accessibility role and label.
+
+#### `withDisabled(enabled: bool)`
 
 #### `withFlex(grow: int, shrink: int, basis: int)`
 

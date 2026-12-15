@@ -807,6 +807,13 @@ word; Ctrl+Backspace/Delete remove the word before or after the caret.
 Ctrl+Z undoes the last text edit, while Ctrl+Shift+Z or Ctrl+Y redoes it; the
 history is per field and a new edit clears the redo stack.
 
+## Accessibility
+
+| API | Meaning |
+| --- | --- |
+| `ui.accessibility(root)` | return the semantic tree in paint order: one entry per meaningful widget with `role`, `label`, `value`, `disabled`, `focused` and window-relative bounds |
+| `Component.withAccessibility(role, label)` | override the role and label the tree reports; standard widgets already get their role (`Button` a `button`, `TextField` a `textbox`, `Slider` a `slider`, `Table` a `table`, ...), and a widget with no role is decorative and stays out |
+
 ## Layout
 
 - A column gives each child the full width and stacks it by its measured height.

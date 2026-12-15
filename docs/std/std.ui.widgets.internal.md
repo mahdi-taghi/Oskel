@@ -85,6 +85,12 @@ the facade never re-exports it.
 
 ### `clearFocus(root: any): bool`
 
+### `defaultA11yRole(kind: string): string`
+
+### `defaultA11yLabel(node: any, kind: string): string`
+
+### `collectAccessibility(node: any, out: array): void`
+
 ## Constants and variables
 
 ### `defaultFamily`

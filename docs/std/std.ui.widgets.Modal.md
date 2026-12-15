@@ -23,6 +23,8 @@ the modal. `onClose` runs for the close button, a click on the scrim when
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -66,6 +68,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 

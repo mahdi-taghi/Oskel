@@ -347,6 +347,10 @@ Clicks at `x, y` (press and release); true when handled.
 
 Advances animations; true when another frame is needed.
 
+### `accessibility(root: any): array`
+
+Returns the accessibility tree in paint order.
+
 ## Constants and variables
 
 ### `Component`

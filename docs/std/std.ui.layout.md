@@ -42,6 +42,8 @@ The module is pure Oskel over the portable primitive surface, so the VM,
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -65,6 +67,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 
@@ -147,6 +153,8 @@ Returns the widget with `padding` pixels of inner space.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -176,6 +184,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 
@@ -286,6 +298,8 @@ top to bottom, so `columns` is the only structural parameter.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -311,6 +325,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 
@@ -406,6 +424,8 @@ topmost widget wins.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -430,6 +450,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 
@@ -525,6 +549,8 @@ viewport instead of shrink-wrapping its children.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -549,6 +575,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 
@@ -635,6 +665,8 @@ Adds `child` at `x, y`.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -661,6 +693,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 
@@ -752,6 +788,8 @@ container and takes no focus.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -780,6 +818,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 
@@ -882,6 +924,8 @@ Returns the widget with `color` divider colour.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -911,6 +955,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 
@@ -1017,6 +1065,8 @@ Returns the border layout with `child` in the east slot.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -1042,6 +1092,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 
@@ -1132,6 +1186,8 @@ Adds `child` at `x, y`.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -1159,6 +1215,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 
@@ -1257,6 +1317,8 @@ Returns the widget aligned along the main axis.
 - `pressed: bool`
 - `focus: bool`
 - `disabled: bool`
+- `accessibilityRole: string`
+- `accessibilityLabel: string`
 - `flexGrow: int`
 - `flexShrink: int`
 - `flexBasis: int`
@@ -1284,6 +1346,10 @@ Creates the widget.
 #### `withViewport(x: int, y: int, w: int, h: int)`
 
 Returns the component with the rectangle a floating child must stay inside.
+
+#### `withAccessibility(role: string, label: string)`
+
+Returns the component with an accessibility role and label.
 
 #### `withDisabled(enabled: bool)`
 

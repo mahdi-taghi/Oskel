@@ -2274,3 +2274,15 @@ fn tickAnimations(node: any): bool {
   }
   return false;
 }
+
+// The semantic tree a screen reader consumes. Standard widgets get their role
+// automatically and `Component.withAccessibility(role, label)` overrides it;
+// each entry carries its role, label, current value, disabled and focus state,
+// and window-relative bounds. Widgets with no role are decorative and stay out.
+/** Returns the accessibility tree in paint order. */
+@MustUse
+fn accessibility(root: any): array {
+  let out = [];
+  internal.collectAccessibility(root, out);
+  return out;
+}

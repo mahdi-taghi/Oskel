@@ -22,6 +22,10 @@ class Component implements contracts.Widget {
   pressed: bool = false;
   focus: bool = false;
   disabled: bool = false;
+  // Semantic name for an accessibility backend; empty means the widget is
+  // decorative and stays out of `ui.accessibility`.
+  accessibilityRole: string = "";
+  accessibilityLabel: string = "";
   flexGrow: int = 0;
   flexShrink: int = 1;
   flexBasis: int = -1;
@@ -54,6 +58,16 @@ class Component implements contracts.Widget {
   }
 
   /** Returns the component with its `disabled` flag set from `enabled`. */
+  // Roles follow the platform vocabulary (`button`, `checkbox`, `textbox`,
+  // `slider`, `list`, `table`, `dialog`, ...); `label` is what a screen reader
+  // announces. A widget with no role is skipped by `ui.accessibility`.
+  /** Returns the component with an accessibility role and label. */
+  fn withAccessibility(role: string, label: string) {
+    self.accessibilityRole = role;
+    self.accessibilityLabel = label;
+    return self;
+  }
+
   fn withDisabled(enabled: bool) {
     self.disabled = enabled;
     if (enabled) {
