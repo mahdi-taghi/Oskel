@@ -78,6 +78,7 @@ import std.ui.widgets.TransferList as TransferListClass;
 import std.ui.widgets.TreeView as TreeViewClass;
 import std.ui.widgets.Breadcrumb as BreadcrumbClass;
 import std.ui.widgets.Menu as MenuClass;
+import std.ui.widgets.MenuItem as MenuItemClass;
 import std.ui.widgets.MenuBar as MenuBarClass;
 import std.ui.widgets.TextField as TextFieldClass;
 import std.ui.widgets.OtpInput as OtpInputClass;
@@ -111,6 +112,7 @@ import std.ui.widgets.Dialog as DialogClass;
 import std.ui.widgets.ContextMenu as ContextMenuClass;
 import std.ui.widgets.Popover as PopoverClass;
 import std.ui.widgets.Toast as ToastClass;
+import std.ui.widgets.ToastStack as ToastStackClass;
 import std.ui.widgets.Tooltip as TooltipClass;
 import std.ui.widgets.Icon as IconClass;
 import std.ui.widgets.IconButton as IconButtonClass;
@@ -163,6 +165,7 @@ let TransferList = TransferListClass;
 let TreeView = TreeViewClass;
 let Breadcrumb = BreadcrumbClass;
 let Menu = MenuClass;
+let MenuItem = MenuItemClass;
 let MenuBar = MenuBarClass;
 let TextField = TextFieldClass;
 let OtpInput = OtpInputClass;
@@ -196,6 +199,7 @@ let Dialog = DialogClass;
 let ContextMenu = ContextMenuClass;
 let Popover = PopoverClass;
 let Toast = ToastClass;
+let ToastStack = ToastStackClass;
 let Tooltip = TooltipClass;
 let Icon = IconClass;
 let IconButton = IconButtonClass;
@@ -1594,6 +1598,10 @@ fn insertText(root: any, text: string): bool {
   if (internal.isTextInput(node)) {
     return node.insert(text);
   }
+  if (type(node) == "Menu" || type(node) == "ContextMenu" ||
+      type(node) == "MenuBar") {
+    return node.typeahead(text);
+  }
   if (type(node) == "Select" && node.searchable && node.expanded) {
     return node.search(text);
   }
@@ -2251,7 +2259,7 @@ fn click(root: any, x: int, y: int): bool {
 fn tickAnimations(node: any): bool {
   let kind = type(node);
   if (kind == "Spinner" || kind == "Toast" || kind == "Tooltip" ||
-  kind == "ProgressBar") {
+  kind == "ProgressBar" || kind == "ToastStack") {
     return node.tick();
   }
   if (kind == "Animated") {

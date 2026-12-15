@@ -10,11 +10,13 @@
 // name is absent from a destination, and `tests/check_builtin_catalogue.cmake`
 // (CTest `builtin_catalogue`) verifies all three engines against the table:
 // the VM and the x86-64 backend implement every name, and the WebAssembly
-// backend implements exactly the `Core` ones.
+// backend implements exactly the `Core` and `Files` ones.
 //
-// `Files`/`Threads`/`Loader`/`Errno` are hosted surfaces (a file system, the
-// OS thread and channel handles, `dlopen`/`dlsym`/`cfn`, the C library's
-// error slot): WebAssembly has none of them and rejects the module by name.
+// `Threads`/`Loader`/`Errno` are hosted surfaces (the OS thread and channel
+// handles, `dlopen`/`dlsym`/`cfn`, the C library's error slot): WebAssembly
+// has none of them and rejects the module by name. `Files` needs a file
+// system: bare metal lacks one, while the WebAssembly backend provides it
+// through the host (`oskel.fs*`, implemented by the Node and WASI adapters).
 // `HostAddress` is `cstrAt`, which dereferences a raw address read out of a
 // handle -- meaningless in linear memory, where a host pointer is not an
 // address the module can read.

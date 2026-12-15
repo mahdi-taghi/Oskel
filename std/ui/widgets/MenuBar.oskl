@@ -33,6 +33,9 @@ class MenuBar extends Component implements contracts.Interactive {
   labelWidths: array = [];
   labelX: array = [];
   popupBounds: array = [];
+  typeBuffer: string = "";
+  typeAt: double = 0.0;
+  typeaheadResetMs: int = 800;
 
   /** Creates the widget. */
   fn init(labels: array, menus: array) {
@@ -236,6 +239,91 @@ class MenuBar extends Component implements contracts.Interactive {
       tries = tries + 1;
     }
     return false;
+  }
+
+  // Typing a prefix opens the first top-level menu whose label starts with
+  // it. With a menu already open the prefix searches that menu's rows, so a
+  // second word narrows the open menu instead of switching bars.
+  /** Opens the menu matching `text`; true when one matched. */
+  fn typeahead(text: string): bool {
+    if (self.disabled || text == "") {
+      return false;
+    }
+    let prefix = self._appendType(text);
+    if (self.openIndex >= 0) {
+      let child = self.menus[self.openIndex];
+      if (child != nil) {
+        var found = self._matchMenu(child, child.selected + 1, prefix);
+        if (found < 0) {
+          found = self._matchMenu(child, 0, prefix);
+        }
+        if (found < 0 && len(prefix) > 1) {
+          self.typeBuffer = text.lower();
+          found = self._matchMenu(child, child.selected + 1, self.typeBuffer);
+          if (found < 0) {
+            found = self._matchMenu(child, 0, self.typeBuffer);
+          }
+        }
+        if (found < 0) {
+          return false;
+        }
+        _ = child.select(found);
+        return true;
+      }
+    }
+    var found = self._matchFrom(self.selected + 1, prefix);
+    if (found < 0) {
+      found = self._matchFrom(0, prefix);
+    }
+    if (found < 0 && len(prefix) > 1) {
+      self.typeBuffer = text.lower();
+      found = self._matchFrom(self.selected + 1, self.typeBuffer);
+      if (found < 0) {
+        found = self._matchFrom(0, self.typeBuffer);
+      }
+    }
+    if (found < 0) {
+      return false;
+    }
+    return self.openMenu(found);
+  }
+
+  fn _appendType(text: string): string {
+    let now = clock();
+    if (now - self.typeAt > double(self.typeaheadResetMs) / 1000.0) {
+      self.typeBuffer = "";
+    }
+    self.typeAt = now;
+    self.typeBuffer = self.typeBuffer + text.lower();
+    return self.typeBuffer;
+  }
+
+  fn _matchFrom(start: int, prefix: string): int {
+    let count = self._count();
+    var i = start < 0 ? 0 : start;
+    while (i < count) {
+      if (!self._menuDisabled(i) &&
+      str(self.labels[i]).lower().startsWith(prefix)) {
+        return i;
+      }
+      i = i + 1;
+    }
+    return -1;
+  }
+
+  fn _matchMenu(menu: any, start: int, prefix: string): int {
+    let rows = menu._rows();
+    var i = start < 0 ? 0 : start;
+    while (i < len(rows)) {
+      let row = rows[i];
+      if (row.menu == menu && row.kind == "item" && !row.disabled) {
+        if (menu._labelOf(menu.items[row.index]).lower().startsWith(prefix)) {
+          return i;
+        }
+      }
+      i = i + 1;
+    }
+    return -1;
   }
 
   /** Opens the menu of item `index`; true when it opened. */

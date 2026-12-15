@@ -445,6 +445,10 @@ let
 
 let
 
+### `MenuItem`
+
+let
+
 ### `MenuBar`
 
 let
@@ -574,6 +578,10 @@ let
 let
 
 ### `Toast`
+
+let
+
+### `ToastStack`
 
 let
 

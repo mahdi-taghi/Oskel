@@ -24,13 +24,21 @@ class Menu extends List {
   separatorColor: int = 0xFFE5E7EB;
   indentWidth: int = 12;
   checkWidth: int = 24;
+  iconWidth: int = 18;
   arrowWidth: int = 12;
+  shortcutWidth: int = 88;
+  shortcutGap: int = 12;
+  shortcutSize: int = 12;
+  shortcutColor: int = 0xFF6B7280;
   pendingMenu: any = nil;
   pendingIndex: int = -1;
   pendingRow: int = -1;
   scrollOffset: int = 0;
   scrollbarWidth: int = 3;
   scrollbarColor: int = 0xFF9CA3AF;
+  typeBuffer: string = "";
+  typeAt: double = 0.0;
+  typeaheadResetMs: int = 800;
 
   /** Creates the widget. */
   fn init(items: array, onSelect: function) {
@@ -64,6 +72,12 @@ class Menu extends List {
   /** Returns the list with item `index` disabled. */
   fn withDisabledItem(index: int, disabled: bool) {
     super.withDisabledItem(index, disabled);
+    if (index >= 0 && index < len(self.items)) {
+      let item = self.items[index];
+      if (type(item) == "MenuItem") {
+        item.disabled = disabled;
+      }
+    }
     self.pendingMenu = nil;
     self.pendingIndex = -1;
     self.pendingRow = -1;
@@ -284,6 +298,11 @@ class Menu extends List {
     if (index < 0 || index >= len(self.items)) {
       return self;
     }
+    let item = self.items[index];
+    if (type(item) == "MenuItem") {
+      item.checkable = true;
+      item.checked = checked;
+    }
     self.checkedItems[str(index)] = checked;
     return self;
   }
@@ -298,18 +317,71 @@ class Menu extends List {
 
   /** True when item `index` is checked. */
   fn isItemChecked(index: int): bool {
+    if (index < 0 || index >= len(self.items)) {
+      return false;
+    }
+    let item = self.items[index];
+    if (type(item) == "MenuItem" && item.checkable) {
+      return item.checked;
+    }
     return self.checkedItems[str(index)] == true;
   }
 
   /** True when item `index` can be checked. */
   fn isItemCheckable(index: int): bool {
+    if (index < 0 || index >= len(self.items)) {
+      return false;
+    }
+    let item = self.items[index];
+    if (type(item) == "MenuItem" && item.checkable) {
+      return true;
+    }
     return self.checkedItems[str(index)] != nil;
   }
 
   fn _toggleChecked(index: int) {
-    if (self.isItemCheckable(index)) {
-      self.checkedItems[str(index)] = !self.isItemChecked(index);
+    if (!self.isItemCheckable(index)) {
+      return;
     }
+    let item = self.items[index];
+    if (type(item) == "MenuItem" && item.checkable) {
+      item.checked = !item.checked;
+      return;
+    }
+    self.checkedItems[str(index)] = !self.isItemChecked(index);
+  }
+
+  /** True when item `index` is disabled, including a `MenuItem`'s own flag. */
+  fn isItemDisabled(index: int): bool {
+    if (index < 0 || index >= len(self.items)) {
+      return false;
+    }
+    let item = self.items[index];
+    if (type(item) == "MenuItem" && item.disabled) {
+      return true;
+    }
+    return self.disabledItems[str(index)] == true;
+  }
+
+  fn _labelOf(item: any): string {
+    if (type(item) == "MenuItem") {
+      return item.label;
+    }
+    return str(item);
+  }
+
+  fn _iconOf(item: any): string {
+    if (type(item) == "MenuItem") {
+      return item.icon;
+    }
+    return "";
+  }
+
+  fn _shortcutOf(item: any): string {
+    if (type(item) == "MenuItem") {
+      return item.shortcut;
+    }
+    return "";
   }
 
   fn _appendRows(out: array, depth: int, inheritedDisabled: bool) {
@@ -318,23 +390,26 @@ class Menu extends List {
       if (self.isSeparator(index)) {
         out[len(out)] = {kind: "separator", label: "", index: index,
           menu: self, depth: depth, disabled: inheritedDisabled,
-          checkable: false, checked: false};
+          checkable: false, checked: false, icon: "", shortcut: ""};
       } else {
+        let label = self._labelOf(item);
         let itemDisabled = inheritedDisabled || self.isItemDisabled(index);
         let child = self.submenuAt(index);
         if (child != nil) {
-          out[len(out)] = {kind: "header", label: item, index: index,
+          out[len(out)] = {kind: "header", label: label, index: index,
             menu: self, depth: depth, disabled: itemDisabled,
-            checkable: false, checked: false};
+            checkable: false, checked: false,
+            icon: self._iconOf(item), shortcut: ""};
           if (!self.popup && !itemDisabled && !child.disabled &&
           self.isSubmenuExpanded(index)) {
             child._appendRows(out, depth + 1, itemDisabled || child.disabled);
           }
         } else {
-          out[len(out)] = {kind: "item", label: item, index: index,
+          out[len(out)] = {kind: "item", label: label, index: index,
             menu: self, depth: depth, disabled: itemDisabled,
             checkable: self.isItemCheckable(index),
-            checked: self.isItemChecked(index)};
+            checked: self.isItemChecked(index),
+            icon: self._iconOf(item), shortcut: self._shortcutOf(item)};
         }
       }
       index = index + 1;
@@ -593,12 +668,24 @@ class Menu extends List {
           self.checkWidth, self.size, textColor, mark, self.size);
           textX = textX + self.checkWidth;
         }
+        if (row.icon != "") {
+          internal.push(out, "text", textX,
+          rowY + int((self.rowHeight + self.size) / 2),
+          self.iconWidth, self.size, textColor, row.icon, self.size);
+          textX = textX + self.iconWidth;
+        }
         var textWidth = self.w - self.padding * 2 - indent;
         if (row.checkable) {
           textWidth = textWidth - self.checkWidth;
         }
+        if (row.icon != "") {
+          textWidth = textWidth - self.iconWidth;
+        }
         if (row.kind == "header") {
           textWidth = textWidth - self.arrowWidth;
+        }
+        if (row.shortcut != "") {
+          textWidth = textWidth - self.shortcutWidth - self.shortcutGap;
         }
         if (textWidth < 0) {
           textWidth = 0;
@@ -606,6 +693,17 @@ class Menu extends List {
         internal.push(out, "text", textX,
         rowY + int((self.rowHeight + self.size) / 2),
         textWidth, self.size, textColor, row.label, self.size);
+        if (row.shortcut != "") {
+          var shortcutColor = self.shortcutColor;
+          if (index == self.selected && !itemDisabled) {
+            shortcutColor = self.selectedColor;
+          }
+          internal.push(out, "text",
+          self.x + self.w - self.padding - self.shortcutWidth,
+          rowY + int((self.rowHeight + self.shortcutSize) / 2),
+          self.shortcutWidth, self.shortcutSize, shortcutColor,
+          row.shortcut, self.shortcutSize);
+        }
         if (row.kind == "header") {
           var arrow = ">";
           if (!self.popup && row.menu.isSubmenuExpanded(row.index)) {
@@ -845,6 +943,61 @@ class Menu extends List {
       }
     }
     return changed;
+  }
+
+  // Typing a prefix jumps to the next visible item that starts with it. The
+  // buffer resets after `typeaheadResetMs` of inactivity; a repeated prefix
+  // falls back to its last character so one key cycles through matches.
+  /** Jumps to the next item matching `text`; true when one matched. */
+  fn typeahead(text: string): bool {
+    if (self.disabled || text == "") {
+      return false;
+    }
+    if (self.popup && self.openIndex >= 0 && self.popupFocus) {
+      let child = self.submenuAt(self.openIndex);
+      if (child != nil) {
+        return child.typeahead(text);
+      }
+    }
+    let now = clock();
+    if (now - self.typeAt > double(self.typeaheadResetMs) / 1000.0) {
+      self.typeBuffer = "";
+    }
+    self.typeAt = now;
+    self.typeBuffer = self.typeBuffer + text.lower();
+    var start = self.selected >= 0 ? self.selected + 1 : 0;
+    var found = self._matchFrom(start, self.typeBuffer);
+    if (found < 0) {
+      found = self._matchFrom(0, self.typeBuffer);
+    }
+    if (found < 0 && len(self.typeBuffer) > 1) {
+      self.typeBuffer = text.lower();
+      start = self.selected >= 0 ? self.selected + 1 : 0;
+      found = self._matchFrom(start, self.typeBuffer);
+      if (found < 0) {
+        found = self._matchFrom(0, self.typeBuffer);
+      }
+    }
+    if (found < 0) {
+      return false;
+    }
+    _ = self.select(found);
+    return true;
+  }
+
+  fn _matchFrom(start: int, prefix: string): int {
+    let rows = self._rows();
+    var i = start < 0 ? 0 : start;
+    while (i < len(rows)) {
+      let row = rows[i];
+      if (row.menu == self && row.kind == "item" && !row.disabled) {
+        if (self._labelOf(self.items[row.index]).lower().startsWith(prefix)) {
+          return i;
+        }
+      }
+      i = i + 1;
+    }
+    return -1;
   }
 
   // The highlight is the menu's active row; changing it never runs the action.

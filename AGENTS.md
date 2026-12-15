@@ -414,13 +414,14 @@ what is not true rather than reporting it as a caveat:
   a program runs on the other engine (the WebAssembly backend seeds a missing
   name as a trapping closure, a run-time failure on Node and WASI alone). The
   table gives each name a family that says *why* a destination lacks it:
-  `Core` (all three), `Files`, `Threads`, `Loader`, `Errno` (hosted surfaces
+  `Core` (all three engines), `Files` (WebAssembly reaches it through the
+  host's file imports), `Threads`, `Loader`, `Errno` (hosted surfaces
   WebAssembly has none of) and `HostAddress` (`cstrAt`, which dereferences a raw
   address and is meaningless in linear memory). The x86-64 backend's bare-metal
   and freestanding rejection loops read their names from
   `namesOf<Family>()`, and `tests/check_builtin_catalogue.cmake` (CTest
   `builtin_catalogue`) verifies that the VM and the x86-64 backend implement
-  every name and the WebAssembly backend exactly the `Core` ones -- and that no
+  every name and the WebAssembly backend exactly `Core` + `Files` -- and that no
   engine has a name the table does not declare.
 - **The runtime's text has one owner: `include/native/messages.h`.** A runtime
   error is observable through `pcall`, so the three engines must word the same
@@ -983,8 +984,14 @@ what is not true rather than reporting it as a caveat:
   placement-bound, a 12-byte shift of the image is worth 2x on `arith`
   (BACKLOG §6 item 42).
 
-- The AOT arena is a bump allocator with no reclamation; PHASE 14.1 hands it
-  back per frame. A proto rewinds the cursor to its entry mark on return when
+- The AOT arena is a bump allocator, and three layers hand it back: the frame
+  rewind (14.1), the implicit loop mark and the explicit `mem.scoped` pair, and
+  a mark-and-sweep collector (14.2) reached from `oskel_alloc`'s failure path
+  and enabled on every target -- so a value that escapes to a global is
+  reclaimed too (1M JSON lines: 1.08 GB -> ~10 MB). The design record, including
+  the rules each crash taught, is `docs/phase14-arena-design.md`; do not
+  reintroduce a statement here that the collector makes false.
+  A proto rewinds the cursor to its entry mark on return when
   nothing it allocates can outlive the frame: it has no
   `SETGLOBAL`/`SETUPVAL`/`CLOSURE`/`SETTABLE`, and every `CALL` targets a
   builtin that does not retain its arguments (`kPureBuiltins` in
@@ -1324,6 +1331,17 @@ what is not true rather than reporting it as a caveat:
 
 ## Classes in the AOT backend (shared method tables)
 
+- A `$class$fields$Name` builder whose map is a list of constant pairs is
+  filled **in place** (PHASE 14.15): `analyzeFieldBuilder` matches the shape and
+  the backend writes the entries itself -- one allocation, then the key's
+  address, the value and the original key per entry, in declaration order --
+  instead of one `SETTABLE` call per field. The entries are exactly what the
+  helper inserts, so the map is indistinguishable; a field whose initializer is
+  an expression, a class with a parent (its builder calls the parent's first)
+  and a builder with no fields keep their code. `LoweredChunk::instanceBuilds`
+  counts the fast path because the difference is invisible in behaviour, which
+  is why `lower_test` asks the counter and `tests/native_build_ctor.oskl` the
+  output.
 - A `class` is parser sugar (DEVELOPMENT.md PHASE 6.8), and the AOT backend
   builds the method table **once** for a class it can prove is uniform: the
   constructor body is exactly the desugared shape (`NEWTABLE` entries,
@@ -1354,8 +1372,11 @@ what is not true rather than reporting it as a caveat:
   that read `self.x` segfaulted. A separate value tag is the marker.
 - A method reassignment (`obj.name = fn ...`) copies the table before writing
   (copy-on-write), so the write stays on that instance; the copy is
-  unconditional because a reassignment is rare. `map.clone()` copies the table
-  pointer too, so a clone shares the table until it is written.
+  unconditional because a reassignment is rare. `map.clone()` copies the entries
+  and nothing else, so a clone of an instance is a plain map -- no class name and
+  no method table, exactly as the VM and the WebAssembly backend answer it. The
+  copy helper (`oskel_map_copy`) keeps both because the method-table write needs
+  them, which is why the clone drops them again right after the copy.
 - Fixture: `tests/native_build_shared_methods.oskl`
   (`oskel.build_binary_shared_methods`), which covers a method that reads and
   mutates `self`, parameters, a method calling a method, a nested closure
@@ -1378,6 +1399,31 @@ what is not true rather than reporting it as a caveat:
   `tests/native_build_dispatch_ic.oskl` pins the hit, the two-class site, a map
   field of the same name, an array at a class-method name, a reassignment, a
   child class and a twenty-method table.
+- A member read or write with a **constant name** carries a **field inline
+  cache** (PHASE 14.14): three hidden slots -- the class name the receiver
+  carries, the entry index and the canonical key stored at that index -- checked
+  inline before the entry is touched. The class name is what makes the index
+  meaningful (one field builder lays out every instance of a class, so the
+  declared fields sit at the same indices) and the key pointer is what makes a
+  stale index harmless; the length check keeps the hit path sound on its own
+  terms, because a `delete` shifts the entries down. A plain map carries no
+  class name, so it never caches and keeps `memberGet`/`memberSet` and their
+  diagnostics. The gate is the presence of a class (`isMethodBuilder`), not of a
+  shareable method table: a class with inheritance keeps a per-instance method
+  table but its fields are still built in declaration order. The hit path reads
+  the value **payload first, tag last** -- the entry address lives in rax, so
+  the tag load is what overwrites it -- and `storeValue`'s convention is tag in
+  rax, payload in rdx; getting the pair backwards shipped `p.x` as a `bool` with
+  no fault. The publish runs on the miss path **before** the helper (a class
+  instance never appends a field, so the entry cannot move), and it pushes
+  rdi/rsi/rdx/rcx/r8/r9 because a member *write* keeps its value in r8:r9.
+  `oskel_field_cache` must park its slot pointer in a reserved frame word:
+  `[rbp-24]` under two pushes is *below* rsp, and the callee's own prologue
+  overwrote it -- every instance read segfaulted.
+  `tests/native_build_field_ic.oskl` pins the monomorphic loop, two instances of
+  one class at a site, two classes, the same field at a different index, a plain
+  map, a clone, a method read as a value, a `delete` then a write, every tag a
+  field can hold, a parent/child pair and a field named `length`.
 
 ## Classes in the VM (shared method tables)
 
@@ -1404,9 +1450,14 @@ what is not true rather than reporting it as a caveat:
   class on the per-instance table. A read has to answer a bound closure and a
   shared table stores unbound bodies, so sharing it would change
   `p.m == p.m` (the per-instance table answers the same closure twice, and
-  `tests/102_shared_method_table.oskl` pins that). A class whose methods never
-  mention `self` is not shared either, because `analyzeMethodBuilder` requires
-  the single `self` upvalue.
+  `tests/102_shared_method_table.oskl` pins that). A method body is either
+  unbound over `self` (its single upvalue, index 0) or captures nothing at all;
+  a body with **no** upvalue is accepted and simply never reads the receiver the
+  call appends. Requiring exactly one upvalue made one factory method
+  (`fn make(): P { return P(); }`) cost the whole class its table, and every
+  instance then rebuilt the N method closures -- 2.8x the construction,
+  measured; `lower_test`'s `testSelfLessMethodKeepsTheTableShareable` pins the
+  analysis and `tests/102_shared_method_table.oskl` the behaviour.
 - Reading a method twice from one instance answers the same value (the fused
   bound-method cache holds it) and two instances answer different ones, which
   is what the per-instance table gave for free. A reassignment
@@ -2035,14 +2086,29 @@ corpus are clean.
   `oskel.fail(ptr, len)`, `oskel.time() -> i64`, `oskel.clock() -> f64`,
   `oskel.sleep(ms)` (the async timer's park; `$wait([], ms)` calls it),
   `oskel.input(promptPtr, promptLen) -> i32`, `oskel.argc() -> i32`,
-  `oskel.arg(index) -> i32`, `oskel.pcall(...) -> i32` and
-  `pow`/`sin`/`cos`/`tan`/`log`/`exp`. It exports `_start`, `memory`,
+  `oskel.arg(index) -> i32`, `oskel.pcall(...) -> i32`, the `oskel.fs*` family
+  and `pow`/`sin`/`cos`/`tan`/`log`/`exp`. It exports `_start`, `memory`,
   `__oskel_invoke` and `__oskel_alloc`. `input` and `args` allocate their
   string blocks through `__oskel_alloc`; 0 from `input` is end of input, which
   the runtime maps to `nil`, while an empty line is `""`.
   `hosts/wasm/oskel_host.mjs` is the portable host; `tests/run_wasm.cjs` is its
   Node CLI and `hosts/wasm/wasi.mjs` maps the same surface onto
   `wasi_snapshot_preview1`. The tests are skipped where Node is absent.
+- The file family is lowered too (`readFile`, `writeFile`, `fileExists` and
+  the thirteen `fs*` names): the module owns the argument checks, the string
+  boxing and the error wording, and the host only moves paths, descriptors and
+  bytes. The host surface is `open`/`read`/`write`/`seek`/`close`/`remove`/
+  `rename`/`mkdir`/`rmdir`/`list`/`stat`/`cwd`/`chdir`, supplied as
+  `options.fs`: `hosts/wasm/node_fs.mjs` maps it onto `node:fs` (tracking the
+  position itself, because Node has positional reads rather than `lseek`) and
+  `createWasiFs` maps it onto `path_open`/`fd_read`/`fd_seek`/`fd_readdir`/
+  `path_filestat_get` over the preopens, with a virtual `cwd` because WASI has
+  no `chdir`. A host without one (the browser demo) raises
+  `the host does not provide a file system` from the import, so the module
+  still instantiates. `tests/native_build_wasm_fs.oskl` runs the same program
+  on the VM and the module and compares them byte for byte under both hosts
+  (`oskel.build_wasm_fs`, `oskel.build_wasm_fs_wasi`); it is out of the VM glob
+  because each harness run already uses the VM as its reference.
 - `pcall` is a host trampoline, not a WASM exception. The builtin builds the
   argument window and calls `oskel.pcall`; the host calls `__oskel_invoke`
   inside a `try`. A runtime error reaches it through `oskel.fail`, so only the

@@ -333,6 +333,17 @@ of failing; no entry is kept, so such a project always rebuilds. The compiler
 and the project manager ship together, so this only affects a hand-installed
 engine.
 
+## Build profiles
+
+There is exactly one build profile. `oskelp build` has no `--release` and no
+`--debug`, and `target/<name>` is the only output, so there is nothing to pick
+between: the AOT backend has no optimization level to select, and a flag that
+changed nothing would be a cosmetic lie. A Cargo user looks for `--release` by
+habit, so its absence is stated here and in `oskelp --help` rather than left to
+be discovered: an absent flag is honest, a silent no-op that suggests a
+difference the image does not have is not. When the backend grows an
+optimization level, the flag arrives with it and this section goes away.
+
 ## Annotation processing
 
 A user `@interface` is compile-time metadata: the compiler validates every use
@@ -530,6 +541,9 @@ Resolves the graph, writes or checks the lockfile, materialises
 `.oskel/deps`, and runs `oskelc` on the entry point. The binary is
 `target/<name>` (`target/<name>.exe` for a Windows target). `--target` and
 `--mode` are passed through to the compiler; see `oskelc`'s flags.
+
+There is one build profile -- no `--release` and no `--debug`; see
+[Build profiles](#build-profiles).
 
 If `oskelc` is not installed, `oskelp` falls back to `oskel build`, which starts
 `oskelc` with the same arguments (so `$OSKELC` names the compiler either way).
@@ -928,11 +942,10 @@ identically.
   not backtrack; two incompatible requirements for one name are an error.
 - A published package cannot keep a path dependency, including a dependency
   on another workspace member.
-- No build profiles and no debug/release distinction: `target/<name>` is the
-  only output and `oskelp build` always emits the same image. The AOT backend
-  has no optimization level to select, so a `--release` flag would change
-  nothing; adding one before it does something would be a cosmetic lie. Read
-  this as "there is one profile", not "the release profile is missing".
+- One build profile: `target/<name>` is the only output and `oskelp build`
+  always emits the same image, because the AOT backend has no optimization
+  level to select. Read this as "there is one profile", not "the release
+  profile is missing"; see [Build profiles](#build-profiles).
 - No expected-failure tests or parallel test execution; a test is a `@Test`
   function or a whole file that exits `0`.
 - Annotation processing is one round per command: a processor cannot declare a

@@ -55,6 +55,8 @@ VCPKG_CACHE = ROOT / ".vcpkg-cache"
 
 # (name, source, window title, output)
 EXAMPLES = [
+    ("hello", ROOT / "examples/ui/hello.oskl", "Hello, Oskel",
+     ROOT / "examples/ui/screenshots/hello.png"),
     ("todo", ROOT / "examples/ui/todo.oskl", "Oskel Todo",
      ROOT / "examples/ui/screenshots/todo.png"),
     ("window", ROOT / "examples/ui/window.oskl", "Oskel UI",
@@ -117,6 +119,18 @@ EXAMPLES = [
     ("time_picker", ROOT / "examples/ui/time_picker.oskl",
      "Oskel time picker",
      ROOT / "examples/ui/screenshots/time_picker.png"),
+    ("menu_item", ROOT / "examples/ui/menu_item.oskl",
+     "Oskel menu item",
+     ROOT / "examples/ui/screenshots/menu_item.png"),
+    ("menu_typeahead", ROOT / "examples/ui/menu_typeahead.oskl",
+     "Oskel menu typeahead",
+     ROOT / "examples/ui/screenshots/menu_typeahead.png"),
+    ("menubar_typeahead", ROOT / "examples/ui/menubar_typeahead.oskl",
+     "Oskel menu bar typeahead",
+     ROOT / "examples/ui/screenshots/menubar_typeahead.png"),
+    ("toast_pause", ROOT / "examples/ui/toast_pause.oskl",
+     "Oskel toast pause",
+     ROOT / "examples/ui/screenshots/toast_pause.png"),
     ("context_menu", ROOT / "examples/ui/context_menu.oskl",
      "Oskel context menu",
      ROOT / "examples/ui/screenshots/context_menu.png"),
@@ -134,10 +148,25 @@ GIF_FRAME_MS = 80
 
 # (name, source, output, frame scroll offsets)
 GIFS = {
+    "menubar_typeahead": (
+        ROOT / "examples/ui/menubar_typeahead.oskl",
+        ROOT / "examples/ui/screenshots/menubar_typeahead.gif",
+        (0, 1, 2, 1, 3, 0),
+    ),
+    "toast_pause": (
+        ROOT / "examples/ui/toast_pause.oskl",
+        ROOT / "examples/ui/screenshots/toast_pause.gif",
+        (0, 1, 2, 1, 0),
+    ),
     "input_scroll": (
         ROOT / "examples/ui/input_scroll.oskl",
         ROOT / "examples/ui/screenshots/input_scroll.gif",
         tuple(range(0, 161, 8)) + tuple(range(152, -1, -8)),
+    ),
+    "menu_typeahead": (
+        ROOT / "examples/ui/menu_typeahead.oskl",
+        ROOT / "examples/ui/screenshots/menu_typeahead.gif",
+        (0, 1, 2, 3, 2, 1, 0),
     ),
 }
 

@@ -1983,6 +1983,20 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_error.cmake")
   endif()
 
+  # `std.collections.concurrent` imports `std.thread`, so a freestanding image
+  # must refuse the facade by the thread module's own message instead of
+  # reaching a half-bound mutex or channel symbol.
+  if((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WIN32) AND
+     CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+    add_test(NAME oskel.build_concurrent_collections_requires_vm
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_concurrent_collections_requires_vm"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/aot/concurrent_collections_requires_vm.oskl"
+        "-DEXPECTED_MESSAGE=std[.]thread requires a hosted binary"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_error.cmake")
+  endif()
+
   # `std.os.process` declares `getenv`/`system` and runs the host shell, so a
   # freestanding or WebAssembly image has nothing to bind. Both must be refused
   # by module name -- never by whichever symbol the lowerer reaches first, which
@@ -2069,6 +2083,18 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hosted_extern.cmake")
     set_tests_properties(oskel.build_hosted_thread_channel PROPERTIES TIMEOUT 60)
 
+    # `ConcurrentMap` and `BlockingQueue` are plain Oskel over `Mutex`,
+    # `Condition` and closures. Four workers increment one counter through a
+    # locked `update`; the exact total and the bounded queue's total catch a
+    # lost update or a lost wake-up on the hosted backend.
+    add_test(NAME oskel.build_hosted_concurrent_collections
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_hosted_concurrent_collections"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_concurrent_collections.oskl"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hosted_extern.cmake")
+    set_tests_properties(oskel.build_hosted_concurrent_collections PROPERTIES TIMEOUT 60)
+
     # `Atomic`, `Condition`, `RwLock` and `thread.scope` (PHASE 15.3) are plain
     # Oskel over the mutex and channel surface, so the hosted image must agree
     # with the VM and a signal/broadcast must wake the parked workers.
@@ -2149,6 +2175,18 @@ if(BUILD_TESTING)
         "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
         "-DOSKEL_EXAMPLES=${oskel_aot_examples}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_examples.cmake")
+
+    # The UI examples are outside that glob: they import `std.ui.window`, so
+    # they need SDL3 and the Skia shim to run and cannot be built for a
+    # freestanding target. Nothing compiled them, so a tutorial example could
+    # stop parsing unnoticed; the front end needs neither library.
+    file(GLOB oskel_ui_examples CONFIGURE_DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/examples/ui/*.oskl")
+    add_test(NAME oskel.check_ui_examples
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_EXAMPLES=${oskel_ui_examples}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_ui_examples.cmake")
 
     # `std.test` is ordinary Oskel, so the framework itself must compile and
     # agree with the VM. The fixture covers suites, hooks, `pcall`-based
@@ -4534,12 +4572,18 @@ if(BUILD_TESTING)
       73_async_event_loop 136_std_hash
       74_std_uuid 75_std_url 76_std_cli 77_std_log 78_std_semver 79_std_terminal
       81_incdec 82_deep_recursion 83_annotations 84_class_inheritance 137_class_inheritance_modules 138_std_net
-      85_std_http 139_std_mem 92_generics 93_std_regex 99_bound_method_cache 100_map_index_threshold 101_std_sql 104_std_sql_builder 102_shared_method_table native_build_cli native_build_hash native_build_http native_build_log native_build_log_file
-      native_build_net native_build_regex native_build_semver native_build_shared_methods native_build_string_iteration native_build_terminal native_build_url native_build_uuid native_build_dispatch_ic
+      85_std_http 139_std_mem 92_generics 93_std_regex 99_bound_method_cache 100_map_index_threshold 101_std_sql 104_std_sql_builder 102_shared_method_table native_build_ctor native_build_cli native_build_hash native_build_http native_build_log native_build_log_file
+      native_build_net native_build_regex native_build_semver native_build_shared_methods native_build_string_iteration native_build_terminal native_build_url native_build_uuid native_build_dispatch_ic native_build_field_ic
       103_lambda_inference native_build_concat_chain 105_language_features 106_labeled_loops
       109_annotations_import 110_union_narrowing union_member_common 147_module_public 149_match 150_match_expr
-      151_imported_struct 154_unicode_whitespace statement_terminator native_build_memsize
+      151_imported_struct 154_unicode_whitespace 158_std_collection_advanced statement_terminator native_build_memsize
     )
+    if(NOT WIN32)
+      # `poll` answers a bad descriptor with zero ready descriptors, while the
+      # Windows wait maps a CRT descriptor and reports the VM's invalid-input
+      # error; that half is `oskel.build_runtime_error_wait_invalid`.
+      list(APPEND oskel_aot_parity_fixtures native_build_wait_invalid_posix)
+    endif()
     foreach(oskel_parity_fixture IN LISTS oskel_aot_parity_fixtures)
       add_test(NAME oskel.build_binary_${oskel_parity_fixture}
         COMMAND ${CMAKE_COMMAND}
@@ -4713,6 +4757,21 @@ if(BUILD_TESTING)
         "-DOSKEL_CHECK_NO_POSITIONS=1"
         "-DOSKEL_CHECK_NO_SNIPPET=1"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/aot_runtime_error.cmake")
+
+    if(WIN32)
+      # A descriptor `_get_osfhandle` rejects is the VM's invalid-input error,
+      # not the bare-metal "target cannot wait" wording. The POSIX half of the
+      # same hook is `oskel.build_binary_native_build_wait_invalid_posix`.
+      add_test(NAME oskel.build_runtime_error_wait_invalid
+        COMMAND ${CMAKE_COMMAND}
+          "-DOSKEL_TEST_NAME=oskel.build_runtime_error_wait_invalid"
+          "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+          "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/aot/wait_invalid_windows.oskl"
+          "-DOSKEL_BUILD_MODE=hosted"
+          "-DOSKEL_EXPECTED_EXIT=70"
+          "-DOSKEL_EXPECTED_MESSAGE=wait\\(\\) needs a file system"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/aot_runtime_message.cmake")
+    endif()
 
     # A parameter's annotation is not a proof: a call through a value
     # (`let g = f; g("s")`) reaches the body with any type, so a slot seeded
@@ -5338,6 +5397,31 @@ endif()
         "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
 
+    # `std.fs`/`std.fs.dir` reach the host's `oskel.fs*` imports. The Node
+    # adapter uses `node:fs`; the WASI adapter resolves the guest path to a
+    # preopen. Both must produce the VM's output byte for byte.
+    add_test(NAME oskel.build_wasm_fs
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_fs"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_wasm_fs.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWASM_ARGS=node"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
+    add_test(NAME oskel.build_wasm_fs_wasi
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_fs_wasi"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_wasm_fs.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm_wasi.cjs"
+        "-DWASM_ARGS=wasi"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
     # `memSize()` is a host import: the Node runner reports the machine's total
     # physical memory, while WASI has no such query and reports 0.
     add_test(NAME oskel.build_wasm_memsize
@@ -5909,6 +5993,18 @@ endif()
         "-DOSKEL_TEST_NAME=oskel.build_wasm_collection_classes"
         "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_collection_classes.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
+    # The AVL trees, graph algorithms and sorted bags are portable too, so the
+    # advanced fixture runs on the module without a special case.
+    add_test(NAME oskel.build_wasm_collection_advanced
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_collection_advanced"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/158_std_collection_advanced.oskl"
         "-DNODE_EXE=${OSKEL_NODE_EXE}"
         "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
         "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
@@ -6772,6 +6868,12 @@ endif()
     if(name STREQUAL "sdl_bindings")
       continue()
     endif()
+    # `native_build_wasm_fs` drives the file surface on the VM and the module
+    # in one harness run (the VM is the reference output), so the plain VM
+    # runner would run it a second time against the same directory.
+    if(name STREQUAL "native_build_wasm_fs")
+      continue()
+    endif()
     # `native_build_wasm_input` reads stdin; the plain VM runner has no input
     # file, so the WASM harness runs both engines with `WASM_STDIN` instead.
     if(name STREQUAL "native_build_wasm_input")
@@ -6810,6 +6912,12 @@ endif()
     # argument is *not* caught, so it exits 70; it is driven by
     # `oskel.build_wasm_pcall_fatal`, not by the script runner.
     if(name STREQUAL "native_build_wasm_pcall_fatal")
+      continue()
+    endif()
+    # `native_build_wait_invalid_posix` pins the POSIX `poll` contract; on
+    # Windows the same descriptor is a runtime error, covered by
+    # `oskel.build_runtime_error_wait_invalid` instead.
+    if(name STREQUAL "native_build_wait_invalid_posix" AND WIN32)
       continue()
     endif()
     # `native_build_oskc_ui` imports `std.ui.window` only to make the compiler
@@ -7025,6 +7133,11 @@ endif()
   # A blocking loopback test must fail, not hang, when a platform refuses a
   # socket call. The hosted parity test has the same cap. Windows does not
   # register the fixture at all (the POSIX binding is not available there).
+  # The concurrent collection fixture parks a producer and a consumer on each
+  # other; a lost wake-up must fail, not hang the suite.
+  if(TEST oskel.native_build_concurrent_collections)
+    set_tests_properties(oskel.native_build_concurrent_collections PROPERTIES TIMEOUT 60)
+  endif()
   if(NOT WIN32)
     set_tests_properties(oskel.131_net_sockets PROPERTIES TIMEOUT 60)
     set_tests_properties(oskel.134_net_async PROPERTIES TIMEOUT 60)

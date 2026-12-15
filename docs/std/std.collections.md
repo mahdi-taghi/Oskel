@@ -24,11 +24,20 @@ imported directly and binds the class itself (docs/language.md §18.6):
   import std.collections.RingBuffer;
   import std.collections.LinkedList;
   import std.collections.SortedSet;
+  import std.collections.TreeSet;
   import std.collections.SortedMap;
+  import std.collections.TreeMap;
+  import std.collections.SortedBag;
+  import std.collections.TreeBag;
   import std.collections.MultiMap;
   import std.collections.Trie;
   import std.collections.UnionFind;
   import std.collections.BitSet;
+  import std.collections.Graph;
+  import std.collections.Digraph;
+
+The thread-safe classes live in `std.collections.concurrent` instead,
+because importing them pulls in `std.thread` and therefore a hosted engine.
 
 The facade re-exports them, so `import std.collections;` also exposes
 `std.collections.Stack(...)` and `import std.collections.*;` exposes
@@ -267,7 +276,23 @@ let
 
 let
 
+### `TreeSet`
+
+let
+
 ### `SortedMap`
+
+let
+
+### `TreeMap`
+
+let
+
+### `SortedBag`
+
+let
+
+### `TreeBag`
 
 let
 
@@ -284,6 +309,14 @@ let
 let
 
 ### `BitSet`
+
+let
+
+### `Graph`
+
+let
+
+### `Digraph`
 
 let
 

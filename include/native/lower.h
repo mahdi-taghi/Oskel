@@ -150,6 +150,11 @@ struct LoweredChunk {
   /** Symbols the image exports (`main`); empty when freestanding. */
   std::vector<ExportedSymbol> exports;
   /**
+   * Field builders filled in place (PHASE 14.15). The fast path is invisible in
+   * behaviour by design, so a test asks this counter instead of comparing output.
+   */
+  std::size_t instanceBuilds = 0;
+  /**
    * The prologue of every lowered function, for the Windows `.pdata`/`.xdata`.
    */
   std::vector<FunctionUnwind> functions;

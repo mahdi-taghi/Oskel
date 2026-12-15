@@ -1,11 +1,32 @@
 # PHASE 10.3f — the arm64 macOS slice (design)
 
 **Status: in progress.** The native backend emits x86-64 machine code. The
-arm64 slice has the encoder, the Mach-O container, a structural lowering and
-the runtime prelude and entry; the scalar lowering and `print` are the next
-piece. The `aarch64-macos-aapcs64` target is still named so a request fails with
-a dedicated message and exit 65, and never emits an x86-64 image under an arm64
-name, until the lowering covers a real program.
+arm64 slice has the encoder, the Mach-O container, the scalar lowering
+(`arm64::lowerArm64Chunk`), the runtime prelude and `arm64::lowerArm64Program`,
+which composes a whole image; `arm64_runtime_test` runs a hello, an arithmetic,
+a loop and a bool/nil/branch fixture on an arm64 macOS host, and the string
+methods `contains`, `startsWith`, `endsWith`, `indexOf`, `repeat`, `reversed`
+and `length` are lowered. What still refuses, each with its own message, is a
+non-scalar `LOADK` (a string constant needs a data section), a boxed upvalue and
+the opcodes that need the program runtime. The CLI does not route the target
+yet: `oskel build` names `aarch64-macos-aapcs64` and refuses it with exit 65, so
+it never emits an x86-64 image under an arm64 name.
+
+## Atomic follow-ups
+
+Each closes with its own fixture; the order is the "Order of work" list below.
+
+- **String constants and boxed upvalues** (step 4): a non-scalar `LOADK` needs
+  the `__const` data section and an ADRP/PAGEOFF12 reference to it, and a boxed
+  upvalue needs the cell layout the x86-64 runtime uses. `§6 #50` is the map-key
+  half: a literal or indexed key is still refused by the arm64 lowering.
+- **FFI** (step 5): an AAPCS64 extern thunk, callbacks and struct by value.
+- **Unwind** (step 6): arm64 compact unwind and `LC_FUNCTION_STARTS`.
+- **The CLI** (step 7): route `aarch64-macos-aapcs64` to
+  `arm64::lowerArm64Program` once the surface is complete, and re-enable the
+  execution tests on the arm64 runner.
+- **The library block** (`§6 #28`): the ADRP/PAGEOFF12 pair for `oskel_data`,
+  which is what a `--emit-object` library needs before arm64 can build one.
 
 ## Why a slice is a backend, not a container flag
 
@@ -112,8 +133,8 @@ model and standard library are unchanged.
   commands, stubs, bind stream, `LC_FUNCTION_STARTS` and `__unwind_info`.
 - Execution, on `macos-latest` (arm64): `arm64_runtime_test` runs the prelude
   image and checks stdout; `build_hosted_own_macos` runs a real program and
-  compares it with the VM once the scalar lowering lands. Until then it only
-  checks `file` on the arm64 runner.
+  compares it with the VM once the CLI routes the target (step 7). Until then it
+  only checks `file` on the arm64 runner.
 - Parity: an AOT fixture (`tests/native_build_*.oskl`) compared with the VM,
   byte for byte, like the x86-64 ones.
 
@@ -127,8 +148,10 @@ model and standard library are unchanged.
    the locals area and `main`). `arm64_runtime_test` checks the words, the
    object and the image on every host and runs a hello, an arithmetic, a loop
    and a bool/nil/branch fixture on `macos-latest` (arm64).
-4. Builtins/operators/collections parity fixtures (float/double arithmetic and
-   printing, string equality, closures/user functions, collections).
+4. (in progress) The rest of the language: a string constant needs the `__const`
+   data section, a boxed upvalue needs the x86-64 cell layout, a map key that is
+   not a string needs `§6 #50`, and the remaining string methods, float/double
+   printing and the parity fixtures follow.
 5. FFI: AAPCS64 extern thunk, callbacks and struct-by-value.
 6. Unwind and function starts for arm64.
 7. Re-enable execution on the arm64 runner.
