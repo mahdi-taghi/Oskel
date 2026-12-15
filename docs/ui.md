@@ -438,7 +438,8 @@ a headless test can drive the same state:
 | `pointerDownWithShift(root, x, y, shift)` | the same press, but a `shift` press on a text field keeps the anchor and moves the caret to the click; other widgets behave as `pointerDown` |
 | `pointerUp(root, x, y)` | release the press; runs the handler or toggles the checkbox or switch only if the release lands on the pressed widget |
 | `pointerCancel(root)` | clear hover and pressed when the pointer leaves the window or focus is lost |
-| `click(root, x, y)` | a complete press and release at one point |
+| `click(root, x, y)` | a complete press and release at one point; also routes a bubbling `click` event |
+| `dispatch(root, kind, x, y)` | route a named event at `(x, y)` through the tree; handlers installed with `Component.on(kind, fn)` run in capture, target and bubble order |
 | `applyTheme(root, theme)` | copy a theme's palette and radii onto the tree, skipping a field that no longer holds its built-in default; see [Theming and rounded corners](#theming-and-rounded-corners) |
 | `focusNext(root)` / `focusPrevious(root)` | move focus through `Button`, `Checkbox`, `Switch`, `Radio`, `TextField`, `Slider`, `DoubleSlider`, `List`, `TreeView`, `Breadcrumb`, `Tabs`, `Expander`, `Rating`, `Chip`, `Pagination`, `Stepper`, `Select`, `Menu` and `MenuBar` in tree order |
 | `clearFocus(root)` | drop focus from every interactive widget |
@@ -579,6 +580,8 @@ they are not part of the public API and are not documented for users.
 | --- | --- |
 | `Component()` | base for every widget: frame, `hover`/`pressed`/`focus`/`disabled` state, flex item properties (`withFlex(grow, shrink, basis)`), a corner radius (`withRadius(px)`, 0 by default) and no-op defaults; not drawn on its own |
 | `Component(...).withDisabled(true)` | disables an interactive widget: it is not hit, takes no focus and paints muted colours; `withDisabled(false)` restores it |
+| `Component.on(kind, fn)` / `off(kind, fn)` | install or remove an event handler. `pointerdown`, `pointerup`, `pointermove`, `click` and `wheel` are routed automatically; a handler on an ancestor observes its children's events. `emit(event)` runs the handlers directly |
+| `Event(kind, x, y, bubbles)` | routed event: `target` is the hit widget, `currentTarget` the handler's widget, `phase` is `capture`, `target` or `bubble`; `stopPropagation()` ends the walk, `preventDefault()` marks it handled, and `wheel` carries `delta` |
 | `Window(title, width, height, child)` | top-level frame and background; `withResponsive()` makes it follow the viewport passed to `layout`/`layoutWith` instead of its constructor size, so a resizable host window reflows; `withOverlay(child, x, y)` adds a layer drawn above `child`, hit-tested first and clipped to the window, for popups and menus that must escape the content tree. Pass an array (or use `withOverlays(children, x, y)`) to compose the widgets into one `Overlay`, so a modal, a toast and a tooltip share the slot |
 | `Column(gap, children)` | vertical stack |
 | `Row(gap, children)` | horizontal stack |

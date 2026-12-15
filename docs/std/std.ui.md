@@ -115,6 +115,10 @@ Returns the display-list commands that changed between two frames.
 
 Returns the deepest interactive widget at `x, y`, or `nil`.
 
+### `dispatch(root: any, kind: string, x: int, y: int): bool`
+
+Dispatches `kind` at `x, y`; true when a handler ran.
+
 ### `focusNext(root: any): any`
 
 Moves the focus to the next focusable widget and returns it.
@@ -326,6 +330,10 @@ Advances animations; true when another frame is needed.
 ## Constants and variables
 
 ### `Component`
+
+let
+
+### `Event`
 
 let
 

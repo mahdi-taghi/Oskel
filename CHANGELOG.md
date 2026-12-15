@@ -75,6 +75,13 @@ may change between minor versions.
   every row. Fixtures: `tests/native_build_ui_virtual_list.oskl`,
   `oskel.build_binary_ui_virtual_list` and
   `oskel.build_wasm_ui_virtual_list`.
+- **`std.ui`: event routing and bubbling.** `Component.on(kind, fn)` installs a
+  handler and `off` removes it; a pointer event captures from the root to the
+  hit widget, runs the target, then bubbles back. `Event.stopPropagation()` ends
+  the walk and `preventDefault()` marks it handled, and `ui.dispatch` routes a
+  custom kind. `pointerdown`, `pointerup`, `pointermove`, `click` and `wheel`
+  are dispatched automatically. Fixture:
+  `tests/native_build_ui_events.oskl` (VM, AOT and WASM).
 
 - **`std.xml`, the XML reader and writer.** A document is a tree of maps
   (`name`, `attrs`, `children`, `text`); `parse` accepts the XML declaration,

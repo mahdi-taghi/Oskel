@@ -134,6 +134,7 @@ import std.ui.widgets.Accordion as AccordionClass;
 import std.ui.widgets.Timeline as TimelineClass;
 import std.ui.widgets.Drawer as DrawerClass;
 import std.ui.widgets.CommandPalette as CommandPaletteClass;
+import std.ui.widgets.Event as EventClass;
 import std.ui.widgets.internal as internal;
 import std.ui.layout as layoutModule;
 import std.ui.theme as themeModule;
@@ -141,6 +142,7 @@ import std.ui.animation as animationModule;
 import std.ui.reactive as reactiveModule;
 
 let Component = ComponentClass;
+let Event = EventClass;
 let Window = WindowClass;
 let Column = ColumnClass;
 let Row = RowClass;
@@ -1438,6 +1440,18 @@ fn hitTest(root: any, x: int, y: int): any {
   return root.hitTest(x, y);
 }
 
+// Routes a named event through the tree at `(x, y)`: capture from the root to
+// the hit widget, then the target, then bubble back. Handlers installed with
+// `Component.on(kind, fn)` receive the `Event`; `stopPropagation()` ends the
+// walk and `preventDefault()` marks it handled. `pointerdown`, `pointerup`,
+// `pointermove`, `click` and `wheel` are dispatched automatically by the
+// pointer helpers; this entry point is for a custom kind and for tests.
+/** Dispatches `kind` at `x, y`; true when a handler ran. */
+@MustUse
+fn dispatch(root: any, kind: string, x: int, y: int): bool {
+  return internal.dispatchNamed(root, kind, x, y, true);
+}
+
 // Focus traversal and keyboard activation. `focusNext`/`focusPrevious` cycle
 // through `Button`, `Checkbox`, `Chip`, `Select`, `TextField`, `Input`,
 // `Slider`, `Pagination`, `Stepper`, `List` and `Menu` in tree order;
@@ -2023,6 +2037,7 @@ fn scrollAt(root: any, x: int, y: int): any {
 /** Scrolls vertically at `x, y` by `delta`; true when handled. */
 @MustUse
 fn wheel(root: any, x: int, y: int, delta: int): bool {
+  _ = internal.dispatchWheel(root, x, y, delta);
   let target = root.hitTest(x, y);
   if (target != nil && type(target) == "Input") {
     if (target.scrollBy(delta)) {
@@ -2053,7 +2068,9 @@ fn wheelX(root: any, x: int, y: int, delta: int): bool {
 /** Moves the pointer to `x, y`. */
 @MustUse
 fn pointerMove(root: any, x: int, y: int): bool {
-  return root.setHover(x, y);
+  let changed = root.setHover(x, y);
+  _ = internal.dispatchNamed(root, "pointermove", x, y, true);
+  return changed;
 }
 
 // Continues a scrollbar or slider drag under `(x, y)`. Returns whether the
@@ -2094,6 +2111,7 @@ fn pointerDownWithShift(root: any, x: int, y: int, shift: bool): bool {
     target.shiftSelect = false;
   }
   let focused = internal.focusHit(root, x, y);
+  _ = internal.dispatchNamed(root, "pointerdown", x, y, true);
   return hovered || pressed || focused;
 }
 
@@ -2132,13 +2150,17 @@ fn pointerUp(root: any, x: int, y: int): bool {
   if (dropping) {
     let moved = hit.dropDrag();
     _ = root.clearPressed();
+    _ = internal.dispatchNamed(root, "pointerup", x, y, true);
     return moved;
   }
   _ = root.clearPressed();
   if (!pressed) {
+    _ = internal.dispatchNamed(root, "pointerup", x, y, true);
     return false;
   }
-  return hit.activate();
+  let handled = hit.activate();
+  _ = internal.dispatchNamed(root, "pointerup", x, y, true);
+  return handled;
 }
 
 // A complete press/release at one point, for headless callers. Returns whether
@@ -2147,7 +2169,9 @@ fn pointerUp(root: any, x: int, y: int): bool {
 @MustUse
 fn click(root: any, x: int, y: int): bool {
   _ = pointerDown(root, x, y);
-  return pointerUp(root, x, y);
+  let handled = pointerUp(root, x, y);
+  _ = internal.dispatchNamed(root, "click", x, y, true);
+  return handled;
 }
 
 // Advance every animated or timed widget in the tree (Spinner, Toast,
