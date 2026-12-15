@@ -605,16 +605,18 @@ previous one.
   VM, the AOT backend and the WASM backend bind the array methods, so either
   form works there.
   The stateful collections are class modules under `std/collections/`:
-  `Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache`,
-  `RingBuffer`, `LinkedList`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`,
+  `ArrayList`, `Stack`, `Queue`, `Deque`, `Set`/`HashSet`/`LinkedHashSet`,
+  `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`,
+  `HashMap`/`LinkedHashMap`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`,
   `SortedBag`/`TreeBag`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph` and
   `Digraph`. Each PascalCase file is one public class, so
   `import std.collections.Stack;` binds the class itself; the `std.collections`
-  facade re-exports all twenty-one. `SortedSet`/`SortedMap` and their `Tree`
+  facade re-exports all twenty-six. `SortedSet`/`SortedMap` and their `Tree`
   spellings use an AVL tree, so insertion, removal and lookup are `O(log n)`;
   `Graph`/`Digraph` cover BFS, DFS, components, topological order and Dijkstra.
   The portable classes are plain Oskel over arrays, maps and closures, so the
-  three engines agree by construction. The scalar-keyed classes (`Set`, `Bag`, `LruCache`,
+  three engines agree by construction. The scalar-keyed classes (`Set`,
+  `HashSet`, `LinkedHashSet`, `Bag`, `LruCache`, `HashMap`, `LinkedHashMap`,
   `MultiMap`, `UnionFind`, `Graph`, `Digraph`, `ConcurrentMap`) index with a
   private type-tagged key, so `1` and `"1"` are distinct; a container or class
   instance is rejected because a mutable key would invalidate its own index.

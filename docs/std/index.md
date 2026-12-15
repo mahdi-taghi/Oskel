@@ -4,6 +4,7 @@
 - [std.cli](std.cli.md) — Standard library: command-line argument parsing.
 - [std.clib](std.clib.md) — Standard library: the C error surface.
 - [std.collections](std.collections.md) — Standard library: array helpers and collection classes.
+- [std.collections.ArrayList](std.collections.ArrayList.md) — `std.collections.ArrayList` is a class module: one file, one public class.
 - [std.collections.Bag](std.collections.Bag.md) — `std.collections.Bag` is a class module: one file, one public class.
 - [std.collections.BitSet](std.collections.BitSet.md) — `std.collections.BitSet` is a class module: one file, one public class.
 - [std.collections.BlockingQueue](std.collections.BlockingQueue.md) — `std.collections.BlockingQueue` is a class module: one file, one public class.
@@ -11,6 +12,10 @@
 - [std.collections.Deque](std.collections.Deque.md) — `std.collections.Deque` is a class module: one file, one public class.
 - [std.collections.Digraph](std.collections.Digraph.md) — `std.collections.Digraph` is a class module: one file, one public class.
 - [std.collections.Graph](std.collections.Graph.md) — `std.collections.Graph` is a class module: one file, one public class.
+- [std.collections.HashMap](std.collections.HashMap.md) — `std.collections.HashMap` is a class module: one file, one public class.
+- [std.collections.HashSet](std.collections.HashSet.md) — `std.collections.HashSet` is a class module: one file, one public class.
+- [std.collections.LinkedHashMap](std.collections.LinkedHashMap.md) — `std.collections.LinkedHashMap` is a class module: one file, one public class.
+- [std.collections.LinkedHashSet](std.collections.LinkedHashSet.md) — `std.collections.LinkedHashSet` is a class module: one file, one public class.
 - [std.collections.LinkedList](std.collections.LinkedList.md) — `std.collections.LinkedList` is a class module: one file, one public class.
 - [std.collections.LruCache](std.collections.LruCache.md) — `std.collections.LruCache` is a class module: one file, one public class.
 - [std.collections.MultiMap](std.collections.MultiMap.md) — `std.collections.MultiMap` is a class module: one file, one public class.
