@@ -37,9 +37,10 @@ may change between minor versions.
   matches that fixed shape and the backend writes the entries itself, so the
   map is indistinguishable (same keys, same values, same order) while the calls
   disappear. A field whose initializer is an expression and a class with a
-  parent keep their builder. 200 000 constructions of a two-field class went
-  from 13.1 ms to 9.7 ms, and `classes-shared` from 40.7 ms to 38.0 ms. Fixture:
-  `tests/native_build_ctor.oskl`.
+  parent keep their builder. Two million constructions of a two-field class went
+  from 18.9 ms to 12.9 ms and the same class with an `init` from 109.7 ms to
+  65.9 ms, while an empty class is unmoved; `classes-shared` 40.7 ms to
+  38.0 ms. Fixture: `tests/native_build_ctor.oskl`.
 - **A UI tutorial, and the gate that keeps its example compiling.**
   `docs/tutorial-ui.md` builds `examples/ui/hello.oskl` -- a 42-line window with
   a heading, two lines of text and a button that counts its clicks -- line by
