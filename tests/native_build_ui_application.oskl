@@ -472,6 +472,27 @@ fn testTooltip(): void {
   assertEq(widgetTip.x, hover.x + hover.w / 2 - widgetTip.w / 2);
 }
 
+fn testMenuBarTypeahead(): void {
+  let file = ui.Menu(["New", "Open"], nil);
+  let edit = ui.Menu(["Copy", "Paste"], nil);
+  let view = ui.Menu(["Zoom"], nil);
+  let bar = ui.MenuBar(["File", "Edit", "View"], [file, edit, view]);
+  let root = ui.Window("MenuBar", 480, 200, ui.Text("body", 14))
+  .withMenuBar(bar);
+  ui.layout(root, 480, 200);
+  assert(ui.focusNext(root) == bar);
+  assert(ui.insertText(root, "e"));
+  assertEq(bar.openIndex, 1);
+  assertEq(bar.selected, 1);
+  assert(ui.insertText(root, "c"));
+  assertEq(edit.selected, 0);
+  assert(ui.insertText(root, "p"));
+  assertEq(edit.selected, 1);
+  _ = bar.closeMenu();
+  assert(ui.insertText(root, "v"));
+  assertEq(bar.openIndex, 2);
+}
+
 fn testApplicationTheme(): void {
   let dark = ui.darkTheme();
   let select = ui.Select(["One", "Two"], 0, onSelect);
@@ -569,5 +590,6 @@ testOverlayArray();
 testOverlayPosition();
 testToast();
 testTooltip();
+testMenuBarTypeahead();
 testApplicationTheme();
 print("ui application ok");

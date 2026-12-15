@@ -10,6 +10,12 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`MenuBar` typeahead.** Typing a prefix in a focused `MenuBar` opens the
+  first top-level menu whose label starts with it, and once a menu is open the
+  prefix searches that menu's rows. The buffer resets after 800 ms and a
+  repeated prefix falls back to its last character. Fixture:
+  `tests/native_build_ui_application.oskl` (VM, AOT and WASM);
+  `examples/ui/menubar_typeahead.oskl` renders the jump as a GIF.
 - **WebAssembly: the file surface.** `std.fs` and `std.fs.dir` now build and run
   on the WebAssembly backend: the 16 `readFile`/`writeFile`/`fileExists`/`fs*`
   builtins are lowered and reach the host through `oskel.fs*` imports. The Node

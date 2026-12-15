@@ -117,6 +117,9 @@ EXAMPLES = [
     ("time_picker", ROOT / "examples/ui/time_picker.oskl",
      "Oskel time picker",
      ROOT / "examples/ui/screenshots/time_picker.png"),
+    ("menubar_typeahead", ROOT / "examples/ui/menubar_typeahead.oskl",
+     "Oskel menu bar typeahead",
+     ROOT / "examples/ui/screenshots/menubar_typeahead.png"),
     ("context_menu", ROOT / "examples/ui/context_menu.oskl",
      "Oskel context menu",
      ROOT / "examples/ui/screenshots/context_menu.png"),
@@ -134,6 +137,11 @@ GIF_FRAME_MS = 80
 
 # (name, source, output, frame scroll offsets)
 GIFS = {
+    "menubar_typeahead": (
+        ROOT / "examples/ui/menubar_typeahead.oskl",
+        ROOT / "examples/ui/screenshots/menubar_typeahead.gif",
+        (0, 1, 2, 1, 3, 0),
+    ),
     "input_scroll": (
         ROOT / "examples/ui/input_scroll.oskl",
         ROOT / "examples/ui/screenshots/input_scroll.gif",

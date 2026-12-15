@@ -56,6 +56,9 @@ attached with `Window.withMenuBar` never loses its panel behind a sibling.
 - `labelWidths: array`
 - `labelX: array`
 - `popupBounds: array`
+- `typeBuffer: string`
+- `typeAt: double`
+- `typeaheadResetMs: int`
 
 **Methods**
 
@@ -142,6 +145,10 @@ Clears the pressed state; true when it was set.
 #### `withMenuStyle(background: int, activeBackground: int, hoverBackground: int, color: int, activeColor: int)`
 
 Returns the menu with its colours set.
+
+#### `typeahead(text: string): bool`
+
+Opens the menu matching `text`; true when one matched.
 
 #### `openMenu(index: int): bool`
 
