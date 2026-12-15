@@ -1,0 +1,69 @@
+// `FormField` validation: the required marker, the help line, the error line
+// and the label styling must agree on the VM, under `oskel build` and on the
+// WebAssembly module.
+import std.ui as ui;
+
+fn assertEq(actual: any, expected: any): void {
+  if (actual != expected) {
+    panic("expected " + str(expected) + ", got " + str(actual));
+  }
+}
+
+fn assert(ok: bool): void {
+  if (!ok) {
+    panic("assertion failed");
+  }
+}
+
+let emailInput = ui.TextField("", "Email", (value: string) => nil);
+let field = ui.FormField("Email", emailInput);
+let root = ui.Window("form", 320, 260, ui.Column(0, [field]));
+ui.layout(root, 320, 260);
+
+assertEq(len(field.children), 2);
+assertEq(field.children[0].content, "Email");
+assertEq(field.children[0].size, 12);
+assertEq(field.children[0].color, 0xFF374151);
+assertEq(type(field.children[1]), "TextField");
+assertEq(emailInput.y, field.y + 16 + 6);
+assert(!field.hasError());
+assertEq(field.errorText, "");
+
+field.withRequired(true).withHelp("We never share it.");
+ui.layout(root, 320, 260);
+
+assertEq(field.children[0].content, "Email *");
+assertEq(len(field.children), 3);
+assertEq(field.children[2].content, "We never share it.");
+assertEq(field.children[2].size, 11);
+assertEq(field.children[2].color, 0xFF6B7280);
+assert(field.children[2].y > emailInput.y + emailInput.h);
+assert(!field.hasError());
+
+field.withError("Email is required.");
+ui.layout(root, 320, 260);
+
+assert(field.hasError());
+assertEq(field.children[2].content, "Email is required.");
+assertEq(field.children[2].color, 0xFFB91C1C);
+assertEq(field.children[2].size, 11);
+
+field.clearError();
+ui.layout(root, 320, 260);
+
+assert(!field.hasError());
+assertEq(field.children[2].content, "We never share it.");
+assertEq(field.children[2].color, 0xFF6B7280);
+
+field.withHelp("");
+ui.layout(root, 320, 260);
+assertEq(len(field.children), 2);
+
+field.withRequired(false).withLabelSize(16).withLabelColor(0xFF123456);
+ui.layout(root, 320, 260);
+assertEq(field.children[0].content, "Email");
+assertEq(field.children[0].size, 16);
+assertEq(field.children[0].color, 0xFF123456);
+assertEq(emailInput.y, field.y + 22 + 6);
+
+print("form-field ok");

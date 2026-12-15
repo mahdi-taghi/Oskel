@@ -10,7 +10,7 @@ import std.ui as ui;
 import std.ui.window as ui_window;
 
 const WIDTH = 960;
-const HEIGHT = 700;
+const HEIGHT = 760;
 
 let theme = ui.darkTheme();
 
@@ -57,10 +57,12 @@ ui.Text("Sliders, choices, menus and a tree.", theme.fontBody)
 .withColor(theme.muted),
 ui.Row(16, [
 ui.Panel(theme.surfaceAlt, 14, ui.Column(14, [
-ui.FormField("Volume", slider).withLabelColor(theme.muted),
-ui.FormField("Balance", balance).withLabelColor(theme.muted),
+ui.FormField("Volume", slider).withLabelColor(theme.muted)
+.withRequired(true).withHelp("0 mutes the output."),
+ui.FormField("Balance", balance).withLabelColor(theme.muted)
+.withError("Balance must be positive."),
 ui.FormField("Rating", rating).withLabelColor(theme.muted),
-])).withSize(440, 220),
+])).withSize(440, 250),
 ui.Panel(theme.surfaceAlt, 14, ui.Column(12, [
 tabs,
 alert,
