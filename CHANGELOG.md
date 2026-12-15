@@ -10,6 +10,11 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`ToastStack` notifications.** `ToastStack(maxVisible)` stacks `Toast`
+  banners in one overlay layer, places them in a corner or centre, hides the
+  oldest when the cap is reached and drops expired or closed toasts on the next
+  tick or layout. Fixture: `tests/native_build_ui_application.oskl` (VM, AOT and
+  WASM); `examples/ui/gallery.oskl` shows two stacked toasts.
 - **Form-wide validation.** `FormField.withValidator(check)` installs a
   callback that receives the child and answers `""` when it passes or the
   message to show; `FormField.validate()` runs it and shows or clears the
