@@ -606,17 +606,25 @@ previous one.
   form works there.
   The stateful collections are class modules under `std/collections/`:
   `Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache`,
-  `RingBuffer`, `LinkedList`, `SortedSet`, `SortedMap`, `MultiMap`, `Trie`,
-  `UnionFind` and `BitSet`. Each PascalCase file is one public class, so
+  `RingBuffer`, `LinkedList`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`,
+  `SortedBag`/`TreeBag`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph` and
+  `Digraph`. Each PascalCase file is one public class, so
   `import std.collections.Stack;` binds the class itself; the `std.collections`
-  facade re-exports all fifteen. They are plain Oskel over arrays, maps and
-  closures, so the three engines agree by construction. The scalar-keyed
-  classes (`Set`, `Bag`, `LruCache`, `MultiMap`, `UnionFind`) index with a
+  facade re-exports all twenty-one. `SortedSet`/`SortedMap` and their `Tree`
+  spellings use an AVL tree, so insertion, removal and lookup are `O(log n)`;
+  `Graph`/`Digraph` cover BFS, DFS, components, topological order and Dijkstra.
+  The portable classes are plain Oskel over arrays, maps and closures, so the
+  three engines agree by construction. The scalar-keyed classes (`Set`, `Bag`, `LruCache`,
+  `MultiMap`, `UnionFind`, `Graph`, `Digraph`, `ConcurrentMap`) index with a
   private type-tagged key, so `1` and `"1"` are distinct; a container or class
   instance is rejected because a mutable key would invalidate its own index.
-  See `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
-  `tests/153_std_collection_classes.oskl` and the AOT/WASM fixture
-  `tests/native_build_collection_classes.oskl`.
+  `ConcurrentMap` and `BlockingQueue` live in `std.collections.concurrent`,
+  which imports `std.thread` and is therefore hosted-only. See
+  `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
+  `tests/153_std_collection_classes.oskl`,
+  `tests/158_std_collection_advanced.oskl`, the AOT/WASM fixture
+  `tests/native_build_collection_classes.oskl` and the hosted fixture
+  `tests/native_build_concurrent_collections.oskl`.
 - **Standard library: `std.strings`** — **done**: a pure-Oskel module of text
   helpers that the string methods do not express: `words`, `isBlank`, `countOf`,
   `indexOfAll`, `containsAll`, `containsAny`, `padBoth` and `truncate`. Every
@@ -3775,6 +3783,47 @@ three lowerings.
   `benchmarks/classes-shared.oskl`: 48.8 -> 41.2 ms (median of 15 runs of the
   whole process; the "before" is the same tree at HEAD, built beside it). The
   checksums are identical, which is the correctness half.
+
+- **14.14 (done) — a field access on a class instance is one load.** With the
+  dispatch cached, the field access became the row's next cost: `p.x` and
+  `p.x = v` still called `oskel_member_get`/`oskel_member_set`, and the helper
+  re-walked the map's entries with a linear `mapFind` plus a `strEq` per entry,
+  ~60-80 instructions for a two-field class. A member read or write with a
+  constant name now gets a three-slot hidden cache entry — the class name the
+  receiver carries, the entry index and the canonical key stored at that index —
+  and validates all three inline: receiver tag is `Map`, the class name is not
+  nil and equals the cached one, the index is below the length, and the key at
+  the entry is the cached pointer. The hit is then two loads (the value's
+  payload and tag), about 26 instructions against the helper's call, its
+  argument marshalling and the scan.
+  The class name is what makes the index meaningful: one field builder lays out
+  every instance of a class, so the declared fields sit at the same indices
+  whatever the instance's history, and inheritance still works because the
+  parent's builder runs first and the class name is the child's. The key pointer
+  is what makes a stale index harmless — a `delete` shifts the entries down, and
+  the length check plus the key comparison send the site back to the helper
+  instead of reading a neighbour. A plain map carries no class name, so it never
+  publishes and keeps `memberGet`/`memberSet` and their diagnostics; the publish
+  itself is a helper (`oskel_field_cache`) that answers `mapFind` and stores the
+  three words, so the slow path is unchanged and a name that is a method (or a
+  field the instance never had) publishes nothing. The publish runs before the
+  helper, never after: a class instance has a fixed field set, so a write cannot
+  append and shift the indices, and the cold path is still exactly one helper
+  call.
+  Two defects the first version shipped, both now pinned by the fixture: the
+  saved slot pointer lived at `[rbp-24]` under two pushes — *below* rsp, where
+  the callee's prologue overwrote it — and the value was loaded tag-first into
+  rax while `storeValue` takes tag in rax and payload in rdx, which made `p.x`
+  read as a `bool`. The clone divergence the fixture found is fixed beside it:
+  `clone()` reused the copy-on-write helper, so an image kept the class name
+  while the VM and the WebAssembly backend answer a plain map.
+  Test: `tests/native_build_field_ic.oskl` (a monomorphic loop, two instances of
+  one class at one site, two classes, the same field name at a different index,
+  a plain map, a clone, a method read as a value, a `delete` followed by a
+  write, every tag a field can hold, a parent/child pair and a field named
+  `length`). Measured on the same three rows (median of 5 runs of the whole
+  process): `fields` 8.4 -> 3.7 ms, `classes` 47.0 -> 30.3 ms and
+  `classes-shared` 41.2 -> 27.2 ms, checksums identical.
 
 ### PHASE 15 — Real threads (`std.thread`) ✅
 

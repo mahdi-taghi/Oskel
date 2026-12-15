@@ -1,0 +1,78 @@
+// Thread-safe collections on the VM and the hosted AOT backend.
+//
+// `ConcurrentMap.update` is one locked read-modify-write, so four workers
+// incrementing one counter must reach exactly 400. `BlockingQueue` parks a
+// producer on a full queue and a consumer on an empty one; the drained total
+// is exact whatever the interleaving. No thread, mutex or channel id is
+// printed, because those numbers differ between the engines.
+import std.collections.concurrent as concurrent;
+import std.thread;
+
+fn main(): void {
+  let map = concurrent.ConcurrentMap();
+  map.put("a", 1).put(1, "one").put("1", "string one");
+  print(map.size(), map.get("a"), map.get(1), map.get("1"));
+  print(map.has(1), map.has("1"), map.putIfAbsent("a", 9), map.get("a"));
+  print(map.putIfAbsent("b", 2), map.get("b"), map.replace("b", 3), map.get("b"));
+  print(map.replace("missing", 0), map.remove("b"), map.remove("b"));
+  print(map.keys(), map.values(), map.entries());
+  map.update("a", (v: any) => v + 1);
+  print(map.get("a"));
+  map.clear();
+  print(map.size(), map.isEmpty());
+
+  let workers = [];
+  var i = 0;
+  while (i < 4) {
+    workers[len(workers)] = thread.start(() => {
+      var j = 0;
+      while (j < 100) {
+        map.update("count", (v: any) => (v == nil ? 1 : v + 1));
+        j = j + 1;
+      }
+      return 0;
+    });
+    i = i + 1;
+  }
+  for worker in workers {
+    worker.join();
+  }
+  print(map.get("count"));
+
+  let queue = concurrent.BlockingQueue(2);
+  print(queue.put(1).put(2).size(), queue.offer(3), queue.isFull());
+  print(queue.take(), queue.poll(), queue.peekOr("empty"));
+  queue.put("x");
+  print(queue.drain(), queue.isEmpty(), queue.remainingCapacity());
+
+  let producer = thread.start(() => {
+    var value = 1;
+    while (value <= 6) {
+      queue.put(value);
+      value = value + 1;
+    }
+    return "done";
+  });
+  var total = 0;
+  var got = 0;
+  while (got < 6) {
+    total = total + queue.take();
+    got = got + 1;
+  }
+  print(producer.join(), total);
+
+  let closed = concurrent.BlockingQueue(1);
+  closed.put("a").close();
+  print(closed.take());
+  print(closed.take().message.contains("closed"));
+  print(pcall(() => closed.put("b")).ok);
+
+  let unbounded = concurrent.BlockingQueue(0);
+  unbounded.put(1).put(2).put(3);
+  print(unbounded.capacity(), unbounded.remainingCapacity(), unbounded.size());
+  print(pcall(() => concurrent.BlockingQueue(-1)).error.message);
+
+  print("concurrent collections ok");
+}
+
+main();

@@ -13,19 +13,28 @@
   import std.collections.Stack;       // Stack(...)
   import std.collections.Set;         // Set(...)
   import std.collections.LinkedList;  // LinkedList(...)
+  import std.collections.TreeMap;     // TreeMap(...)
   import std.collections.*;           // every class and free function
   ```
 
-  The grouped facade `std.collections` re-exports all of them, so
+  The thread-safe classes are in `std.collections.concurrent` instead:
+  `ConcurrentMap` and `BlockingQueue` import `std.thread`, so a program that
+  only needs the portable collections must not import that facade.
+
+  The grouped facade `std.collections` re-exports all the portable classes, so
   `import std.collections.*;` also makes them available unqualified. A direct
   class-module import is what makes the class name a valid type annotation
   (`let s: Stack = Stack();`); the facade binding is the constructor value.
 
-Everything here is plain Oskel over arrays, maps and closures. There is no new
-runtime type, opcode or builtin, so the VM, a native binary (`oskel build`) and
-a WebAssembly module behave identically. `tests/native_build_collection_classes.oskl`
-compares the compiled engines and `tests/153_std_collection_classes.oskl` covers
-the VM behavior and the panic paths.
+The portable half is plain Oskel over arrays, maps and closures. There is no
+new runtime type, opcode or builtin, so the VM, a native binary (`oskel build`)
+and a WebAssembly module behave identically. The concurrent pair is plain Oskel
+over `std.thread`, so it runs on the VM and a hosted AOT image, not on a
+freestanding or WebAssembly destination. `tests/native_build_collection_classes.oskl`
+and `tests/158_std_collection_advanced.oskl` compare the compiled engines and
+`tests/153_std_collection_classes.oskl` covers the VM behavior and the panic
+paths. The concurrent pair has its own hosted fixture,
+`tests/native_build_concurrent_collections.oskl`.
 
 Most mutating methods return the instance, so calls chain; the predicate and
 query forms answer a value instead (`remove` is a `bool`, `UnionFind.union`
@@ -176,9 +185,11 @@ A doubly linked list with O(1) insertion and removal at either end.
 | `remove(value)`, `indexOf(value)`, `contains(value)` | Remove the first structurally equal value, find it, or test membership. |
 | `size()`, `isEmpty()`, `clear()`, `toArray()`, `each(f)` | The usual shape; `toArray` is front to back. |
 
-## `SortedSet`
+## `SortedSet` / `TreeSet`
 
-A set kept in the order of a caller-supplied comparator.
+A set kept in the order of a caller-supplied comparator. Both names use the
+same AVL tree, so insertion, removal and lookup are `O(log n)`; `TreeSet` is
+the conventional spelling. `height()` exposes the tree height for diagnostics.
 
 ```oskel
 let s = SortedSet((a: any, b: any) => a < b);
@@ -196,14 +207,17 @@ s.toArray();    // [1, 2, 3]
 | `union(other)`, `intersection(other)`, `difference(other)` | A new set with the requested combination. |
 | `isSubsetOf(other)`, `equals(other)` | Membership and set equality. |
 | `size()`, `isEmpty()`, `clear()`, `toArray()`, `each(f)` | The usual shape; `toArray` is sorted. |
+| `height()` | The AVL height, for diagnostics and tests. |
 
 The comparator defines equality too: two values are the same member when
 `less(a, b)` and `less(b, a)` are both false. It must accept every value the set
 can hold.
 
-## `SortedMap`
+## `SortedMap` / `TreeMap`
 
-A map kept in the order of a caller-supplied key comparator.
+A map kept in the order of a caller-supplied key comparator. Both names use
+the same AVL tree, so insertion, removal and lookup are `O(log n)`; `TreeMap`
+is the conventional spelling. `height()` exposes the tree height.
 
 ```oskel
 let m = SortedMap((a: any, b: any) => a < b);
@@ -219,9 +233,88 @@ m.keys();       // ["a", "b"]
 | `firstKey()`, `lastKey()`, `firstEntry()`, `lastEntry()` | The ends, or `nil` when empty. |
 | `keys()`, `values()`, `entries()` | Copies in key order; an entry is `[key, value]`. |
 | `size()`, `isEmpty()`, `clear()`, `each(f)` | The usual shape; `each` calls `f(key, value)`. |
+| `height()` | The AVL height, for diagnostics and tests. |
 
 The comparator defines key equality: two keys are the same entry when
 `less(a, b)` and `less(b, a)` are both false.
+
+## `SortedBag` / `TreeBag`
+
+A multiset kept in comparator order. The counts live in a `SortedMap`, so
+every update is `O(log n)`; `TreeBag` is the conventional spelling.
+
+| Method | Result |
+| --- | --- |
+| `add(value)` / `addN(value, n)` | Adds one or `n` occurrences and returns the bag. A negative `n` raises. |
+| `count(value)`, `contains(value)` | Occurrences of one value and membership. |
+| `remove(value)` / `removeAll(value)` | Removes one or every occurrence; answers whether any was present. |
+| `first()` / `firstOr(fallback)`, `last()` / `lastOr(fallback)` | The extreme distinct values. |
+| `size()`, `uniqueSize()`, `isEmpty()`, `clear()` | Total occurrences, distinct values and the usual shape. |
+| `toArray()`, `unique()`, `toMap()`, `each(f)` | Every occurrence, distinct values, type-tagged counts, or one call per occurrence. |
+
+## `Graph`
+
+An undirected graph with non-negative integer weights. Vertices are scalar
+values and are type-tagged, so `1` and `"1"` are different vertices. The graph
+is not synchronized; use an external mutex when workers share it.
+
+```oskel
+let g = Graph();
+g.addEdge("a", "b").addWeightedEdge("b", "c", 2);
+g.bfs("a");              // ["a", "b", "c"]
+g.shortestPath("a", "c"); // ["a", "b", "c"]
+```
+
+| Method | Result |
+| --- | --- |
+| `addVertex(value)` / `addEdge(a, b)` / `addWeightedEdge(a, b, weight)` | Insert and return the graph; a negative weight raises. |
+| `hasVertex(value)`, `hasEdge(a, b)`, `weight(a, b)` | Membership and edge weight (`nil` when absent). |
+| `removeVertex(value)` / `removeEdge(a, b)` | Remove and answer whether it was present. |
+| `vertices()`, `neighbors(value)`, `degree(value)` | Vertices in first-seen order, outgoing neighbors, outgoing degree. |
+| `bfs(start)`, `dfs(start)`, `hasPath(start, end)` | Reachability and traversal order. |
+| `components()` | Connected components. |
+| `shortestDistance(start, end)` / `shortestPath(start, end)` | Dijkstra over non-negative weights; `nil`/`[]` when unreachable. |
+| `size()`, `edgeCount()`, `isEmpty()`, `clear()` | The graph state. |
+
+## `Digraph`
+
+A directed graph with the same surface plus incoming access and a topological
+order. `components()` returns **weak** components. `topologicalSort()` raises
+on a cycle.
+
+| Method | Result |
+| --- | --- |
+| `inNeighbors(value)`, `inDegree(value)` | Incoming edges. |
+| `topologicalSort()` | A topological order, or a runtime error on a cycle. |
+
+## `ConcurrentMap`
+
+A mutex-protected map from `std.collections.concurrent`. Keys are type-tagged;
+`keys`, `values` and `entries` return copies, so iteration does not hold the
+lock.
+
+| Method | Result |
+| --- | --- |
+| `put(key, value)` / `putIfAbsent(key, value)` | Store and return the map, or insert only when absent and answer whether it did. |
+| `get(key)` / `getOr(key, fallback)`, `has(key)` | Reads and membership. |
+| `replace(key, value)`, `remove(key)` | Replace or remove and answer whether the key was present. |
+| `update(key, f)` | Applies `f(current)` under the lock; `f` must not call this map. |
+| `keys()`, `values()`, `entries()`, `size()`, `isEmpty()`, `clear()`, `each(f)` | Copies and the usual shape. |
+
+## `BlockingQueue`
+
+A blocking FIFO queue from `std.collections.concurrent`; capacity 0 is
+unbounded.
+
+| Method | Result |
+| --- | --- |
+| `put(value)` / `offer(value)` | Blocking add, or non-blocking add answering whether it fit. |
+| `take()` / `poll()` / `peekOr(fallback)` | Blocking remove, non-blocking remove (`nil` when empty), or read the head. |
+| `size()`, `capacity()`, `remainingCapacity()`, `isEmpty()`, `isFull()`, `isClosed()` | Queue state; `remainingCapacity` is `-1` when unbounded. |
+| `close()`, `drain()`, `clear()`, `each(f)` | Close and wake waiters, remove every value, or inspect without removing. |
+
+`take` returns an error value after the queue is closed and drained; `put`
+raises after close.
 
 ## `MultiMap`
 
