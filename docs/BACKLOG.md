@@ -286,13 +286,13 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     and zero-step errors worded like the VM. Method calls are fused from the
     `GETTABLE`/`CALL` pair (`fusedMemberCalls`), so `s.contains`, `s.startsWith`,
     `s.endsWith` and `s.indexOf` lower as direct byte operations (the last
-    answering the code-point index), and `s.repeat`/`s.reversed` are lowered too
+    answering the code-point index), `s.repeat`/`s.reversed` are lowered too
     (`repeat` guards the negative count and the 64 MiB ceiling, `reversed` walks
-    code points). Any method the backend does not lower yet exits 70 with a
-    dedicated message rather than mis-compiling. Still open: the remaining
-    string methods (`trim`, `substr`, `chars`, `split`, `lines`, `replace`,
-    `pad*`, and `upper`/`lower`, the last two needing the Unicode case tables),
-    so the `aarch64-macos-aapcs64` target
+    code points), and `trim`/`trimStart`/`trimEnd`, `substr` and `chars` have
+    landed since. Any method the backend does not lower yet exits 70 with a
+    dedicated message rather than mis-compiling. Still open: `split`, `lines`,
+    `replace`, `replaceFirst`, `padStart`/`padEnd` and `upper`/`lower` (the last
+    two needing the Unicode case tables), so the `aarch64-macos-aapcs64` target
     is still not exposed on the CLI and fails with a dedicated message (exit 65,
     no output).
 

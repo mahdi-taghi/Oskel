@@ -862,7 +862,8 @@ message and exit 65 rather than emit an incomplete image.
   lowering cannot handle throws instead of emitting a wrong image.
 
 The plan is [`phase10-arm64-design.md`](phase10-arm64-design.md); the live gap
-list is the end of [`BACKLOG.md`](BACKLOG.md) §6 item 31.
+list is the ARM64 paragraph of [`BACKLOG.md`](BACKLOG.md) §6 item 30, with the
+map-key and library-block gaps in items 50 and 28.
 
 ---
 
