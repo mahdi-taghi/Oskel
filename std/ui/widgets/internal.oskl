@@ -661,6 +661,18 @@ fn focusedIndex(list: array): int {
   return -1;
 }
 
+fn focusWidget(root: any, target: any): bool {
+  let list = [];
+  collectFocusable(root, list);
+  for i in 0..len(list) {
+    if (list[i] == target) {
+      _ = focusAt(list, i);
+      return true;
+    }
+  }
+  return false;
+}
+
 // Focus the interactive widget under the pointer, if there is one. Returns
 // whether the focused widget changed.
 fn focusHit(root: any, x: int, y: int): bool {

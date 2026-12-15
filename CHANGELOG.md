@@ -10,6 +10,14 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **Form-wide validation.** `FormField.withValidator(check)` installs a
+  callback that receives the child and answers `""` when it passes or the
+  message to show; `FormField.validate()` runs it and shows or clears the
+  error. `ui.validate(root)` walks every `FormField`, runs each validator,
+  focuses the first field that fails and returns whether the whole form
+  passed. A field without a validator passes unless it already shows an error,
+  so a program-set message survives the sweep. Fixture:
+  `tests/native_build_ui_form_field.oskl` (VM, AOT and WASM).
 - **`FormField` validation states.** `withRequired(true)` appends `*` to the
   label, `withHelp(text)` adds a hint below the child and `withError(text)`
   replaces it with a validation message; `clearError()` removes it and

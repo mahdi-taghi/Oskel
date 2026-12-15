@@ -67,6 +67,8 @@ the facade never re-exports it.
 
 ### `focusedIndex(list: array): int`
 
+### `focusWidget(root: any, target: any): bool`
+
 ### `focusHit(root: any, x: int, y: int): bool`
 
 ### `scrollHit(node: any, x: int, y: int): any`

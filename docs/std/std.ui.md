@@ -131,6 +131,10 @@ Returns every widget whose `type()` is `kind`.
 
 Scrolls `target` into view; true when an offset changed.
 
+### `validate(root: any): bool`
+
+Validates every `FormField`; true when all pass.
+
 ### `focusNext(root: any): any`
 
 Moves the focus to the next focusable widget and returns it.
