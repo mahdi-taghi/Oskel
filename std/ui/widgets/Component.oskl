@@ -16,6 +16,8 @@ class Component implements contracts.Widget {
   y: int = 0;
   w: int = 0;
   h: int = 0;
+  // Stable identifier for `ui.findById`; empty when unnamed.
+  id: string = "";
   hover: bool = false;
   pressed: bool = false;
   focus: bool = false;
@@ -71,6 +73,14 @@ class Component implements contracts.Widget {
     self.flexGrow = grow > 0 ? grow : 0;
     self.flexShrink = shrink > 0 ? shrink : 0;
     self.flexBasis = basis;
+    return self;
+  }
+
+  // A name that survives a relayout, so a program can find the widget again
+  // without keeping a reference to it.
+  /** Returns the component with `id` as its stable identifier. */
+  fn withId(id: string) {
+    self.id = id;
     return self;
   }
 

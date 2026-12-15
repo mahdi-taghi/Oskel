@@ -17,6 +17,7 @@ hover colours explicitly.
 - `y: int`
 - `w: int`
 - `h: int`
+- `id: string`
 - `hover: bool`
 - `pressed: bool`
 - `focus: bool`
@@ -60,6 +61,10 @@ Returns the component with its `disabled` flag set from `enabled`.
 #### `withFlex(grow: int, shrink: int, basis: int)`
 
 Returns the component with its flex grow, shrink and basis factors set.
+
+#### `withId(id: string)`
+
+Returns the component with `id` as its stable identifier.
 
 #### `withRadius(radius: int)`
 

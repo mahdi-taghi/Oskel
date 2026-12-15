@@ -575,6 +575,15 @@ sources are resolved by the page, so a relative path is relative to
 `std.internal.skia_window` are implementation details. They are importable, but
 they are not part of the public API and are not documented for users.
 
+## Querying the tree
+
+| API | Meaning |
+| --- | --- |
+| `Component.withId(id)` | name the widget for `findById`; the id is plain metadata and does not change layout or painting |
+| `ui.findById(root, id)` | return the widget whose `withId(id)` set `id`, or `nil`; the walk covers `children`, `child`, `overlay` and `menuBar` |
+| `ui.find(root, predicate)` / `ui.findAll(root, kind)` | return every widget matching a predicate or a `type()` name |
+| `ui.scrollIntoView(root, target)` | move every ancestor `Scroll` so `target` is visible, inner first; true when an offset changed, so lay the tree out again |
+
 ## Widgets
 
 | Class | Meaning |

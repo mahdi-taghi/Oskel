@@ -37,6 +37,14 @@ the facade never re-exports it.
 
 ### `contains(node: any, x: int, y: int): bool`
 
+### `findById(node: any, id: string): any`
+
+### `collectWhere(node: any, predicate: function, out: array): void`
+
+### `widgetPath(root: any, target: any): array`
+
+### `scrollIntoView(root: any, target: any): bool`
+
 ### `push(out: array, kind: string, x: int, y: int, w: int, h: int, color: int, content: string, size: int): void`
 
 ### `pushRound(out: array, kind: string, x: int, y: int, w: int, h: int, color: int, content: string, size: int, radius: int): void`

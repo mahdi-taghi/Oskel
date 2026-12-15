@@ -229,6 +229,116 @@ fn contains(node: any, x: int, y: int): bool {
   return x >= node.x && x < node.x + node.w && y >= node.y && y < node.y + node.h;
 }
 
+// The children a widget query descends through: a container's `children`, a
+// single-child widget's `child`, and a `Window`'s overlay and menu bar.
+fn _widgetChildren(node: any): array {
+  let kids = [];
+  if (node.children != nil) {
+    for child in node.children {
+      kids[len(kids)] = child;
+    }
+  }
+  if (node.child != nil) {
+    kids[len(kids)] = node.child;
+  }
+  if (node.overlay != nil) {
+    kids[len(kids)] = node.overlay;
+  }
+  if (node.menuBar != nil) {
+    kids[len(kids)] = node.menuBar;
+  }
+  return kids;
+}
+
+fn findById(node: any, id: string): any {
+  if (node.id == id) {
+    return node;
+  }
+  for child in _widgetChildren(node) {
+    let hit = findById(child, id);
+    if (hit != nil) {
+      return hit;
+    }
+  }
+  return nil;
+}
+
+fn collectWhere(node: any, predicate: function, out: array): void {
+  if (predicate(node)) {
+    out[len(out)] = node;
+  }
+  for child in _widgetChildren(node) {
+    collectWhere(child, predicate, out);
+  }
+}
+
+fn _widgetPath(node: any, target: any, path: array): bool {
+  if (node == target) {
+    path[len(path)] = node;
+    return true;
+  }
+  for child in _widgetChildren(node) {
+    if (_widgetPath(child, target, path)) {
+      path[len(path)] = node;
+      return true;
+    }
+  }
+  return false;
+}
+
+// The root-to-target chain, or an empty array when `target` is not in `root`.
+fn widgetPath(root: any, target: any): array {
+  let path = [];
+  if (target == nil || !_widgetPath(root, target, path)) {
+    return [];
+  }
+  let reversed = [];
+  var index = len(path) - 1;
+  while (index >= 0) {
+    reversed[len(reversed)] = path[index];
+    index = index - 1;
+  }
+  return reversed;
+}
+
+// Moves every `Scroll` on the chain so `target` is inside its viewport. The
+// inner scroll runs first, so an outer adjustment does not invalidate it.
+fn scrollIntoView(root: any, target: any): bool {
+  let path = widgetPath(root, target);
+  if (len(path) == 0) {
+    return false;
+  }
+  var changed = false;
+  var index = len(path) - 1;
+  while (index >= 0) {
+    let node = path[index];
+    if (type(node) == "Scroll") {
+      if (target.y < node.y) {
+        if (node.scrollTo(node.offset - (node.y - target.y))) {
+          changed = true;
+        }
+      } else if (target.y + target.h > node.y + node.h) {
+        if (node.scrollTo(node.offset + target.y + target.h - (node.y + node.h))) {
+          changed = true;
+        }
+      }
+      if (node.horizontal) {
+        if (target.x < node.x) {
+          if (node.scrollToX(node.offsetX - (node.x - target.x))) {
+            changed = true;
+          }
+        } else if (target.x + target.w > node.x + node.w) {
+          if (node.scrollToX(node.offsetX + target.x + target.w - (node.x + node.w))) {
+            changed = true;
+          }
+        }
+      }
+    }
+    index = index - 1;
+  }
+  return changed;
+}
+
 fn push(out: array, kind: string, x: int, y: int, w: int, h: int, color: int, content: string, size: int): void {
   pushRound(out, kind, x, y, w, h, color, content, size, 0);
 }

@@ -106,6 +106,14 @@ may change between minor versions.
   `tests/check_xml_interop.py` compares the tree and the serialisation with
   Python's `xml.etree`.
 
+- **Widget queries and `scrollIntoView`.** `Component.withId(id)` names a
+  widget, `ui.findById` reads it back, and `ui.find`/`ui.findAll` search the
+  tree by predicate or `type()`. The walk covers `children`, `child`, `overlay`
+  and `menuBar`, so a popup is part of the query. `ui.scrollIntoView(root,
+  target)` moves every ancestor `Scroll`, inner first, until the widget is
+  visible and reports whether an offset changed. Fixture:
+  `tests/native_build_ui_query.oskl` (VM, AOT and WASM).
+
 - **`codegen_test` executes the `ucomisd`, all-register `push`/`pop` and
   x87 paths.** The byte-exact encodings were already pinned; the new cases run
   the emitted code: `ucomisd` + `setp` reports a NaN through PF, `push`/`pop`
