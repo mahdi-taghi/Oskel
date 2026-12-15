@@ -151,6 +151,13 @@ may change between minor versions.
   `tests/158_std_collection_advanced.oskl`,
   `tests/native_build_concurrent_collections.oskl` and
   `examples/collections_stdlib.oskl`.
+- **`std.collections`: array, hash-map and hash-set classes.**
+  `ArrayList` adds indexed O(1) access with `get`/`set`/`insertAt`/`removeAt`/
+  `slice`/`sort`/`reverse`; `HashMap` adds a type-tagged scalar-key map and
+  `LinkedHashMap` guarantees insertion order. `HashSet` and `LinkedHashSet`
+  are the conventional spellings of the existing insertion-ordered `Set`.
+  Fixtures: `tests/160_std_collection_containers.oskl` and
+  `tests/native_build_collection_containers.oskl`.
 - **WebAssembly: the file surface.** `std.fs` and `std.fs.dir` now build and run
   on the WebAssembly backend: the 16 `readFile`/`writeFile`/`fileExists`/`fs*`
   builtins are lowered and reach the host through `oskel.fs*` imports. The Node
