@@ -21,6 +21,8 @@ the facade never re-exports it.
 
 ### `inheritViewport(parent: any, child: any): void`
 
+### `paintOrder(children: array): array`
+
 ### `eventPath(root: any, target: any): array`
 
 ### `dispatchEvent(root: any, target: any, event: any): bool`

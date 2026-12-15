@@ -52,6 +52,7 @@ The module is pure Oskel over the portable primitive surface, so the VM,
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -87,6 +88,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
@@ -163,6 +168,7 @@ Returns the widget with `padding` pixels of inner space.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -204,6 +210,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
@@ -308,6 +318,7 @@ top to bottom, so `columns` is the only structural parameter.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -345,6 +356,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
@@ -434,6 +449,7 @@ topmost widget wins.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -470,6 +486,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
@@ -559,6 +579,7 @@ viewport instead of shrink-wrapping its children.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -595,6 +616,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
@@ -675,6 +700,7 @@ Adds `child` at `x, y`.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -713,6 +739,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
@@ -798,6 +828,7 @@ container and takes no focus.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -838,6 +869,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
@@ -934,6 +969,7 @@ Returns the widget with `color` divider colour.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -975,6 +1011,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
@@ -1075,6 +1115,7 @@ Returns the border layout with `child` in the east slot.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -1112,6 +1153,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
@@ -1196,6 +1241,7 @@ Adds `child` at `x, y`.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -1235,6 +1281,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
@@ -1327,6 +1377,7 @@ Returns the widget aligned along the main axis.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -1366,6 +1417,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 

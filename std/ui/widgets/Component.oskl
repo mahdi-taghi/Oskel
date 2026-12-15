@@ -34,6 +34,9 @@ class Component implements contracts.Widget {
   viewW: int = 0;
   viewH: int = 0;
   radius: int = 0;
+  // Sibling paint and hit-test order inside a layout container. A higher value
+  // paints later and wins the pointer; equal values keep insertion order.
+  zIndex: int = 0;
   // Event handlers keyed by kind, installed with `on`.
   listeners: map = {};
   // Window-relative rectangle of the clipping ancestor that owns this
@@ -104,6 +107,12 @@ class Component implements contracts.Widget {
   /** Returns the component with `radius` pixels of corner rounding. */
   fn withRadius(radius: int) {
     self.radius = radius > 0 ? radius : 0;
+    return self;
+  }
+
+  /** Returns the component with its sibling paint order set. */
+  fn withZIndex(index: int) {
+    self.zIndex = index;
     return self;
   }
 

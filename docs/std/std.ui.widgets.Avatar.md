@@ -31,6 +31,7 @@ caller that needs a clickable avatar wraps it in a Button or Link.
 - `viewW: int`
 - `viewH: int`
 - `radius: int`
+- `zIndex: int`
 - `listeners: map`
 - `visibleY: int`
 - `visibleH: int`
@@ -68,6 +69,10 @@ Returns the component with `id` as its stable identifier.
 #### `withRadius(radius: int)`
 
 Returns the component with `radius` pixels of corner rounding.
+
+#### `withZIndex(index: int)`
+
+Returns the component with its sibling paint order set.
 
 #### `on(kind: string, handler: function)`
 
