@@ -731,6 +731,14 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     (i) the whole-body register allocator (liveness + spill around every `CALL`)
     for the call/append rows, or (ii) a typed instance layout for `classes`,
     which is item 42's type system applied to objects. Both are PHASE 14.9+.
+
+    PHASE 14.13 and 14.14 took the inline cache: the fused call site caches the
+    class's method table and the body, and a member read or write with a
+    constant name caches the entry it resolved to, so `classes` moved 56.4 ->
+    30.3 ms and `classes-shared` 48.8 -> 27.2 ms without changing the
+    representation. What is left of this item's leverage on `classes` is (ii):
+    the typed instance layout, which would also remove the field map.
+
     Promoting the parameter alone was written and reverted: with `n` in rbx:r12
     the entry stops storing the argument, but the body's first `GETLOCAL` writes
     the pair straight back into a slot for the instruction that consumes it, so
