@@ -4584,7 +4584,7 @@ if(BUILD_TESTING)
       native_build_net native_build_regex native_build_semver native_build_shared_methods native_build_string_iteration native_build_terminal native_build_url native_build_uuid native_build_dispatch_ic native_build_field_ic
       103_lambda_inference native_build_concat_chain 105_language_features 106_labeled_loops
       109_annotations_import 110_union_narrowing 147_module_public 149_match 150_match_expr
-      151_imported_struct 154_unicode_whitespace 158_std_collection_advanced 159_std_collection_containers statement_terminator native_build_memsize
+      151_imported_struct 154_unicode_whitespace 158_std_collection_advanced 159_override 160_std_collection_containers statement_terminator native_build_memsize
     )
     if(NOT WIN32)
       # `poll` answers a bad descriptor with zero ready descriptors, while the

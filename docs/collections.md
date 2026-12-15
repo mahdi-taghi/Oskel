@@ -37,7 +37,7 @@ freestanding or WebAssembly destination. `tests/native_build_collection_classes.
 `tests/native_build_collection_containers.oskl` and
 `tests/158_std_collection_advanced.oskl` compare the compiled engines;
 `tests/153_std_collection_classes.oskl` and
-`tests/159_std_collection_containers.oskl` cover the VM behavior and the panic
+`tests/160_std_collection_containers.oskl` cover the VM behavior and the panic
 paths. The concurrent pair has its own hosted fixture,
 `tests/native_build_concurrent_collections.oskl`.
 

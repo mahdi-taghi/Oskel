@@ -271,6 +271,7 @@ StmtPtr Parser::parseProgram() {
   // available to every subsequent const initializer. Re-running the pass is
   // idempotent (the parser state was consumed by the first pass).
   validateInterfaces();
+  validateOverrides();
   expandClassDeclarations(program);
   resolveTopLevelConsts(program);
   validateAnnotations(*program);
@@ -1510,6 +1511,11 @@ StmtPtr Parser::parseAttributedDecl() {
   const Token& at = advance();  // '@'
   if (check(Tok::Interface)) return parseAnnotationDecl();
   AttributeSet attributes = parseAttributes();
+  if (attributes.isOverride) {
+    // The only valid position is inside a class body, which parses its own
+    // attribute list; reaching this point means it decorates something else.
+    throw CompileError{"'@Override' applies only to a class method", at.line, at.col};
+  }
   if (match(Tok::Async)) {
     if (attributes.test) {
       throw CompileError{"'@Test' cannot be combined with 'async'", at.line, at.col};
@@ -1675,6 +1681,14 @@ AttributeSet Parser::parseAttributes() {
         }
         consume(Tok::RParen, "expected ')' to close the '@Deprecated' arguments");
       }
+    } else if (spelling == "Override") {
+      if (check(Tok::LParen)) {
+        error(peek(), "'@Override' does not take arguments");
+      }
+      if (attributes.isOverride) {
+        throw CompileError{"annotation '@Override' is applied twice", name.line, name.col};
+      }
+      attributes.isOverride = true;
     } else if (spelling == "Public") {
       if (check(Tok::LParen)) {
         error(peek(), "'@Public' does not take arguments");
@@ -1742,7 +1756,7 @@ StmtPtr Parser::parseAnnotationDecl() {
   const Token& name = consume(Tok::Ident, "expected an annotation name");
   rejectEnumNameAsBinding(name);
   if (name.lexeme == "MustUse" || name.lexeme == "Test" || name.lexeme == "Deprecated" ||
-      name.lexeme == "Public") {
+      name.lexeme == "Public" || name.lexeme == "Override") {
     throw CompileError{"'" + name.lexeme + "' is a reserved annotation name", name.line, name.col};
   }
   if (declaredAnnotations_.count(name.lexeme) != 0) {
@@ -2821,6 +2835,56 @@ static const ClassMethodInfo* findClassMethod(const std::vector<ClassMethodInfo>
   return nullptr;
 }
 
+void Parser::validateOverrides() {
+  // Runs after `validateInterfaces`, so a default method injected from an
+  // interface is already part of the parent's effective shape, and before the
+  // classes are expanded. The assertion is compile-time only: the method is an
+  // ordinary override either way, and a mismatch is what `@Override` exists to
+  // catch -- a renamed parent method would otherwise turn the child's method
+  // into a silent addition.
+  for (const std::string& className : declaredClasses_) {
+    auto found = classInfos_.find(className);
+    if (found == classInfos_.end()) continue;
+    const ClassInfo& own = *found->second;
+    bool marked = false;
+    for (const ClassMethodInfo& method : own.methods) {
+      if (method.isOverride) {
+        marked = true;
+        break;
+      }
+    }
+    if (!marked) continue;
+    std::unordered_set<std::string> visiting;
+    ClassInfo effective = resolveClassInfo(className, visiting);
+    ClassInfo parentShape;
+    if (!own.parent.empty()) parentShape = resolveClassInfo(own.parent, visiting);
+    for (const ClassMethodInfo& method : own.methods) {
+      if (!method.isOverride) continue;
+      if (!own.parent.empty() && findClassMethod(parentShape.methods, method.name) != nullptr) {
+        continue;
+      }
+      bool fromInterface = false;
+      for (const std::string& interfaceName : effective.interfaces) {
+        auto interfaceInfo = interfaces_.find(interfaceName);
+        if (interfaceInfo != interfaces_.end() &&
+            interfaceInfo->second.methods.count(method.name) != 0) {
+          fromInterface = true;
+          break;
+        }
+      }
+      if (fromInterface) continue;
+      const std::string where =
+          own.parent.empty()
+              ? "the class has no parent and no implemented interface declares it"
+              : "no method of '" + own.parent + "' or of an implemented interface declares it";
+      throw CompileError{"method '" + method.name + "' of class '" + own.name +
+                             "' is marked '@Override' but " + where,
+                         method.line, method.col, diag::kSemantic};
+    }
+  }
+  effectiveClasses_.clear();
+}
+
 ClassInfo Parser::resolveClassInfo(const std::string& name,
                                    std::unordered_set<std::string>& visiting) {
   auto cached = effectiveClasses_.find(name);
@@ -3217,6 +3281,26 @@ StmtPtr Parser::parseClassDecl(std::vector<AnnotationUse> annotations) {
     if (check(Tok::Eof)) error(peek(), "expected '}' to close the class body");
     if (skipEmptyStatement()) continue;
     DocComment memberDoc = takeDoc();
+    // `@Override` is the one attribute a class member accepts. It asserts that
+    // the method overrides one the parent declares or an implemented interface
+    // requires, and it is checked after the whole module is parsed.
+    bool isOverride = false;
+    while (check(Tok::At)) {
+      const Token& at = advance();
+      const Token& attribute = consume(Tok::Ident, "expected an attribute name after '@'");
+      if (attribute.lexeme != "Override") {
+        throw CompileError{"'@" + attribute.lexeme + "' cannot be applied to a class member",
+                           at.line, at.col};
+      }
+      if (check(Tok::LParen)) {
+        throw CompileError{"'@Override' does not take arguments", attribute.line, attribute.col};
+      }
+      if (isOverride) {
+        throw CompileError{"annotation '@Override' is applied twice", attribute.line,
+                           attribute.col};
+      }
+      isOverride = true;
+    }
     bool isAsync = match(Tok::Async);
     if (isAsync) consume(Tok::Fn, "expected 'fn' after 'async'");
     if (isAsync || match(Tok::Fn)) {
@@ -3226,6 +3310,11 @@ StmtPtr Parser::parseClassDecl(std::vector<AnnotationUse> annotations) {
       }
       if (isAsync && methodName.lexeme == "init") {
         error(methodName, "'init' cannot be async: the constructor calls it without awaiting");
+      }
+      if (isOverride && methodName.lexeme == "init") {
+        throw CompileError{
+            "'@Override' cannot be applied to 'init': a constructor defines the child's signature",
+            methodName.line, methodName.col};
       }
       if (!seenMethods.insert(methodName.lexeme).second) {
         throw CompileError{
@@ -3238,6 +3327,7 @@ StmtPtr Parser::parseClassDecl(std::vector<AnnotationUse> annotations) {
       method.col = methodName.col;
       method.ownerClass = name.lexeme;
       method.isAsync = isAsync;
+      method.isOverride = isOverride;
       method.params = parseParams();
       for (const Param& param : method.params) {
         if (param.name == "self") error(methodName, "'self' is reserved inside a class");
@@ -3268,6 +3358,9 @@ StmtPtr Parser::parseClassDecl(std::vector<AnnotationUse> annotations) {
       method.doc = std::move(memberDoc);
       info->methods.push_back(std::move(method));
       continue;
+    }
+    if (isOverride) {
+      throw CompileError{"'@Override' applies only to a method", peek().line, peek().col};
     }
     const Token& field = consume(Tok::Ident, "expected a field or a method in the class body");
     if (field.lexeme == "self") error(field, "'self' is reserved inside a class");

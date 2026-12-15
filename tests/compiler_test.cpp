@@ -2645,6 +2645,83 @@ void testFrameWindowsComeFromOneDerivation() {
   assert(f->frameRegisters() == f->numRegisters);
 }
 
+void testOverrideAnnotation() {
+  // `@Override` is compile-time metadata: it asserts that the method overrides
+  // one the parent declares or one an implemented interface requires. It emits
+  // no bytecode, so the same program with and without it compiles identically.
+  const std::string base = "class A { fn m(): int { return 1; } }\n";
+  Bytecode annotated =
+      compileSource(base + "class B extends A { @Override fn m(): int { return 2; } }\n");
+  Bytecode plain = compileSource(base + "class B extends A { fn m(): int { return 2; } }\n");
+  assert(annotated.code.size() == plain.code.size());
+  const Bytecode* annotatedM = findProto(annotated, "B.m");
+  const Bytecode* plainM = findProto(plain, "B.m");
+  assert(annotatedM != nullptr && plainM != nullptr);
+  assert(annotatedM->code.size() == plainM->code.size());
+
+  // A method inherited from the grandparent counts, and so does one an
+  // implemented interface requires -- abstract or with a default body.
+  expectCompiles(
+      "class A { fn m(): int { return 1; } }\n"
+      "class B extends A { fn m(): int { return 2; } }\n"
+      "class C extends B { @Override fn m(): int { return 3; } }\n");
+  expectCompiles(
+      "interface I { fn m(): int; }\n"
+      "class A implements I { @Override fn m(): int { return 1; } }\n");
+  expectCompiles(
+      "interface I { fn m(): int { return 1; } }\n"
+      "class A implements I { @Override fn m(): int { return 2; } }\n");
+  expectCompiles(
+      "interface I { fn m(): int; }\n"
+      "class A { fn m(): int { return 1; } }\n"
+      "class B extends A implements I { @Override fn m(): int { return 2; } }\n");
+  // An async method may be marked too, and the asyncness still has to match.
+  expectCompiles(
+      "class A { async fn m(): int { return 1; } }\n"
+      "class B extends A { @Override async fn m(): int { return 2; } }\n");
+  expectCompileErrorContaining(
+      "class A { async fn m(): int { return 1; } }\n"
+      "class B extends A { @Override fn m(): int { return 2; } }\n",
+      "must be async to override", "async override mismatch");
+
+  // The assertion fails when nothing is overridden: no parent, a renamed
+  // method, or a name outside the implemented contract.
+  expectCompileErrorContaining("class A { @Override fn m(): int { return 1; } }\n",
+                               "has no parent and no implemented interface declares it",
+                               "override without a parent");
+  expectCompileErrorContaining(
+      "class A { fn m(): int { return 1; } }\n"
+      "class B extends A { @Override fn n(): int { return 2; } }\n",
+      "no method of 'A' or of an implemented interface declares it", "override of an unknown name");
+  expectCompileErrorContaining(
+      "interface I { fn m(): int; }\n"
+      "class A implements I {\n"
+      "  @Override fn m(): int { return 1; }\n"
+      "  @Override fn n(): int { return 2; }\n"
+      "}\n",
+      "has no parent and no implemented interface declares it",
+      "override outside the interface contract");
+  // `init` defines the child's constructor signature, so it overrides nothing.
+  expectCompileErrorContaining(
+      "class A { fn init() {} }\nclass B extends A { @Override fn init() {} }\n",
+      "'@Override' cannot be applied to 'init'", "override on init");
+  // The attribute is only valid on a class method, takes no arguments and is
+  // not repeated; the name is reserved so `@interface Override` is rejected.
+  expectCompileErrorContaining("@Override\nfn m(): int { return 1; }\n",
+                               "'@Override' applies only to a class method",
+                               "override on a function");
+  expectCompileErrorContaining("class A { @Override() fn m(): int { return 1; } }\n",
+                               "'@Override' does not take arguments", "override with arguments");
+  expectCompileErrorContaining(
+      "class A { fn m(): int { return 1; } }\n"
+      "class B extends A { @Override @Override fn m(): int { return 2; } }\n",
+      "annotation '@Override' is applied twice", "override applied twice");
+  expectCompileErrorContaining("class A { @Override x: int; }\n",
+                               "'@Override' applies only to a method", "override on a field");
+  expectCompileErrorContaining("@interface Override { }\n", "is a reserved annotation name",
+                               "reserved annotation name");
+}
+
 }  // namespace
 
 int main() {
@@ -2716,6 +2793,7 @@ int main() {
   testAnnotations();
   testTestAttribute();
   testClassSugar();
+  testOverrideAnnotation();
   testTypeMismatchErrors();
   testFloatLiteralRange();
   testIntegerLiteralAtInt64Min();

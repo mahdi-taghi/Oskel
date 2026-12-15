@@ -11,19 +11,25 @@ import modules.InheritanceDog;
 
 class LocalDog extends Animal {
   fn init(label: string): void { super(label); }
+  // The parent lives in another module; `@Override` resolves it through the
+  // imported class, exactly like the local case.
+  @Override
   fn speak(): string { return "local"; }
 }
 
 class QualifiedDog extends zoo.Dog {
+  @Override
   fn speak(): string { return "qualified"; }
 }
 
 class ClassModuleDog extends InheritanceDog {
+  @Override
   fn speak(): string { return "class-module"; }
   fn base(): string { return super.speak(); }
 }
 
 class NamedDog extends Dog implements Named {
+  @Override
   fn name(): string { return "named"; }
 }
 
