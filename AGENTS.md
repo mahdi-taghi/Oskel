@@ -1325,6 +1325,17 @@ what is not true rather than reporting it as a caveat:
 
 ## Classes in the AOT backend (shared method tables)
 
+- A `$class$fields$Name` builder whose map is a list of constant pairs is
+  filled **in place** (PHASE 14.15): `analyzeFieldBuilder` matches the shape and
+  the backend writes the entries itself -- one allocation, then the key's
+  address, the value and the original key per entry, in declaration order --
+  instead of one `SETTABLE` call per field. The entries are exactly what the
+  helper inserts, so the map is indistinguishable; a field whose initializer is
+  an expression, a class with a parent (its builder calls the parent's first)
+  and a builder with no fields keep their code. `LoweredChunk::instanceBuilds`
+  counts the fast path because the difference is invisible in behaviour, which
+  is why `lower_test` asks the counter and `tests/native_build_ctor.oskl` the
+  output.
 - A `class` is parser sugar (DEVELOPMENT.md PHASE 6.8), and the AOT backend
   builds the method table **once** for a class it can prove is uniform: the
   constructor body is exactly the desugared shape (`NEWTABLE` entries,

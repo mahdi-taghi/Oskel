@@ -156,6 +156,30 @@ static void testSelfLessMethodKeepsTheTableShareable() {
         "a self-less method does not disqualify the shared table");
 }
 
+// A field builder whose map is a list of constant pairs is filled in place
+// (PHASE 14.15). The fast path is invisible in behaviour by design -- the map
+// it writes is the one the helper builds -- so the counter is what proves it
+// ran, and the refused shapes prove the analysis stays narrow.
+static void testFieldBuilderIsFilledInPlace() {
+  auto lowerSource = [](const std::string& source) {
+    auto tokens = lex(source);
+    Parser parser(std::move(tokens), "<lower-test>");
+    const Bytecode chunk = compileLoose(parser.parseProgram());
+    return lowerToX64(Target::linuxX64(), chunk, CodeGen{}, LinkMode::Freestanding, DebugSource{},
+                      false);
+  };
+  check(lowerSource("class P {\n  x: int;\n  y: int = 7;\n}\nvar p = P();\n").instanceBuilds == 1,
+        "a builder of constant pairs is filled in place");
+  check(
+      lowerSource("class P {\n  x: string = \"a\" + \"b\";\n}\nvar p = P();\n").instanceBuilds == 0,
+      "an expression initializer keeps the builder's code");
+  // The child's builder starts by calling the parent's, so only the parent's
+  // map is filled in place.
+  check(lowerSource("class P {\n  x: int;\n}\nclass Q extends P {\n  y: int;\n}\nvar q = Q();\n")
+                .instanceBuilds == 1,
+        "a class with a parent keeps the child builder's code");
+}
+
 static void testImageIsSelfContained() {
   // The image carries the program, the runtime and `_start`, so it is larger
   // than the program alone and both entry points are inside it.
@@ -1397,6 +1421,7 @@ static void testExecCompiledCapture() {
 
 int main() {
   testSelfLessMethodKeepsTheTableShareable();
+  testFieldBuilderIsFilledInPlace();
   testDiagnosticsAreOptIn();
   testImageIsSelfContained();
   testMemSizeSeededEverywhere();

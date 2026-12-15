@@ -1009,6 +1009,64 @@ void loadMemberName(CodeGen& cg, const Bytecode& proto, int c, X64Reg tag, X64Re
   stringConstants.push_back(std::move(constant));
 }
 
+// A `$class$fields$Name` builder that `analyzeFieldBuilder` matched fills its
+// map in place: one allocation, then the key's address, the value and the
+// original key per entry, in declaration order. The entries are exactly what
+// the map-set helper inserts -- canonical key, value, original key -- so the
+// map is indistinguishable from the one the helper builds, and the helper's
+// call, name scan and growth check leave the one path that runs per instance.
+void emitFieldBuilderBody(CodeGen& cg, const Bytecode& proto, const FieldBuilderShape& shape,
+                          const AotRuntimeHandles& rt,
+                          std::vector<StringConstant>& stringConstants) {
+  cg.movImm(X64Reg::Rdi, 1);  // a map
+  cg.movImm(X64Reg::Rsi, static_cast<std::int64_t>(shape.fields.size()));
+  cg.callLabel(rt.tableNew);
+  storeValue(cg, shape.tableRegister, X64Reg::Rax, X64Reg::Rdx);
+  // rdx still holds the map (`storeValue` copies the payload, never moves it)
+  // and rcx walks the entries block; no helper is called below, so every
+  // scratch register is free.
+  cg.movFromMem(X64Reg::Rcx, X64Reg::Rdx, static_cast<std::int64_t>(kAotMapEntriesOffset));
+  for (const std::pair<int, int>& field : shape.fields) {
+    const Value& value = proto.constants.at(static_cast<std::size_t>(field.first));
+    StringConstant key{cg.newLabel(),
+                       proto.constants.at(static_cast<std::size_t>(field.second)).asStr()};
+    cg.leaRipLabel(X64Reg::R8, key.label);
+    cg.movToMem(X64Reg::Rcx, static_cast<std::int64_t>(kAotMapEntryKeyOffset), X64Reg::R8);
+    if (value.isNil()) {
+      cg.movImm(X64Reg::R9, static_cast<std::int64_t>(AotTag::Nil));
+      cg.movImm(X64Reg::R10, 0);
+    } else if (value.isBool()) {
+      cg.movImm(X64Reg::R9, static_cast<std::int64_t>(AotTag::Bool));
+      cg.movImm(X64Reg::R10, value.asBool() ? 1 : 0);
+    } else if (value.isInt()) {
+      cg.movImm(X64Reg::R9, static_cast<std::int64_t>(AotTag::Int));
+      cg.movImm(X64Reg::R10, value.asInt());
+    } else if (value.isFloat()) {
+      cg.movImm(X64Reg::R9, static_cast<std::int64_t>(AotTag::Float));
+      cg.movImm(X64Reg::R10, static_cast<std::int64_t>(doubleBits(value.asFloat())));
+    } else if (value.isDouble()) {
+      cg.movImm(X64Reg::R9, static_cast<std::int64_t>(AotTag::Double));
+      cg.movImm(X64Reg::R10, static_cast<std::int64_t>(doubleBits(value.asDouble())));
+    } else {
+      StringConstant text{cg.newLabel(), value.asStr()};
+      cg.movImm(X64Reg::R9, static_cast<std::int64_t>(AotTag::Str));
+      cg.leaRipLabel(X64Reg::R10, text.label);
+      stringConstants.push_back(std::move(text));
+    }
+    cg.movToMem(X64Reg::Rcx, static_cast<std::int64_t>(kAotMapEntryValueOffset), X64Reg::R9);
+    cg.movToMem(X64Reg::Rcx,
+                static_cast<std::int64_t>(kAotMapEntryValueOffset + kAotValuePayloadOffset),
+                X64Reg::R10);
+    cg.movImm(X64Reg::R11, static_cast<std::int64_t>(AotTag::Str));
+    cg.movToMem(X64Reg::Rcx, static_cast<std::int64_t>(kAotMapEntryKeyTagOffset), X64Reg::R11);
+    cg.movToMem(X64Reg::Rcx, static_cast<std::int64_t>(kAotMapEntryKeyPayloadOffset), X64Reg::R8);
+    cg.addImm32(X64Reg::Rcx, static_cast<std::int32_t>(kAotMapEntrySize));
+    stringConstants.push_back(std::move(key));
+  }
+  cg.movImmToMem(X64Reg::Rdx, static_cast<std::int64_t>(kAotMapLengthOffset),
+                 static_cast<std::int64_t>(shape.fields.size()));
+}
+
 // Global variables (PHASE 7c.2a). The compiler names a global by a string
 // constant index (`instruction.b`), but the binary has no strings: each
 // distinct name gets an index into a flat `AotValue` array. The lowerer
@@ -5127,6 +5185,9 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
   CodeGen::Label moduleInit = cg.newLabel();
   std::vector<std::pair<std::string, CodeGen::Label>> libraryExports;
   std::vector<StringConstant> stringConstants;
+  // How many field builders were filled in place; a structural marker for the
+  // tests, which cannot see the difference in behaviour by design.
+  std::size_t instanceBuilds = 0;
 
   // The bare-metal prelude is a multiboot kernel header followed by a 32-bit
   // long-mode trampoline, and multiboot requires the header in the first 8 KiB
@@ -6335,7 +6396,18 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     const std::vector<int>& fnCacheSlots =
         fnCacheIt != inlineCaches.end() ? fnCacheIt->second : kNoCacheSlots;
     int carrySlot = -1;
-    for (std::size_t i = 0; i < fn.code.size(); ++i) {
+    // A field builder whose map is a list of constant pairs is filled in place
+    // instead of by N map-set calls; the analysis refuses anything else, and the
+    // rest of the proto (the `DECLLOCAL`/`GETLOCAL`/`RETURN` tail) lowers as it
+    // always did.
+    FieldBuilderShape fieldBuilder;
+    std::size_t firstInstruction = 0;
+    if (analyzeFieldBuilder(fn, fieldBuilder)) {
+      emitFieldBuilderBody(cg, fn, fieldBuilder, rt, stringConstants);
+      firstInstruction = fieldBuilder.end;
+      ++instanceBuilds;
+    }
+    for (std::size_t i = firstInstruction; i < fn.code.size(); ++i) {
       const PromotedLoop* entering = promotedLoopEntering(promoted, i);
       const PromotedLoop* leaving = promotedLoopLeaving(promoted, i);
       if (entering != nullptr) {
@@ -6640,6 +6712,7 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
   result.externals = cg.externalRefs();
   result.exports = cg.exportedSymbols();
   result.functions = std::move(unwind);
+  result.instanceBuilds = instanceBuilds;
   // A library keeps its program state between C calls in a static block the
   // object places in `.data`; every other build leaves the section out, so its
   // image stays byte for byte what it was.

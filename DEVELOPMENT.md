@@ -3797,6 +3797,30 @@ three lowerings.
   whole process; the "before" is the same tree at HEAD, built beside it). The
   checksums are identical, which is the correctness half.
 
+- **14.15 (done) — the field builder fills its map in place.** With the access
+  and the dispatch cached, the remaining cost of `classes` was **construction**:
+  a two-field instance cost 65 ns, of which 30 were the two `SETTABLE` calls --
+  each a helper call, a name scan and a growth check -- and 36 the three
+  constructor calls. `$class$fields$Name` is a fixed shape (a `NEWTABLE`, then
+  one `LOADK` + `SETTABLE` pair per field, all constants), so
+  `analyzeFieldBuilder` matches it and the backend writes the entries itself:
+  one allocation, then the key's address, the value and the original key per
+  entry, in declaration order. The entries are exactly what the helper inserts,
+  so the map is indistinguishable and every observable (`len`, iteration order,
+  printing, `type`, a later `mapSet`) is unchanged; the fast path is AOT-only
+  and the VM keeps its builder, so parity holds by construction. A field whose
+  initializer is an expression, a class with a parent (its builder starts by
+  calling the parent's) and a builder with no fields keep their code. 200 000
+  constructions of a two-field class: 13.1 -> 9.7 ms (-26%), with or without
+  `init`; `benchmarks/classes-shared.oskl` 40.7 -> 38.0 ms. The `classes` row
+  barely moves (47.4 -> 46.7) because the image shift dominates at that size
+  (§6 item 42), so the fixture is the metric of record. Tests:
+  `tests/native_build_ctor.oskl` (every constant kind, the three refused
+  shapes, `len`/iteration/printing/`type`, an `init` that overrides the filled
+  values) and `lower_test`'s `testFieldBuilderIsFilledInPlace`, which asks
+  `LoweredChunk::instanceBuilds` because the difference is invisible in
+  behaviour by design.
+
 ### PHASE 15 — Real threads (`std.thread`) ✅
 
 `async fn` stays the cooperative layer: one interpreter thread, tasks that

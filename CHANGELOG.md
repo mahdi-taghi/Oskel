@@ -24,6 +24,17 @@ may change between minor versions.
   `lower_test`'s `testSelfLessMethodKeepsTheTableShareable`.
 
 ### Added
+
+- **A class's field map is filled in place by a native build.** The
+  `$class$fields$Name` builder inserted one constant per field with a
+  `SETTABLE` call each -- a helper call, a name scan and a growth check per
+  field, on the one code path that runs per instance. `analyzeFieldBuilder`
+  matches that fixed shape and the backend writes the entries itself, so the
+  map is indistinguishable (same keys, same values, same order) while the calls
+  disappear. A field whose initializer is an expression and a class with a
+  parent keep their builder. 200 000 constructions of a two-field class went
+  from 13.1 ms to 9.7 ms, and `classes-shared` from 40.7 ms to 38.0 ms. Fixture:
+  `tests/native_build_ctor.oskl`.
 - **`std.collections`: AVL trees, graphs and thread-safe collections.**
   `SortedSet`/`SortedMap` now use an AVL tree, so insertion, removal and lookup
   are `O(log n)`; `TreeSet`/`TreeMap` are their conventional spellings.
