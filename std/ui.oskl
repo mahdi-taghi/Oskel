@@ -1438,7 +1438,6 @@ fn hitTest(root: any, x: int, y: int): any {
   return root.hitTest(x, y);
 }
 
-
 // Focus traversal and keyboard activation. `focusNext`/`focusPrevious` cycle
 // through `Button`, `Checkbox`, `Chip`, `Select`, `TextField`, `Input`,
 // `Slider`, `Pagination`, `Stepper`, `List` and `Menu` in tree order;
