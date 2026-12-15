@@ -10,6 +10,12 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **Menu typeahead.** Typing a prefix in a focused `Menu` jumps to the next
+  visible row that starts with it, case-insensitively, and an open popup
+  forwards the prefix to its submenu. The buffer resets after 800 ms and a
+  repeated prefix falls back to its last character so one key cycles through
+  matches. Fixture: `tests/native_build_ui_application.oskl` (VM, AOT and WASM);
+  `examples/ui/menu_typeahead.oskl` renders the jump as a GIF.
 - **Form-wide validation.** `FormField.withValidator(check)` installs a
   callback that receives the child and answers `""` when it passes or the
   message to show; `FormField.validate()` runs it and shows or clears the

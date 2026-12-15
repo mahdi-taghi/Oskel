@@ -1594,6 +1594,9 @@ fn insertText(root: any, text: string): bool {
   if (internal.isTextInput(node)) {
     return node.insert(text);
   }
+  if (type(node) == "Menu" || type(node) == "ContextMenu") {
+    return node.typeahead(text);
+  }
   if (type(node) == "Select" && node.searchable && node.expanded) {
     return node.search(text);
   }
