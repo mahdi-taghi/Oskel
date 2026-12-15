@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 7 | 2 | 26 | 9 |
-| | **Total** | **0** | **5** | **35** | **18** | **213** | **58** |
+| 20 | Tooling and project | 0 | 0 | 4 | 1 | 32 | 5 |
+| | **Total** | **0** | **5** | **32** | **17** | **219** | **54** |
 
 <!-- backlog-dashboard:end -->
 
@@ -521,15 +521,44 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     interop fixtures against real frames), then write the encoder against that
     single rule. Doing it the other way round is what produced the
     reference-rejected frame.
-    **A real frame already fails to decode.** While checking the tail rule, a
-    6000-byte payload of skewed random bytes compressed by Python's
-    `zstandard` at level 19 fails with `corrupt huffman tree` on the weights
-    the FSE branch decodes (189 weights whose sum does not leave a power of
-    two), with the loop in either order, so the defect predates the tail
-    work. Reproduce with
-    `zstandard.ZstdCompressor(level=19).compress(bytes(random.choices(range(256), weights=[200]*20+[1]*236, k=6000)))`
-    and seed 7. It is the first thing to chase: the encoder cannot be trusted
-    against a decoder that rejects a frame the reference wrote.
+    **The weights' bits are read high-first.** `zstd` assembles every
+    bitstream value from the top (`BIT_readBits` takes the high bits of its
+    container), and the sequences section of this module already used the
+    high-first reader; the weights reader used the low-first one, so a tree
+    with more than 128 symbols -- the only shape that needs FSE weights --
+    decoded to a weight list that failed the tree check. `skew` frames from
+    Python at level 19 are the reproduction and `check_zstd_interop.py`'s
+    `wide` case pins it.
+
+    **What is left: the count.** Frames whose literals use a large alphabet
+    can still decode *wrong* rather than failing. Reproduction: a 4000-byte
+    payload of `random.Random(11).randrange(128)` at level 19. Its literals
+    section is `10 10df4b 85ee26c78108` -- a 3-byte table description and a
+    7-byte stream -- and the weights loop returns **120** weights (all 2)
+    where the tree needs 127, so it builds a complete 256-slot table of the
+    wrong symbols and the literals come back wrong with no error at all.
+    `zstd` decodes those weights with `FSE_decompress_wksp`
+    (`lib/common/fse_decompress.c`): four symbols per turn over a sliding
+    64-bit window (`BIT_DStream`), stopping on `BIT_DStream_overflow`
+    (`bitsConsumed > 64`), never on "the first bit past the buffer start" as
+    the loop here does. A first port of that window was tried and **reverted**
+    because it stopped after a handful of symbols and broke the `wide` case:
+    the missing piece is `BIT_reloadDStream`'s partial-slide rule (the third
+    branch, which returns `endOfBuffer` while `ptr` is between `start` and
+    `start+8`), and a port must reproduce `wide` before it is worth keeping.
+    Measured: the decoded output holds **121 distinct symbols** where the
+    payload holds **128**, so the tree really is short by seven symbols and
+    3953 of the 4000 bytes come back wrong. The two initial states read
+    naturally from the end are `(2, 0)`; sweeping all 32x32 pairs finds eight
+    that give a tree of exactly 128 symbols, but forcing those states does
+    not decode the frame correctly -- the walk diverges from the first
+    symbol on -- so the defect is in **how the two states are taken out of
+    the bitstream** (their bit order or their position), not in the table
+    and not in the code assignment. (The frame that comes back with only two
+    wrong bytes is `skew300`, a different and milder case: `226` decodes as
+    `220`.) Until this is solved the decoder must not be trusted for
+    large-alphabet frames; the encoder is unaffected, since it writes the
+    direct description only.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
@@ -667,46 +696,13 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     today because the AOT backend has no optimization level to select; a
     `--release` that changes nothing would be a cosmetic lie.
 
-16. **[P2]** `oskelint` has `builtin-shadow`, `unused-declaration` and
-    `var-never-reassigned`; the `[lint]` table of the nearest `oskel.toml`
-    turns a rule off per project (`--disable`/`--enable` override it); and
-    `--fix` rewrites a never-reassigned `var` as `let` and deletes an unused
-    declaration whose initializer has no observable effect (a literal, an
-    aggregate of those, a lambda, or none), when it occupies its line alone.
-    The ~300 `var`s the rule found in `std`, `examples` and `tools/oskelp/src`
-    are now `let`, and `oskelint.clean_tree` fails the suite on a new
-    `var-never-reassigned` or `unused-declaration` anywhere in those trees, so
-    the debt cannot come back.
-    `@MustUse` stays a compiler warning, not a lint rule: `oskel` already
-    reports a discarded call, and a second copy could disagree with it.
 
-17. **[P2]** `oskel fmt` is the highest-ROI tooling gap before 1.0. The
-    formatter core landed as the `oskel-fmt` executable and `oskel fmt` hands it
-    the same command line, so the two cannot drift. It consumes the compiler's
-    own token stream (`lexWithTrivia`), changes whitespace only, is idempotent
-    and preserves the ambiguous spellings (`<`/`>` generics against
-    comparisons, `?`/`:` ternary against optional type, inline `{`/`}` map
-    against block). A directory argument now stands for every `.oskl` below it,
-    so `oskel-fmt --check std` is one command. Remaining: add that `--check` to
-    CI over `std`, `examples` and `tools/oskelp/src`, which first needs the tree
-    reformatted once -- **364 of 999 files would change today** (`std` 136/163,
-    `examples` 54/76, `tools/oskelp/src` 9/13, `tests` 165/747), so the gate is
-    a policy decision, not a correctness one: the corpus was formatted and
-    recompiled with zero divergences when the formatter was written, but it has
-    drifted since and the one-time rewrite would touch most of the tree in a
-    single commit.
 19. **[P2]** Decide whether `oskelp` has a public registry. If it does, the
     lockfile must record a content hash per package before `oskelp` is called
     stable, or two builds of one lockfile can resolve to different bytes. If it
     does not, say so in `docs/oskelp.md` and keep `OSKEL_REGISTRY` explicitly
     local. The local registry already publishes and yanks; the missing decision
     is the trust model, not the code.
-
-20. **[P3]** `oskelp build` has no debug/release distinction because the AOT
-    backend has no optimization level (item 13), and a `--release` that changed
-    nothing would be a cosmetic lie. State it prominently in `docs/oskelp.md`: a
-    Cargo user expects `--release`, and an absent flag is better than a silent
-    no-op one, but only if the absence is documented.
 
 21. **[P2]** The §6 async, JIT (PHASE 14) and own-linker (PHASE 10.3) items are
     design diaries -- measurements, reverted experiments, traps and future work
@@ -715,36 +711,4 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     atomic, tagged items with closure criteria. Until that split lands, keep an
     "atomic follow-ups" list at the top of each essay so a contributor can act
     without reading the whole history.
-
-22. **[P2]** `oskel-lsp` is the editor server. It shares the formatter's token
-    stream and the front-end compiler, so `textDocument/formatting` and the
-    diagnostics come from the same code the CLI uses, not from a second parser.
-    Landed: `initialize`/`shutdown`/`exit`, `didOpen`/`didChange`/`didSave`/
-    `didClose`, `publishDiagnostics` (errors and warnings) and
-    `textDocument/formatting`, `textDocument/completion` (top-level symbols,
-    locals and parameters, typed members, keywords, builtins and annotations),
-    `textDocument/hover`, `textDocument/definition` and
-    `textDocument/prepareRename`/`rename` (same document, with the conservative
-    refusals documented in `docs/oskel-lsp.md`), tested by
-    `tests/lsp_session.py`; the JSON-RPC framing and JSON value live in
-    `tools/lsp_json.cpp` and the symbol/resolution index in
-    `tools/lsp_completion.cpp`. The Oskel server is
-    `tools/lsp/src/oskel_lsp/main.oskl`: it owns the protocol, document store,
-    capabilities, diagnostics, formatting and the dispatch of
-    completion, signature help, hover, definition and rename, while the language answers come from
-    the front end C ABI (`docs/tooling-migration.md`). CMake builds it as
-    `oskel-lsp-oskl` on x86-64 and `oskel.lsp_oskl` runs the same session; on
-    those platforms CMake installs it as `oskel-lsp` beside the private
-    `oskel-frontend` and `oskel.lsp_install` drives the staged binary
-    without a library path. The C++ server remains the arm64 fallback.
-    Cross-file definition, hover and rename are implemented over the import
-    graph (the open document and its resolved modules), references include the
-    declaration on request, document highlights classify the occurrences in the
-    open document, the document outline lists every top-level declaration with
-    class/struct/enum members as children, folding covers multi-line brace
-    blocks and import runs, and `workspace/symbol` scans the
-    workspace root for declarations outside that graph. Incremental
-    sync (`change: 2`) is implemented, including UTF-16 range application, and
-    `initializationOptions`/`workspace/didChangeConfiguration` set the
-    `OSKEL_MODULE_ROOT` and `OSKEL_PACKAGES` roots through the ABI.
 

@@ -716,6 +716,41 @@ the ones that only ever had a one-line record.
     change no program. `tests/run_fmt_case.cmake` covers the walk, the skipped
     `build/`, the empty directory and the missing path.
 
+20. **[P3]** The single build profile is stated where a Cargo user looks for
+    `--release`. `docs/oskelp.md` gained a **Build profiles** section, the
+    `oskelp build` section links to it, and `oskelp --help` says it outright:
+    there is no `--release` and no `--debug`, because the AOT backend has no
+    optimization level to select and `target/<name>` is the same image either
+    way. `tests/run_oskelp_case.cmake` pins the help wording, so the sentence
+    cannot disappear while the flag stays absent.
+
+22. **[P2]** The editor server surface is complete, and this item was its
+    status record rather than a gap. Every capability it lists -- the
+    `initialize`/`shutdown`/`exit` lifecycle, incremental sync (`change: 2`,
+    including the UTF-16 range application), `publishDiagnostics`,
+    `textDocument/formatting` over the formatter's own token stream, completion,
+    signature help, hover, definition, prepare-rename/rename, references,
+    document highlights, document symbols, folding ranges and
+    `workspace/symbol` -- is implemented in both servers and pinned by
+    `tests/lsp_session.py`, which runs the same session against
+    `oskel-lsp` (C++) and `oskel-lsp-oskl` (the Oskel image), so a capability
+    that only one of them answered would fail the suite. The C++ server is the
+    arm64 fallback by design, not a pending port: the hosted image cannot
+    execute there. `docs/oskel-lsp.md` records the conservative refusals of
+    rename and the roots the ABI receives.
+
+16. **[P2]** `oskelint` is finished as specified: `builtin-shadow`,
+    `unused-declaration` and `var-never-reassigned` are the three rules, the
+    `[lint]` table of the nearest `oskel.toml` turns one off per project with
+    `--disable`/`--enable` overriding it, and `--fix` rewrites a
+    never-reassigned `var` as `let` and removes a provably unused declaration
+    whose initializer has no observable effect when it occupies its line alone.
+    The ~300 `var`s the rule found in `std`, `examples` and `tools/oskelp/src`
+    are `let`, and `oskelint.clean_tree` fails the suite on a new
+    `var-never-reassigned` or `unused-declaration` anywhere in those trees.
+    `@MustUse` stays a compiler warning on purpose: `oskel` already reports a
+    discarded call, and a second copy could disagree with it.
+
 ## Closed item index
 
 The one-line record of every closed item, decided or out of scope. They keep
@@ -1008,6 +1043,18 @@ numbers are stable and never reused.
 
 ### 20. Tooling and project
 
+- #20 — `oskelp build` has no `--release`/`--debug`; the one profile is
+  documented in `docs/oskelp.md` (**Build profiles**) and in `oskelp --help`,
+  and pinned by `tests/run_oskelp_case.cmake`. (closed).
+
+- #22 — `oskel-lsp` implements the editor surface the item listed (lifecycle,
+  incremental sync, diagnostics, formatting, completion, signature help,
+  hover, definition, rename, references, highlights, symbols, folding,
+  `workspace/symbol`) in both servers, pinned by `tests/lsp_session.py`;
+  the C++ server stays the arm64 fallback by design. (closed).
+- #16 — `oskelint` carries the three rules, the `[lint]` config and `--fix`,
+  the corpus is clean and `oskelint.clean_tree` keeps it that way; `@MustUse`
+  stays a compiler warning. (closed).
 - #18 — `oskel -c --json` prints `{ok, file, diagnostics:[{file, line, column,
   severity, code, message}]}`; the VS Code extension consumes it and sets
   `Diagnostic.code`. (closed).
