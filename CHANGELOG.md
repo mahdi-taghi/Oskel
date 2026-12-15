@@ -10,6 +10,13 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **Anchored tooltips.** `Tooltip.withAnchor(widgetOrRect, gap)` places the
+  label centered above its anchor, flips it below when the top overflows and
+  clamps it to the viewport; `withPlacement("bottom")` starts below. The
+  position is recomputed on every layout, so a resize or a scroll keeps the
+  tooltip attached. Fixture: `tests/native_build_ui_application.oskl` (VM, AOT
+  and WASM); `examples/ui/gallery.oskl` anchors its tooltip to the dialog
+  button.
 - **`FormField` validation states.** `withRequired(true)` appends `*` to the
   label, `withHelp(text)` adds a hint below the child and `withError(text)`
   replaces it with a validation message; `clearError()` removes it and
