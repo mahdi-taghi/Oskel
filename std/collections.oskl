@@ -23,11 +23,20 @@
  *   import std.collections.RingBuffer;
  *   import std.collections.LinkedList;
  *   import std.collections.SortedSet;
+ *   import std.collections.TreeSet;
  *   import std.collections.SortedMap;
+ *   import std.collections.TreeMap;
+ *   import std.collections.SortedBag;
+ *   import std.collections.TreeBag;
  *   import std.collections.MultiMap;
  *   import std.collections.Trie;
  *   import std.collections.UnionFind;
  *   import std.collections.BitSet;
+ *   import std.collections.Graph;
+ *   import std.collections.Digraph;
+ *
+ * The thread-safe classes live in `std.collections.concurrent` instead,
+ * because importing them pulls in `std.thread` and therefore a hosted engine.
  *
  * The facade re-exports them, so `import std.collections;` also exposes
  * `std.collections.Stack(...)` and `import std.collections.*;` exposes
@@ -64,11 +73,17 @@ import std.collections.LruCache as _LruCache;
 import std.collections.RingBuffer as _RingBuffer;
 import std.collections.LinkedList as _LinkedList;
 import std.collections.SortedSet as _SortedSet;
+import std.collections.TreeSet as _TreeSet;
 import std.collections.SortedMap as _SortedMap;
+import std.collections.TreeMap as _TreeMap;
+import std.collections.SortedBag as _SortedBag;
+import std.collections.TreeBag as _TreeBag;
 import std.collections.MultiMap as _MultiMap;
 import std.collections.Trie as _Trie;
 import std.collections.UnionFind as _UnionFind;
 import std.collections.BitSet as _BitSet;
+import std.collections.Graph as _Graph;
+import std.collections.Digraph as _Digraph;
 
 let Stack = _Stack;
 let Queue = _Queue;
@@ -80,11 +95,17 @@ let LruCache = _LruCache;
 let RingBuffer = _RingBuffer;
 let LinkedList = _LinkedList;
 let SortedSet = _SortedSet;
+let TreeSet = _TreeSet;
 let SortedMap = _SortedMap;
+let TreeMap = _TreeMap;
+let SortedBag = _SortedBag;
+let TreeBag = _TreeBag;
 let MultiMap = _MultiMap;
 let Trie = _Trie;
 let UnionFind = _UnionFind;
 let BitSet = _BitSet;
+let Graph = _Graph;
+let Digraph = _Digraph;
 
 // --- mapping and filtering --------------------------------------------------
 

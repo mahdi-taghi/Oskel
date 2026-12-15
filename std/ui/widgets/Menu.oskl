@@ -36,6 +36,9 @@ class Menu extends List {
   scrollOffset: int = 0;
   scrollbarWidth: int = 3;
   scrollbarColor: int = 0xFF9CA3AF;
+  typeBuffer: string = "";
+  typeAt: double = 0.0;
+  typeaheadResetMs: int = 800;
 
   /** Creates the widget. */
   fn init(items: array, onSelect: function) {
@@ -940,6 +943,61 @@ class Menu extends List {
       }
     }
     return changed;
+  }
+
+  // Typing a prefix jumps to the next visible item that starts with it. The
+  // buffer resets after `typeaheadResetMs` of inactivity; a repeated prefix
+  // falls back to its last character so one key cycles through matches.
+  /** Jumps to the next item matching `text`; true when one matched. */
+  fn typeahead(text: string): bool {
+    if (self.disabled || text == "") {
+      return false;
+    }
+    if (self.popup && self.openIndex >= 0 && self.popupFocus) {
+      let child = self.submenuAt(self.openIndex);
+      if (child != nil) {
+        return child.typeahead(text);
+      }
+    }
+    let now = clock();
+    if (now - self.typeAt > double(self.typeaheadResetMs) / 1000.0) {
+      self.typeBuffer = "";
+    }
+    self.typeAt = now;
+    self.typeBuffer = self.typeBuffer + text.lower();
+    var start = self.selected >= 0 ? self.selected + 1 : 0;
+    var found = self._matchFrom(start, self.typeBuffer);
+    if (found < 0) {
+      found = self._matchFrom(0, self.typeBuffer);
+    }
+    if (found < 0 && len(self.typeBuffer) > 1) {
+      self.typeBuffer = text.lower();
+      start = self.selected >= 0 ? self.selected + 1 : 0;
+      found = self._matchFrom(start, self.typeBuffer);
+      if (found < 0) {
+        found = self._matchFrom(0, self.typeBuffer);
+      }
+    }
+    if (found < 0) {
+      return false;
+    }
+    _ = self.select(found);
+    return true;
+  }
+
+  fn _matchFrom(start: int, prefix: string): int {
+    let rows = self._rows();
+    var i = start < 0 ? 0 : start;
+    while (i < len(rows)) {
+      let row = rows[i];
+      if (row.menu == self && row.kind == "item" && !row.disabled) {
+        if (self._labelOf(self.items[row.index]).lower().startsWith(prefix)) {
+          return i;
+        }
+      }
+      i = i + 1;
+    }
+    return -1;
   }
 
   // The highlight is the menu's active row; changing it never runs the action.

@@ -120,7 +120,7 @@ inferred (`let x = 5`) or annotated (`let x: int = 5`).
 - `@Deprecated` functions: every call or reference warns at its position, the flag follows the export across modules, and `@Deprecated(forRemoval = true)` says the function will be removed.
 - Modules with Java-style `import`, and C interop via `extern "C"` / `native fn`.
 - Built-in standard library: strings, arrays, maps, math, files, network address text, hosted POSIX TCP sockets (`std.internal.net`) and asynchronous socket reads (`std.internal.net_async`), the hosted C error surface (`std.clib`) and utilities.
-- Stateful collections: `std.collections.Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`, `SortedSet`, `SortedMap`, `MultiMap`, `Trie`, `UnionFind` and `BitSet` are class modules over arrays and typed-key maps; the grouped `std.collections.*` facade re-exports them beside the free functions. See [Collections](docs/collections.md).
+- Stateful collections: `std.collections.Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`, `SortedBag`/`TreeBag`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph` and `Digraph` are class modules over arrays and typed-key maps; the grouped `std.collections.*` facade re-exports them beside the free functions. `ConcurrentMap` and `BlockingQueue` live in `std.collections.concurrent` because they use `std.thread`. See [Collections](docs/collections.md).
 - **Descriptive statistics (`std.stats`)**: `mean`, `median`, `mode`/`modes`,
   population and sample `variance`/`stddev`, quantiles, percentiles and
   quartiles, `span`, `frequency`/`histogram`, and `covariance`/`correlation`.
@@ -197,6 +197,11 @@ inferred (`let x = 5`) or annotated (`let x: int = 5`).
   [What runs where](#what-runs-where-vm-vs-aot),
   [Cross-compilation](#cross-compilation) and the
   [CLI tutorial](docs/tutorial-cli.md).
+- **A window in 42 lines**: `std.ui` builds a widget tree, lays it out and emits
+  a display list that SDL3 and Skia paint; `std.ui.window` owns the window and
+  the event loop, and the widget layer stays pure Oskel so it also builds for
+  WebAssembly. See the [UI tutorial](docs/tutorial-ui.md) and
+  [Declarative UI](docs/ui.md).
 - **Bare-metal target (experimental)**: `oskel build --target
   x86_64-freestanding-sysv` emits a multiboot kernel that boots with no
   operating system underneath, printing to a serial port. It runs under

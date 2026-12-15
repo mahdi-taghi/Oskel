@@ -1325,6 +1325,17 @@ what is not true rather than reporting it as a caveat:
 
 ## Classes in the AOT backend (shared method tables)
 
+- A `$class$fields$Name` builder whose map is a list of constant pairs is
+  filled **in place** (PHASE 14.15): `analyzeFieldBuilder` matches the shape and
+  the backend writes the entries itself -- one allocation, then the key's
+  address, the value and the original key per entry, in declaration order --
+  instead of one `SETTABLE` call per field. The entries are exactly what the
+  helper inserts, so the map is indistinguishable; a field whose initializer is
+  an expression, a class with a parent (its builder calls the parent's first)
+  and a builder with no fields keep their code. `LoweredChunk::instanceBuilds`
+  counts the fast path because the difference is invisible in behaviour, which
+  is why `lower_test` asks the counter and `tests/native_build_ctor.oskl` the
+  output.
 - A `class` is parser sugar (DEVELOPMENT.md PHASE 6.8), and the AOT backend
   builds the method table **once** for a class it can prove is uniform: the
   constructor body is exactly the desugared shape (`NEWTABLE` entries,
@@ -1355,8 +1366,11 @@ what is not true rather than reporting it as a caveat:
   that read `self.x` segfaulted. A separate value tag is the marker.
 - A method reassignment (`obj.name = fn ...`) copies the table before writing
   (copy-on-write), so the write stays on that instance; the copy is
-  unconditional because a reassignment is rare. `map.clone()` copies the table
-  pointer too, so a clone shares the table until it is written.
+  unconditional because a reassignment is rare. `map.clone()` copies the entries
+  and nothing else, so a clone of an instance is a plain map -- no class name and
+  no method table, exactly as the VM and the WebAssembly backend answer it. The
+  copy helper (`oskel_map_copy`) keeps both because the method-table write needs
+  them, which is why the clone drops them again right after the copy.
 - Fixture: `tests/native_build_shared_methods.oskl`
   (`oskel.build_binary_shared_methods`), which covers a method that reads and
   mutates `self`, parameters, a method calling a method, a nested closure
@@ -1379,6 +1393,31 @@ what is not true rather than reporting it as a caveat:
   `tests/native_build_dispatch_ic.oskl` pins the hit, the two-class site, a map
   field of the same name, an array at a class-method name, a reassignment, a
   child class and a twenty-method table.
+- A member read or write with a **constant name** carries a **field inline
+  cache** (PHASE 14.14): three hidden slots -- the class name the receiver
+  carries, the entry index and the canonical key stored at that index -- checked
+  inline before the entry is touched. The class name is what makes the index
+  meaningful (one field builder lays out every instance of a class, so the
+  declared fields sit at the same indices) and the key pointer is what makes a
+  stale index harmless; the length check keeps the hit path sound on its own
+  terms, because a `delete` shifts the entries down. A plain map carries no
+  class name, so it never caches and keeps `memberGet`/`memberSet` and their
+  diagnostics. The gate is the presence of a class (`isMethodBuilder`), not of a
+  shareable method table: a class with inheritance keeps a per-instance method
+  table but its fields are still built in declaration order. The hit path reads
+  the value **payload first, tag last** -- the entry address lives in rax, so
+  the tag load is what overwrites it -- and `storeValue`'s convention is tag in
+  rax, payload in rdx; getting the pair backwards shipped `p.x` as a `bool` with
+  no fault. The publish runs on the miss path **before** the helper (a class
+  instance never appends a field, so the entry cannot move), and it pushes
+  rdi/rsi/rdx/rcx/r8/r9 because a member *write* keeps its value in r8:r9.
+  `oskel_field_cache` must park its slot pointer in a reserved frame word:
+  `[rbp-24]` under two pushes is *below* rsp, and the callee's own prologue
+  overwrote it -- every instance read segfaulted.
+  `tests/native_build_field_ic.oskl` pins the monomorphic loop, two instances of
+  one class at a site, two classes, the same field at a different index, a plain
+  map, a clone, a method read as a value, a `delete` then a write, every tag a
+  field can hold, a parent/child pair and a field named `length`.
 
 ## Classes in the VM (shared method tables)
 
@@ -1405,9 +1444,14 @@ what is not true rather than reporting it as a caveat:
   class on the per-instance table. A read has to answer a bound closure and a
   shared table stores unbound bodies, so sharing it would change
   `p.m == p.m` (the per-instance table answers the same closure twice, and
-  `tests/102_shared_method_table.oskl` pins that). A class whose methods never
-  mention `self` is not shared either, because `analyzeMethodBuilder` requires
-  the single `self` upvalue.
+  `tests/102_shared_method_table.oskl` pins that). A method body is either
+  unbound over `self` (its single upvalue, index 0) or captures nothing at all;
+  a body with **no** upvalue is accepted and simply never reads the receiver the
+  call appends. Requiring exactly one upvalue made one factory method
+  (`fn make(): P { return P(); }`) cost the whole class its table, and every
+  instance then rebuilt the N method closures -- 2.8x the construction,
+  measured; `lower_test`'s `testSelfLessMethodKeepsTheTableShareable` pins the
+  analysis and `tests/102_shared_method_table.oskl` the behaviour.
 - Reading a method twice from one instance answers the same value (the fused
   bound-method cache holds it) and two instances answer different ones, which
   is what the per-instance table gave for free. A reassignment
