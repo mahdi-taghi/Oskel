@@ -8,12 +8,22 @@ line, so they cannot drift. The formatter links no VM.
 ## Usage
 
 ```sh
-oskel-fmt [--check] <file.oskl|dir>...
-oskel fmt [--check] <file.oskl|dir>...
-oskel-fmt -                 # read standard input, write standard output
-oskel fmt -                 # the same, through the engine
-oskel-fmt --check std/      # every .oskl below std/, recursively
+oskel-fmt -w <file.oskl|dir>...   # rewrite in place
+oskel fmt -w <file.oskl|dir>...
+oskel-fmt <file.oskl>             # format to standard output, write nothing
+oskel fmt <file.oskl>             # the same, through the engine
+oskel-fmt -                       # read standard input, write standard output
+oskel-fmt --check std/            # every .oskl below std/, recursively
 ```
+
+**Writing in place is the one mode that needs a flag.** Without `-w` or
+`--check` the command is a filter: one file in, the formatted text on standard
+output, the file untouched. `oskel-fmt f.oskl > g.oskl`, `oskel-fmt f.oskl |
+diff f.oskl -` and `oskel-fmt f.oskl | clang-format`-style pipelines are what a
+caller writes by reflex, and the earlier default silently rewrote `f.oskl`
+under all three. A directory -- and a list of several files -- needs `-w` or
+`--check`, because concatenating a tree onto one stream is never what the
+caller meant; both are usage errors (exit `2`) rather than a guess.
 
 A directory argument stands for every `.oskl` file below it, in sorted order.
 The walk does not enter `.git`, `.oskel`, `build`, `node_modules` or `target`:
@@ -24,6 +34,7 @@ is one (exit `2`).
 
 | Option | Meaning |
 | --- | --- |
+| `-w`, `--write` | Rewrite the files in place, and only the ones that change. Mutually exclusive with `--check`. |
 | `--check` | Print the files that would change and write nothing. Exit `1` when at least one would change. |
 | `-h`, `--help` | Print the usage and stop. |
 | `--version` | Print the version and stop. |
@@ -94,8 +105,8 @@ runs in every job of `cmake-multi-platform.yml` -- Linux, Windows and macOS --
 instead of in one workflow step, and a pull request that leaves a file
 unformatted fails the suite.
 
-When it fails, the output names the files; run `oskel fmt <file>` (or
-`oskel fmt std examples tools/oskelp/src`) and commit the result. Do not
+When it fails, the output names the files; run `oskel fmt -w <file>` (or
+`oskel fmt -w std examples tools/oskelp/src`) and commit the result. Do not
 hand-edit whitespace to satisfy it.
 
 `.gitattributes` pins `*.oskl` to `eol=lf`. `--check` compares bytes, and a
@@ -108,8 +119,12 @@ false failure on the Windows runner that says nothing about the source.
   idempotence, token preservation, comments, shebang, CRLF, generic calls,
   ternaries, optional types and the lexer error path.
 - `tests/run_fmt_case.cmake` (CTest `oskel.fmt_cli`): `--check` exits `1` on a
-  messy file, the rewrite matches `tests/fmt/expected.oskl`, `--check` then
-  exits `0`, and a second run is a no-op. It also drives a fixture tree: a
-  nested file is found, a `build/` directory is skipped, an empty directory
-  exits `0` and a missing path exits `2` with a message instead of aborting.
+  messy file, the same file without `-w` prints the expected text and is left
+  byte for byte alone, `-w` rewrites it to `tests/fmt/expected.oskl`,
+  `--check` then exits `0`, and a second `-w` run is a no-op. The refusals are
+  pinned too: `-w --check` and `-w -` are exit `2`, and a directory without a
+  flag is exit `2` with the reason. It also drives a fixture tree: a nested
+  file is found, a `build/` directory is skipped, an empty directory exits `0`
+  and a missing path exits `2` with a message instead of aborting. `oskel fmt`
+  runs the same contract, so the two entry points cannot drift.
 - `oskel.fmt_corpus` is the gate described above.

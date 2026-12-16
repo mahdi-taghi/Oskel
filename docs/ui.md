@@ -1295,8 +1295,9 @@ build.
   nested inside another intersects the two viewports, so a list below the
   outer fold builds nothing until the outer scroll reaches it.
   `itemAt(index)` reads any row. A standalone list has no viewport information
-  and keeps painting every row. `Table` and `TreeView` still materialize their
-  rows.
+  and keeps painting every row. `TreeView` still materializes its rows, and a
+  `Table`'s sorting and editing read `rows` directly, so those two paths need
+  the array form.
   `Table` is display-only by default: `columns` are header strings, `rows` are
   arrays of strings, columns share the available width equally, and each cell
   is clipped to its column. `withColumnWeights` sets relative widths,

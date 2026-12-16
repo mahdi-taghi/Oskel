@@ -859,13 +859,32 @@ exit-65 refusal rather than an incomplete image.
 - Slicing (`s[a:b]`), `str()` and the string methods `trim`/`trimStart`/
   `trimEnd`, `substr`, `chars`, `contains`, `startsWith`, `endsWith`,
   `indexOf`, `repeat` and `reversed` lower too.
-- **Still missing:** the string methods `upper`, `lower`, `split`, `lines`,
-  `replace`, `replaceFirst`, `padStart` and `padEnd`, the rest of the `Core`
-  builtin catalogue the runtime seeds (`$nonNull`, `$range`, `len`, `type`,
-  `ord`/`chr`, the numeric conversions and the transcendentals), non-string map
-  keys, the source-position tracking the x86-64 image carries, and the AAPCS64
-  extern thunk with the unwind/function-start tables. A shape the lowering
-  cannot handle throws instead of emitting a wrong image.
+- The whole string-method surface is lowered: `upper`/`lower` map each code
+  point through the VM's own `kUnicodeUpperRuns`/`kUnicodeLowerRuns`, emitted
+  as a 24-byte `{first, last, delta}` table in the blob area and only for a
+  program whose string constants mention the method (a measure pass and a write
+  pass re-encode the mapped code point, so a mapping that changes the byte
+  length stays exact); `split` has the VM's three shapes (whitespace runs,
+  exact separator with empty fields kept, empty separator as `chars()`);
+  `lines` drops one trailing `\r` per line and no trailing empty line;
+  `replace`/`replaceFirst` advance past each replacement like the VM; and
+  `padStart`/`padEnd` cycle the fill's code points under the 64 MiB ceiling.
+  A method's arity guard words the prefix and the shared body appends
+  `, got N`.
+- The target is on the CLI: `oskel build --target macos-arm64` lowers through
+  `arm64::lowerArm64Program`, wraps the text with
+  `buildRelocatableObject(Target::macArm64(), ...)` and closes the image with
+  the host C compiler (`-arch arm64`) or `--linker own`. The mode is
+  hosted-only, and an `export fn` is refused with the freestanding wording
+  until the wrapper exists.
+- **Still missing:** the rest of the `Core` builtin catalogue the runtime seeds
+  (`$nonNull`, `$range`, `len`, `type`, `ord`/`chr`, the numeric conversions and
+  the transcendentals), non-string map keys, the source-position tracking the
+  x86-64 image carries, the AAPCS64 extern thunk (callbacks and
+  struct-by-value), the arm64 unwind/function-start tables and the `-r`
+  relocatable merge. A shape the lowering cannot handle throws instead of
+  emitting a wrong image; an argument of the wrong type reports the shared
+  `string method argument must be a string` instead of the VM's type tail.
 
 The plan is [`phase10-arm64-design.md`](phase10-arm64-design.md); the live gap
 list is the ARM64 paragraph of [`BACKLOG.md`](BACKLOG.md) §6 item 30, with the

@@ -32,6 +32,14 @@ import random
 
 WIDE = bytes(random.Random(7).choices(range(256), weights=[200] * 20 + [1] * 236, k=6000))
 
+# A uniform alphabet just past 128 symbols is the shape whose weight walk runs
+# off the end of its stream: the decoder used to stop at the buffer start and
+# build a tree short by seven symbols, which decoded wrong bytes silently.
+WIDE_N = {}
+for _n in (128, 129, 130, 135, 140, 150):
+    random.seed(11)
+    WIDE_N[_n] = bytes(random.randrange(_n) for _ in range(4000))
+
 c = zstandard.ZstdCompressor(level=1, write_checksum=True, write_content_size=True)
 random = os.urandom(8192)
 other = os.urandom(4096)
@@ -45,6 +53,8 @@ wide = zstandard.ZstdCompressor(level=19).compress(WIDE)
 stdin = "".join("%s:%s\n" % (k, v.hex()) for k, v in cases.items())
 stdin += "text:%s\n" % compressed.hex()
 stdin += "wide:%s\n" % wide.hex()
+for n, payload in WIDE_N.items():
+    stdin += "n%d:%s\n" % (n, zstandard.ZstdCompressor(level=19).compress(payload).hex())
 out = run(THEIRS, stdin.encode()).stdout.decode().splitlines()
 results = {}
 for line in out:
@@ -67,4 +77,8 @@ assert bytes.fromhex(value) == TEXT
 status, value = results["wide"]
 assert status == "ok", results["wide"]
 assert bytes.fromhex(value) == WIDE
+for n, payload in WIDE_N.items():
+    status, value = results["n%d" % n]
+    assert status == "ok", ("n%d" % n, results["n%d" % n])
+    assert bytes.fromhex(value) == payload, "n%d" % n
 print("zstd interop ok")

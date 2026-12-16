@@ -1176,6 +1176,18 @@ Use a union when the two alternatives share the operations the caller performs;
 when the caller must branch on the alternative, the checks above or an `error`
 result model it.
 
+**A member needs every alternative.** That rule is enforced statically: a member
+read, call or write on a union is accepted only when **every** alternative
+answers it, because the value narrows to one of them at run time and the others
+would raise. `string | array` keeps `length` (an `int` on both) and
+`error | map` keeps `message`; `r.upper()` on `int | string` is rejected as
+`type 'int | string' has no member 'upper'`, and a write to a field one class
+lacks fails the same way. An open type is exempt -- a `map` stores keys under
+any spelling, `any` is dynamic, and a type this module does not declare is not
+guessed at -- and the check is compile-time only, so the bytecode and the
+runtime are unchanged. Narrow first (`if (isError(v))`, `match`, or the checked
+`v as error` downcast) when the member belongs to one alternative.
+
 #### Checked downcast (`x as T`)
 
 `any` is the escape hatch, and `x as T` is the checked way back out of it. The
