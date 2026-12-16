@@ -121,10 +121,8 @@ int main(int argc, char **argv) {
         return 64;
       }
       if (!isOwnLinkerTarget(target)) {
-        std::cerr << "oskelld: the own linker supports "
-                  << targetName(Target::linuxX64()) << ", "
-                  << targetName(Target::winX64()) << ", "
-                  << targetName(Target::macX64()) << " and "
+        std::cerr << "oskelld: the own linker supports " << targetName(Target::linuxX64()) << ", "
+                  << targetName(Target::winX64()) << ", " << targetName(Target::macX64()) << " and "
                   << targetName(Target::macArm64()) << "\n";
         return 64;
       }
