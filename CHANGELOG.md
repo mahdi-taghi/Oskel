@@ -9,6 +9,24 @@ may change between minor versions.
 
 ## [Unreleased]
 
+### Added
+- **The arm64 backend lowers the whole string-method surface.** `upper`/`lower`
+  map each code point through the VM's own `kUnicodeUpperRuns`/
+  `kUnicodeLowerRuns`, emitted as a 24-byte `{first, last, delta}` table only
+  when a program's string constants mention the method; a measure pass and a
+  write pass re-encode the mapped code point, so a mapping that changes the
+  byte length (`\u0131` -> `I`, `\u01c6` -> `\u01c4`) is exact. `split` covers
+  the VM's three shapes (whitespace runs with no leading or trailing empty
+  field, an exact separator keeping its empty fields, an empty separator as
+  `chars()`), `lines` drops one trailing `\r` per line and no trailing empty
+  line, `replace`/`replaceFirst` scan with the VM's own advance, and
+  `padStart`/`padEnd` cycle the fill's code points under the 64 MiB ceiling.
+  Each method checks its arity before reading an argument, and the failure
+  messages (`replace() search text cannot be empty`, `padStart() fill cannot
+  be empty`, `split() expects between 0 and 1 arguments, got 2`) match the VM
+  word for word. `arm64_runtime_test` carries the VM's own output as the
+  expectation and runs it on an Apple Silicon host.
+
 ### Fixed
 - **`std/ui.oskl` is formatted again.** The wrapped `if` that dispatches
   typeahead to `Menu`/`ContextMenu`/`MenuBar` landed with a hand-indented
@@ -29,6 +47,20 @@ may change between minor versions.
   `lower_test`'s `testSelfLessMethodKeepsTheTableShareable`.
 
 ### Added
+- **A union member needs every alternative.** A member read, call or write on a
+  union is now checked statically: it is accepted only when every alternative
+  answers it, because the value narrows to one of them at run time and the
+  others would raise. `string | array` keeps `length` and `error | map` keeps
+  `message` (typed as the alternatives' common type), while `r.upper()` on
+  `int | string` is `type 'int | string' has no member 'upper'` with exit 65
+  instead of a runtime failure on the int half. An open type stays exempt (a
+  `map` stores any key, `any` is dynamic, a type the module does not declare is
+  not guessed at), the check is compile-time only -- the bytecode and the
+  runtime are unchanged, so the VM, `oskel build` and WASM agree by
+  construction -- and `if (isError(v))`, `match` or `v as error` is how the
+  member of a single alternative is reached. Fixture:
+  `tests/union_member_common.oskl` (VM, AOT and WASM); rejections in
+  `tests/errors/union_member_{missing,error,assign}.oskl`.
 - **`@Override`.** A class method marked `@Override` asserts that it overrides
   a method the parent class declares (inherited from an ancestor or injected
   from an interface included) or one an implemented interface requires; a
@@ -44,7 +76,6 @@ may change between minor versions.
   strings and `MenuItem` values mix in one menu. `Menu.isItemDisabled`,
   `isItemCheckable` and `isItemChecked` read the item's own state, and
   activation toggles it. Fixture: `tests/native_build_ui_application.oskl`.
-
 - **A class's field map is filled in place by a native build.** The
   `$class$fields$Name` builder inserted one constant per field with a
   `SETTABLE` call each -- a helper call, a name scan and a growth check per
@@ -126,6 +157,13 @@ may change between minor versions.
   `tests/158_std_collection_advanced.oskl`,
   `tests/native_build_concurrent_collections.oskl` and
   `examples/collections_stdlib.oskl`.
+- **`std.collections`: array, hash-map and hash-set classes.**
+  `ArrayList` adds indexed O(1) access with `get`/`set`/`insertAt`/`removeAt`/
+  `slice`/`sort`/`reverse`; `HashMap` adds a type-tagged scalar-key map and
+  `LinkedHashMap` guarantees insertion order. `HashSet` and `LinkedHashSet`
+  are the conventional spellings of the existing insertion-ordered `Set`.
+  Fixtures: `tests/160_std_collection_containers.oskl` and
+  `tests/native_build_collection_containers.oskl`.
 - **WebAssembly: the file surface.** `std.fs` and `std.fs.dir` now build and run
   on the WebAssembly backend: the 16 `readFile`/`writeFile`/`fileExists`/`fs*`
   builtins are lowered and reach the host through `oskel.fs*` imports. The Node
@@ -1275,6 +1313,15 @@ may change between minor versions.
   instance 38.2 -> 31.6 ns and a one-entry map literal 32.3 -> 24.9 ns, with an
   empty map, an empty instance and the inline caches unmoved. Fixture:
   `tests/native_build_ctor.oskl`.
+- **`oskel-fmt` writes to standard output unless `-w` is given.** The
+  default used to rewrite the file in place, so the two shapes a caller
+  writes by reflex -- `oskel-fmt f.oskl > g.oskl` and `oskel-fmt f.oskl |
+  diff f.oskl -` -- silently rewrote `f.oskl` and printed nothing. Now
+  `oskel-fmt f.oskl` is a filter (formatted text on stdout, file untouched),
+  `-w`/`--write` is the one mutating mode, and `--check` is unchanged. A
+  directory, or a list of several files, needs `-w` or `--check`: a usage
+  error (exit 2) instead of a guess. `-w --check` and `-w -` are refused the
+  same way. `oskel fmt` is the same command line, so it follows.
 - **The §6 design diaries moved to `docs/`.** `docs/BACKLOG.md` §6 mixed
   measurements, reverted experiments and future work with actionable entries, so
   the arena and collector record became `docs/phase14-arena-design.md` and the

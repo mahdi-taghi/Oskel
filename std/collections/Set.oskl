@@ -27,6 +27,12 @@ class Set {
   /** The original values, first-seen order. */
   _values: array = [];
 
+  /** Creates an empty set. */
+  fn init(): void {
+    self._keys = {};
+    self._values = [];
+  }
+
   // Rebuilds the index from `_values`, dropping keys that are no longer live.
   fn _reindex(): void {
     let keys = {};

@@ -916,6 +916,28 @@ class Compiler {
   TypeRef inferExprType(const Expr& expr) const;
 
   /**
+   * The type of the member `name` on one alternative of a union. Answers false
+   * when the alternative is a closed type that provably has no such member, and
+   * true with an unknown type when it is open -- a `map` stores keys under any
+   * spelling, `any` is the dynamic type, a `Future` answers its three scheduler
+   * members, and a name this module does not declare is a type the compiler
+   * cannot see into.
+   */
+  bool unionMemberType(const TypeRef& alternative, const std::string& name, TypeRef& type) const;
+
+  /**
+   * Checks a member access on a union receiver: the value narrows to one
+   * alternative at run time, so a member every alternative has to answer is the
+   * only one that cannot raise on the branch the caller did not consider. The
+   * rejection names the union as a whole, because no single alternative is what
+   * the caller wrote. Returns the member's type when every alternative agrees on
+   * it (`error.message` is a string, `string.length` an int) and an unknown type
+   * otherwise.
+   */
+  TypeRef checkUnionMember(const TypeRef& receiver, const std::string& name, int line,
+                           int col) const;
+
+  /**
    * Flow-sensitive narrowing (PHASE 6.7.4). `collectNarrowing` reads the
    * boolean shape of an `if` condition -- `type(x) == "T"`, `isError(x)`,
    * `x == nil`, `!`, `&&`, `||` -- and adds the alternatives each branch

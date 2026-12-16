@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 3 | 0 | 36 | 3 |
-| | **Total** | **0** | **9** | **34** | **16** | **225** | **59** |
+| 20 | Tooling and project | 0 | 0 | 3 | 1 | 36 | 4 |
+| | **Total** | **0** | **9** | **34** | **17** | **225** | **60** |
 
 <!-- backlog-dashboard:end -->
 
@@ -289,12 +289,22 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     answering the code-point index), `s.repeat`/`s.reversed` are lowered too
     (`repeat` guards the negative count and the 64 MiB ceiling, `reversed` walks
     code points), and `trim`/`trimStart`/`trimEnd`, `substr` and `chars` have
-    landed since. Any method the backend does not lower yet exits 70 with a
-    dedicated message rather than mis-compiling. Still open: `split`, `lines`,
-    `replace`, `replaceFirst`, `padStart`/`padEnd` and `upper`/`lower` (the last
-    two needing the Unicode case tables), so the `aarch64-macos-aapcs64` target
-    is still not exposed on the CLI and fails with a dedicated message (exit 65,
-    no output).
+    landed since. `split` covers all three shapes (whitespace runs with no
+    leading or trailing empty field, an exact separator with its empty fields
+    kept, and an empty separator as `chars()`), `lines` splits on `\n` and
+    drops one trailing `\r` per line, `replace`/`replaceFirst` scan with the
+    VM's own advance, and `padStart`/`padEnd` cycle the fill's code points up to
+    the 64 MiB ceiling. `upper`/`lower` map each code point through the same
+    `kUnicodeUpperRuns`/`kUnicodeLowerRuns` the VM reads, emitted as a 24-byte
+    `{first, last, delta}` table only for a program whose constants mention the
+    method, and both passes (measure, then write) re-encode the mapped code
+    point, so a mapping that changes the byte length is exact. Any method the
+    backend does not lower yet exits 70 with a dedicated message rather than
+    mis-compiling; an argument of the wrong type still reports the shared
+    `string method argument must be a string` rather than the VM's
+    `<name>() expects a string <what>, got '<type>'`, the one wording gap left
+    on this surface. The `aarch64-macos-aapcs64` target is still not exposed on
+    the CLI and fails with a dedicated message (exit 65, no output).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
@@ -752,9 +762,15 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     - RIP-relative operands and a symbol operand (`call printf`). Indexed
       memory operands (`[rax+rbx*8+16]`) now work in `mov` and `lea`; the
       scale is 1/2/4/8 and `rsp`/`r12` cannot be an index.
-    - A floating-point or struct parameter/return, a callback parameter and a
-      C variadic. The compiler rejects them because the body's ABI is the
-      scalar GPR path; supporting them needs an XMM/stack-argument prologue.
+    - The aggregate and floating-point ABI is in the body contract: a
+      `float`/`double` parameter arrives in `xmm0`, `xmm1`, ... with the result
+      in `xmm0` (13.7), a struct parameter is a pointer to a private copy in the
+      next body GPR with the return through `r10` or the hidden `sret` pointer
+      (13.8), a callback parameter is a C function pointer a body `call`s, and a
+      C variadic exposes its tail through `r11` with the count in `r12`. What
+      stays rejected is a callback **return** type, and the register budget and
+      the aggregate layout are checked while lowering rather than by the
+      compiler.
     - The VM seeds a trap (exit 70) and WebAssembly rejects a used declaration
       (exit 65). A body is x86-64 machine code, so the VM can only grow an
       interpreter for the same instruction list; that interpreter, with a
@@ -907,64 +923,36 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     Python at level 19 are the reproduction and `check_zstd_interop.py`'s
     `wide` case pins it.
 
-    **What is left: the count.** Frames whose literals use a large alphabet
-    can still decode *wrong* rather than failing. Reproduction: a 4000-byte
-    payload of `random.Random(11).randrange(128)` at level 19. Its literals
+    **The weight count: fixed.** Frames whose literals use a large alphabet
+    used to decode *wrong* rather than failing. Reproduction: a 4000-byte
+    payload of `random.Random(11).randrange(128)` at level 19, whose literals
     section is `10 10df4b 85ee26c78108` -- a 3-byte table description and a
-    7-byte stream -- and the weights loop returns **120** weights (all 2)
-    where the tree needs 127, so it builds a complete 256-slot table of the
-    wrong symbols and the literals come back wrong with no error at all.
-    `zstd` decodes those weights with `FSE_decompress_wksp`
-    (`lib/common/fse_decompress.c`): four symbols per turn over a sliding
-    64-bit window (`BIT_DStream`), stopping on `BIT_DStream_overflow`
-    (`bitsConsumed > 64`), never on "the first bit past the buffer start" as
-    the loop here does. A first port of that window was tried and **reverted**
-    because it stopped after a handful of symbols and broke the `wide` case:
-    the missing piece is `BIT_reloadDStream`'s partial-slide rule (the third
-    branch, which returns `endOfBuffer` while `ptr` is between `start` and
-    `start+8`), and a port must reproduce `wide` before it is worth keeping.
-    Geometry, verified against the block: the frame is 3533 bytes, the block
-    body starts at 10 and its 3523 bytes end exactly at the frame end, the
-    literals header `0afaf836` gives `regen` **4000** -- the whole payload, so
-    there are no matches and the literals *are* the payload -- with
-    `comp` 3518 and four streams. The literals section is `[10, 3528)` and the
-    sequences take the last 5 bytes; the tree byte at 14 is 10, so the tree is
-    `[15, 25)`: a 3-byte description (`FSE_readNCount` transcribed from
-    `lib/common/entropy_common.c` gives `[0,1,30,1]`, log 5, agreeing with the
-    module) and a 7-byte weight stream. Its table has 28 of 32 slots with
-    `nbBits` 0, two with 1 and two with 5, so 127 weights need about 58 bits
-    of the 56 the stream holds -- tight but not impossible, since the walk's
-    cost is not the slot average. A sweep over the state order, their bit
-    order, the start offset and the tail tops out at **127 distinct** symbols
-    with an ad-hoc rule (everything low-first, 7-bit start), which is
-    overfitting rather than the answer.
+    7-byte stream. The old loop returned **120** weights where the tree needs
+    127, built a complete 256-slot table of the wrong symbols, and decoded
+    wrong bytes with no error: the output held 121 distinct symbols where the
+    payload held 128. The reader is now `zstd`'s own `BIT_DStream`, ported
+    from `lib/common/bitstream.h`, and three details are what made it work:
 
-    A Python oracle of the whole literals section (frame parse, tree, four
-    streams) was then written and **validated**: it reproduces a 2000-byte
-    100-symbol frame byte for byte, which pins the tree build, the canonical
-    code assignment and the four-stream split. It also confirmed one subtlety
-    worth keeping: `Compressed_Size` **excludes** the literals header, so the
-    section ends at `header_start + header_len + compressed` (the module
-    already does this). Against that oracle the n128 frame fails under every
-    state rule tried, and an exhaustive sweep of all 1024 initial-state pairs
-    tops out at 314 of 4000 bytes right (states `(16,10)`, 128 weights) -- the
-    walk is in the right neighbourhood but no state pair reproduces the
-    payload. So the table, the description and the streams are right and the
-    remaining defect is inside the weight walk itself. Measured: the decoded output holds
-    **121 distinct symbols** where the payload holds **128**, so the tree really is short by seven symbols and
-    3953 of the 4000 bytes come back wrong. The two initial states read
-    naturally from the end are `(2, 0)`; sweeping all 32x32 pairs finds eight
-    that give a tree of exactly 128 symbols, but forcing those states does
-    not decode the frame correctly -- the walk diverges from the first
-    symbol on -- so the defect is in **how the two states are taken out of
-    the bitstream** (their bit order or their position), not in the table
-    and not in the code assignment. (The frame that comes back with only two
-    wrong bytes is `skew300`, a different and milder case: `226` decodes as
-    `220`.) Until this is solved the decoder must not be trusted for
-    large-alphabet frames; the encoder is unaffected, since it writes the
-    direct description only.
+    - the buffer is a 64-bit window slid down the stream, and the walk keeps
+      going until `bitsConsumed > 64`, not until it reaches the buffer start;
+    - a buffer shorter than the window starts **low-aligned** and adds
+      `(8 - size) * 8` to `bitsConsumed` -- without that line the first reads
+      come from the padding above the data;
+    - `FSE_decompress`'s tail is a `while (1)` that emits two symbols per turn
+      until the window overflows. A single-pass tail (the first port) stopped
+      at 2-4 weights and broke `wide`; this one reaches 127.
 
-54. **[P2] Printing an instance with no fields diverges between the engines.**
+    The regression is `tests/check_zstd_interop.py`'s `n128`/`n129`/`n130`/
+    `n135`/`n140`/`n150` family (uniform alphabets just past 128, seed 11):
+    it fails on the previous reader and passes now. Two facts from the
+    investigation are worth keeping: `Compressed_Size` **excludes** the
+    literals header, so the section ends at
+    `header_start + header_len + compressed` (the module already did this),
+    and `FSE_readNCount` transcribed from `lib/common/entropy_common.c` gives
+    `[0,1,30,1]` with log 5 for that section, matching the module -- so the
+    description and the table were never the defect.
+
+55. **[P2] Printing an instance with no fields diverges between the engines.**
     The VM answers `Empty {}}` (a doubled closing brace) and the AOT image
     `Empty {  }` (the empty-map padding) for the same `class Empty { fn
     hello(): int { return 1; } }` with `print(e)`; a plain `{}` prints `{}` on
@@ -1108,10 +1096,18 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    a descendant has focus); image fitting (`fill`, `contain`, `cover`) and the
    dirty-region redraw are done. See `docs/sdl.md` and `docs/ui.md`.
 
+   What is left, named rather than assumed: `TreeView` materializes every row
+   (it has no `withRowBuilder`, unlike `List` and `Table`), a `Table`'s sorting
+   and editing read `rows` directly so they need the array form, `Select`'s
+   search is a case-insensitive substring with no fuzzy or regular-expression
+   form, and `Slider` is integer-only (`DoubleSlider` is the floating-point
+   widget). The rest of the `Limits` section in `docs/ui.md` describes
+   deliberate behaviour -- a single-line `TextField`, `List` rows that hold
+   text only, no automatic transition on every widget -- rather than a gap.
+
 13. **[P2]** `oskelp`: add build profiles. `target/<name>` is the only output
     today because the AOT backend has no optimization level to select; a
     `--release` that changes nothing would be a cosmetic lie.
-
 
 19. **[P2]** Decide whether `oskelp` has a public registry. If it does, the
     lockfile must record a content hash per package before `oskelp` is called
@@ -1120,4 +1116,18 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     local. The local registry already publishes and yanks; the missing decision
     is the trust model, not the code.
 
+50. **[P3]** The backlog's item numbers are duplicated between the active list
+    and the closed index, so a `§N #M` reference is ambiguous: `docs/BACKLOG.md`
+    §6 numbers 42, 43, 50 and 51 while `docs/BACKLOG_CLOSED.md`'s §6 index uses
+    the same four for different items (the typed-locals item and the register
+    file, the signature rule and the handle divergence, the arm64 map key and
+    `std.zstd`'s decoder, the string index cache and the PostgreSQL driver);
+    §20 collides on 19 the same way, and §6 carried two item 54s until one was
+    renumbered. The rule in this file's header is that a number is stable and
+    never reused, so the fix is a sweep, not a rename: pick the free numbers
+    (the next unused §6 number is 56), renumber one side, and update every
+    `§N #M` reference in `AGENTS.md`, `DEVELOPMENT.md`, `docs/` and the source
+    comments in the same change. It needs its own pull request because it
+    touches references across the tree, which is why it was recorded instead of
+    folded into the documentation-drift change that found it.
 

@@ -428,6 +428,83 @@ fn _fpeek(fr: map, count: int): int {
 // The reader is out of bits when it sits on the first byte with nothing left
 // in it. `zstd` asks this before it decodes a symbol, not after, which is what
 // makes a stream carry exactly the symbols the encoder wrote.
+fn _bdload(data: array, ptr: int, end: int): int {
+  var value = 0;
+  var i = 0;
+  while (i < 8) {
+    if (ptr + i < end) {
+      value = value | (data[ptr + i] << (8 * i));
+    }
+    i = i + 1;
+  }
+  return value;
+}
+
+// `zstd`'s backward bit reader (`BIT_DStream`). The buffer is a 64-bit window
+// that slides down the stream; the end is `ptr == start` with fewer than 64
+// bits consumed, and the walk keeps going until the window overflows.
+fn _bdinit(data: array, start: int, end: int): map {
+  if (end <= start) {
+    panic("std.zstd.decode: empty bitstream");
+  }
+  let last = data[end - 1];
+  if (last == 0) {
+    panic("std.zstd.decode: bitstream has no end marker");
+  }
+  let size = end - start;
+  var ptr = start;
+  var bits = 8 - _highbit(last);
+  if (size >= 8) {
+    ptr = end - 8;
+  } else {
+    bits = bits + (8 - size) * 8;
+  }
+  return {
+    data: data,
+    start: start,
+    end: end,
+    ptr: ptr,
+    container: _bdload(data, ptr, end),
+    bits: bits,
+  };
+}
+
+fn _bdread(br: map, count: int): int {
+  if (count == 0) {
+    return 0;
+  }
+  let shift = (64 - br.bits - count) & 63;
+  let value = (br.container >> shift) & ((1 << count) - 1);
+  br.bits = br.bits + count;
+  return value;
+}
+
+// 0 unfinished, 1 end of buffer, 2 completed, 3 overflow.
+fn _bdreload(br: map): int {
+  if (br.bits > 64) {
+    return 3;
+  }
+  if (br.ptr >= br.start + 8) {
+    br.ptr = br.ptr - (br.bits >> 3);
+    br.bits = br.bits & 7;
+    br.container = _bdload(br.data, br.ptr, br.end);
+    return 0;
+  }
+  if (br.ptr == br.start) {
+    return br.bits < 64 ? 1 : 2;
+  }
+  var count = br.bits >> 3;
+  var status = 0;
+  if (br.ptr - count < br.start) {
+    count = br.ptr - br.start;
+    status = 1;
+  }
+  br.ptr = br.ptr - count;
+  br.bits = br.bits - count * 8;
+  br.container = _bdload(br.data, br.ptr, br.end);
+  return status;
+}
+
 fn _bdone(br: map): bool {
   if (br.byte > br.start) {
     return false;
@@ -650,25 +727,34 @@ fn _readHuffman(data: array, start: int, end: int): map {
     let streamEnd = pos + compressed;
     let parsed = _fseTable(data, pos, 6);
     let table = parsed.table;
-    let br = _bstart(data, parsed.next, streamEnd);
-    var state1 = _bgetM(br, table.log);
-    var state2 = _bgetM(br, table.log);
-    var next1 = true;
-    while (len(weights) < 255 && !_bdone(br)) {
-      if (next1) {
-        weights.push(table.symbols[state1]);
-        state1 = table.newState[state1] + _bgetM(br, table.nbBits[state1]);
-        next1 = false;
-      } else {
-        weights.push(table.symbols[state2]);
-        state2 = table.newState[state2] + _bgetM(br, table.nbBits[state2]);
-        next1 = true;
-      }
+    let br = _bdinit(data, parsed.next, streamEnd);
+    var state1 = _bdread(br, table.log);
+    var state2 = _bdread(br, table.log);
+    while (_bdreload(br) == 0 && len(weights) < 252) {
+      weights.push(table.symbols[state1]);
+      state1 = table.newState[state1] + _bdread(br, table.nbBits[state1]);
+      weights.push(table.symbols[state2]);
+      state2 = table.newState[state2] + _bdread(br, table.nbBits[state2]);
+      weights.push(table.symbols[state1]);
+      state1 = table.newState[state1] + _bdread(br, table.nbBits[state1]);
+      weights.push(table.symbols[state2]);
+      state2 = table.newState[state2] + _bdread(br, table.nbBits[state2]);
     }
-    if (br.byte >= br.start && len(weights) < 255) {
-      weights.push(table.symbols[next1 ? state1 : state2]);
-      if (len(weights) < 255) {
-        weights.push(table.symbols[next1 ? state2 : state1]);
+    while (len(weights) < 254) {
+      weights.push(table.symbols[state1]);
+      state1 = table.newState[state1] + _bdread(br, table.nbBits[state1]);
+      if (_bdreload(br) == 3) {
+        weights.push(table.symbols[state2]);
+        break;
+      }
+      if (len(weights) >= 254) {
+        break;
+      }
+      weights.push(table.symbols[state2]);
+      state2 = table.newState[state2] + _bdread(br, table.nbBits[state2]);
+      if (_bdreload(br) == 3) {
+        weights.push(table.symbols[state1]);
+        break;
       }
     }
     pos = streamEnd;

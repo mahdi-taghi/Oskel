@@ -605,16 +605,18 @@ previous one.
   VM, the AOT backend and the WASM backend bind the array methods, so either
   form works there.
   The stateful collections are class modules under `std/collections/`:
-  `Stack`, `Queue`, `Deque`, `Set`, `Bag`, `PriorityQueue`, `LruCache`,
-  `RingBuffer`, `LinkedList`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`,
+  `ArrayList`, `Stack`, `Queue`, `Deque`, `Set`/`HashSet`/`LinkedHashSet`,
+  `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`,
+  `HashMap`/`LinkedHashMap`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`,
   `SortedBag`/`TreeBag`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph` and
   `Digraph`. Each PascalCase file is one public class, so
   `import std.collections.Stack;` binds the class itself; the `std.collections`
-  facade re-exports all twenty-one. `SortedSet`/`SortedMap` and their `Tree`
+  facade re-exports all twenty-six. `SortedSet`/`SortedMap` and their `Tree`
   spellings use an AVL tree, so insertion, removal and lookup are `O(log n)`;
   `Graph`/`Digraph` cover BFS, DFS, components, topological order and Dijkstra.
   The portable classes are plain Oskel over arrays, maps and closures, so the
-  three engines agree by construction. The scalar-keyed classes (`Set`, `Bag`, `LruCache`,
+  three engines agree by construction. The scalar-keyed classes (`Set`,
+  `HashSet`, `LinkedHashSet`, `Bag`, `LruCache`, `HashMap`, `LinkedHashMap`,
   `MultiMap`, `UnionFind`, `Graph`, `Digraph`, `ConcurrentMap`) index with a
   private type-tagged key, so `1` and `"1"` are distinct; a container or class
   instance is rejected because a mutable key would invalidate its own index.
@@ -2643,10 +2645,13 @@ interpreted, as does a float or double base. Constant propagation folds a power
 whose base is constant too. The fixtures are `tests/jit_test.cpp`'s power block
 and its three rejections.
 
-Later slices widen the subset (strings, then the boxed value runtime, then calls
-and guards), following LuaJIT as the reference. Everything stays 1:1 with the
-bytecode in the sense above; the moment a design needs inline caching or
-specialization, it is out of scope (§6).
+The subset is **frozen until core parity** (owner decision, 2026-12; BACKLOG
+§5 item 1): it does not grow to strings, the boxed value runtime, `CALL` or
+`SETGLOBAL` while the VM, the x86-64 AOT backend and WebAssembly are still
+closing their own gaps. A feature lands in the core first, and the JIT never
+becomes the only place a feature exists. Everything stays 1:1 with the bytecode
+in the sense above; the moment a design needs inline caching or specialization,
+it is out of scope (§6).
 
 ### PHASE 9 — WebAssembly backend ✅
 
@@ -3362,14 +3367,20 @@ rejections. See `docs/language.md` §4.7.1.
   uses, with the address in the closure's first upvalue; a prototype computed
   at run time points at `extern "C"`, and freestanding/WASM keep the loader
   refusal.
+- **Windows and macOS** — done. Both are in the CI matrix and ship their own
+  installer (`.iss`, `.pkg`/`.dmg`); the native backend emits x86-64, so macOS
+  builds and runs the hosted image there and the arm64 half is the remaining
+  item in PHASE 10.
 - **Hot reload** (1.1+).
-- **Extended stdlib**: networking (DNS and TLS).
+- **Extended stdlib**: networking (DNS and TLS). Sockets, DNS through
+  `getaddrinfo` and the HTTP message/client pair landed; TLS is open (BACKLOG
+  §6 item 40).
 - **Package manager** (`oskelp`, the Cargo-style project layer): the MVP landed
   with `oskel.toml`, `oskel.lock`, path dependencies and
   `new`/`init`/`build`/`run`/`check`/`test`/`bench`/`metadata`/`clean`/`tree`.
   The local registry, `add`/`remove`/`update`/`publish`/`yank`/`outdated` and
-  multi-member workspaces landed; a network registry is still pending.
-- **Windows and macOS** (1.2+).
+  multi-member workspaces landed; a network registry is still pending, and the
+  open question is its trust model (BACKLOG §20 item 19).
 - **Embedded VM** (`--embed-vm`): AOT binary + VM for plugins, hot reload.
 
 ### Future — Static with `@Dynamic` (2.0)
@@ -3400,11 +3411,11 @@ Phase 9: ✅ completed (the scalar core, arrays/maps, the array/string/map/range
 Phase 12.1/12.2/12.3: ✅ completed (`interface`/`trait` with default bodies, `class ... implements`, imported interfaces, and `extends`/`super`; see the sections above)
 Phase 7: ✅ completed (7a-7g: the register VM lowering, the freestanding ELF and PE images, the embedded runtime with every builtin it can back without the host, bare metal, and FFI in the hosted link mode -- scalars, `cstring`/`ptr`, a struct by value in both ABI classes, a callback with a struct parameter or return, and a C variadic, on Linux, macOS x86-64 and Windows; callback stubs are pooled in shared executable pages (7f.16); a struct in a variadic's fixed prefix is accepted by both engines, and a prefix that spills to the stack is rejected with a dedicated message, pinned by `tests/errors/variadic_prefix_spill.oskl`, BACKLOG §6 item 45)
 Phase 8: 🔶 in progress (JIT for the development VM, slices 1-8 done: integer and float/double leaf protos with constant folding, strength reduction, compare-branch fusion, web-based register allocation with copy coalescing, hot-call tiering, scalar module-global reads and integer `POW` with a constant exponent)
-Phase 10: 🔶 in progress (10.1, 10.2, 10.2b and 10.3a done: `oskelld`, `--linker own`, `--emit-object`, `-L`, `--link-object`, multi-object/`ar`, `-r`, `.data`/`.bss`, the common x86-64 ELF relocations, and the Windows COFF→PE32+ path with UCRT/kernel32 imports. 10.3b `-r` COFF, `.lib`, `args` and the `.pdata`/TLS rejection done, and 10.3d done for x86-64 (`-r`, ad-hoc signature and `LC_FUNCTION_STARTS`; ARM64 has the encoder, the container, the runtime prelude/entry, the scalar lowering with `print`, and functions and captures; collections/float remain); 10.5 closes the library object into a shared library through the host C compiler (`--emit-shared`; the own linker has no `ET_DYN` yet) and writes its C header (`--emit-header`))
+Phase 10: 🔶 in progress (10.1, 10.2, 10.2b and 10.3a done: `oskelld`, `--linker own`, `--emit-object`, `-L`, `--link-object`, multi-object/`ar`, `-r`, `.data`/`.bss`, the common x86-64 ELF relocations, and the Windows COFF→PE32+ path with UCRT/kernel32 imports. 10.3b `-r` COFF, `.lib`, `args` and the `.pdata`/TLS rejection done, and 10.3d done for x86-64 (`-r`, ad-hoc signature and `LC_FUNCTION_STARTS`). ARM64 has the encoder, the container, the runtime prelude/entry and the scalar lowering -- functions and captures, variadics, arrays, maps, string concatenation/ordering/indexing/slicing/iteration, the `str` builtins and the string methods `contains`/`startsWith`/`endsWith`/`indexOf`/`repeat`/`reversed`/`trim`/`trimStart`/`trimEnd`/`substr`/`chars` -- so what remains there is `split`/`lines`/`replace`/`replaceFirst`/`padStart`/`padEnd`/`upper`/`lower` (the last two need the Unicode case tables), a map key that is not a string (BACKLOG §6 item 50), the library data block and the Mach-O `-r` merge (item 28), and exposing the target on the CLI; 10.5 closes the library object into a shared library through the host C compiler (`--emit-shared`; the own linker has no `ET_DYN` yet) and writes its C header (`--emit-header`))
 Phase 13: ✅ completed (13.1: `asm fn` declaration, the target-neutral instruction list, the x86-64 mini-assembler, the VM trap, the WebAssembly rejection and the `.oskc` v9 round trip; 13.2 adds the 32-bit sub-registers, 13.3 the 16-bit and low-byte sub-registers, 13.4 the high-byte registers, 13.5 the XMM registers and scalar double arithmetic, 13.6 explicit memory widths, 13.7 floating-point parameters/returns and 13.8 struct/callback parameters plus a C variadic; labels/branches and indexed memory operands landed)
-Phase 14: ✅ completed (14.1 `std.mem` `Buffer`/`Span`/`CString` over the portable pointer builtins; 14.2 `Reader`/`Writer` cursors and the `f32`/`f64` bit-cast accessors; 14.3 borrowed pointers for C writes)
+Phase 14: ✅ completed (14.1 `std.mem` `Buffer`/`Span`/`CString` over the portable pointer builtins; 14.2 `Reader`/`Writer` cursors and the `f32`/`f64` bit-cast accessors; 14.3 borrowed pointers for C writes; 14.4-14.15 are the x86-64 backend's performance slices -- direct calls, scalar entry, indexed `for-in`, inline array store, the result carry, one allocation per concat chain, liveness, the method and field inline caches and the in-place field builder -- and are recorded under PHASE 14 below)
 Phase 15: ✅ completed (15.1 real OS threads, shared heap and global table, `std.thread` `Thread`/`Mutex`/`Channel`; 15.2a hosted AOT `start`/`join`/`isAlive`/`currentId`/`pause`/`yield`; 15.2b hosted AOT `Mutex`; 15.2c hosted AOT `Channel`; 15.3 `Atomic`/`Condition`/`RwLock`/`thread.scope`; freestanding/WASM reject the module cleanly)
-Post-1.0: 🔶 generics (type erasure), package manager (`oskelp`), local registry, UI backend, linter and dynamic FFI (`dlopen`/`dlsym`/`cfn`) landed; Cosmopolitan, network registry and embedded VM pending
+Post-1.0: 🔶 generics (type erasure), package manager (`oskelp`), local registry, UI backend, linter and dynamic FFI (`dlopen`/`dlsym`/`cfn`) landed; Cosmopolitan, hot reload, TLS, the network registry and the embedded VM pending
 
 2.0: ⬜ future (static with `@Dynamic`)
 
@@ -3514,9 +3525,10 @@ machine code. The VM and WebAssembly never execute a body.
   `asm` keyword, `AsmStmt` carries the signature and the instruction list, and
   the parser accepts the same `(name: type, ...): ret` signature as `fn`.
   `Compiler::compileAsmSignature` records the function in `nativeSigs_` and in
-  the proto's `asmFns`, so a call type-checks like a `native fn` call; the
-  compiler rejects a `float`/`double`/`struct` parameter or return, a callback
-  parameter and a C variadic, because the body's ABI is the scalar GPR path;
+  the proto's `asmFns`, so a call type-checks like a `native fn` call; at this
+  slice the compiler rejects a `float`/`double`/`struct` parameter or return, a
+  callback parameter and a C variadic, because the body's ABI is the scalar GPR
+  path (13.7 and 13.8 lift that restriction);
   `ptr`/`cstring` travel as the raw address, and a `void` return is allowed.
   `.oskc` is version 5 and serializes the bodies; `oskelc` and `oskel build`
   reach the same assembler from either a source file or an image.
@@ -3714,6 +3726,35 @@ three lowerings.
   `tests/native_build_mem.oskl` (AOT and WASM parity) and
   `tests/native_build_mem_ptr_at.oskl` (a hosted `memset` writes through the
   borrowed address and the buffer sees the bytes).
+
+#### The AOT performance slices (14.4–14.15)
+
+The `14.x` numbering is shared by two plans: the `std.mem` library slices above
+(14.1–14.3) and the x86-64 backend's performance slices, which continue here.
+This file never carried the full text of 14.4–14.11, so they are summarised in
+one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
+14.10 on, the entries below are the record.
+
+- **14.4 (done) — direct calls.** A `CALL` whose callee is a top-level function
+  the chunk assigns exactly once no longer goes through `oskel_call`: the
+  lowering calls the known entry with its own convention. The analysis counts
+  `SETGLOBAL` writes across every proto, so a reassigned global, a function
+  held in a local and a value that is not a function keep the generic dispatch
+  (`tests/native_build_direct_call.oskl`).
+- **14.5 (done) — scalar function entry.** A signature that is all `int` enters
+  the body with its arguments in registers instead of the boxed argument
+  window, and the prologue stops reloading a parameter it already has
+  (`tests/native_build_scalar_entry.oskl`). A `double` entry was measured and
+  deliberately not added: it sits inside the backend's placement noise.
+- **14.7 (done) — indexed `for-in` over an array.** `for x in xs` walks the
+  array by index instead of calling the iteration helper on every turn.
+- **14.8 (done) — inline array store and `push`.** `xs[i] = v` and `xs.push(v)`
+  write the item in place instead of re-entering the runtime for each store.
+- **14.9 (done) — the remaining gap measured.** No optimisation: the slice
+  established where the time goes (virtual-register-file copies around the
+  store, not dispatch) and that a promoted parameter alone regresses, which is
+  what the next slices were designed against.
+
 - **14.10 (done) — one allocation per `a + b + c`.** The compiler lowers a
   concatenation left to right and in place, so `a + b + c` is two `ADD`s whose
   first result is an intermediate string that is copied once more and then
@@ -3748,6 +3789,13 @@ three lowerings.
   Test: `tests/native_build_concat_chain.oskl` (three- and five-part chains, a
   chain in a loop and in a function, and the `int`/array/field shapes that must
   fall back), compared with the VM byte for byte.
+
+- **14.11 (done) — the arithmetic result stays in `rdi:rsi`.** The fast path of
+  `ADD`/`SUB`/`MUL` no longer moves its result out to `rax:rdx` for the store to
+  move back, and `lowerInstruction` carries the slot across the instructions
+  whose emission leaves the pair alone, so a consumer that reads it as its left
+  operand skips its two loads. A jump target drops the carry; `SETGLOBAL` is not
+  transparent because it stages its value in `rsi`.
 
 - **14.12 (done) — the liveness analysis the register allocation reads.**
   `include/native/liveness.h` (`computeLiveness`) is a backward dataflow to a

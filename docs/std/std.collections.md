@@ -17,7 +17,10 @@ imported directly and binds the class itself (docs/language.md §18.6):
   import std.collections.Stack;
   import std.collections.Queue;
   import std.collections.Deque;
+  import std.collections.ArrayList;
   import std.collections.Set;
+  import std.collections.HashSet;
+  import std.collections.LinkedHashSet;
   import std.collections.Bag;
   import std.collections.PriorityQueue;
   import std.collections.LruCache;
@@ -25,6 +28,8 @@ imported directly and binds the class itself (docs/language.md §18.6):
   import std.collections.LinkedList;
   import std.collections.SortedSet;
   import std.collections.TreeSet;
+  import std.collections.HashMap;
+  import std.collections.LinkedHashMap;
   import std.collections.SortedMap;
   import std.collections.TreeMap;
   import std.collections.SortedBag;
@@ -248,7 +253,19 @@ let
 
 let
 
+### `ArrayList`
+
+let
+
 ### `Set`
+
+let
+
+### `HashSet`
+
+let
+
+### `LinkedHashSet`
 
 let
 
@@ -277,6 +294,14 @@ let
 let
 
 ### `TreeSet`
+
+let
+
+### `HashMap`
+
+let
+
+### `LinkedHashMap`
 
 let
 
