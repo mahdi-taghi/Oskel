@@ -74,6 +74,26 @@ Returns the last index of `value`, or `-1`.
 
 True when `value` is present.
 
+#### `containsAll(values: array): bool`
+
+True when every element of `values` is present.
+
+#### `removeIf(f: function): ArrayList`
+
+Removes every element for which `f(element)` is true and returns the list.
+
+#### `retainAll(values: array): ArrayList`
+
+Keeps only the elements present in `values` and returns the list.
+
+#### `removeAll(values: array): ArrayList`
+
+Removes every element present in `values` and returns the list.
+
+#### `equals(other: any): bool`
+
+True when `other` is an `ArrayList` with structurally equal elements.
+
 #### `first(): any`
 
 Returns the first element; panics when the list is empty.

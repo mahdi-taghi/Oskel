@@ -21,6 +21,10 @@ fn main(): void {
   map.clear();
   print(map.size(), map.isEmpty());
 
+  let alias = concurrent.ConcurrentHashMap();
+  alias.put("k", 1);
+  print(alias.get("k"), type(alias), alias.size());
+
   let workers = [];
   var i = 0;
   while (i < 4) {

@@ -16,12 +16,21 @@
  * different keys. Only scalar keys are accepted; a container or class instance
  * raises a runtime error. Values may be any value, including `nil`.
  *
+ * Besides `put`/`get`/`remove`, the map exposes the `Map` update surface:
+ * `getOrDefault`, `computeIfAbsent`, `computeIfPresent`, `compute`, `merge`
+ * and `replaceAll`. `computeIfAbsent` does not create a mapping for a `nil`
+ * result, and `computeIfPresent`/`compute`/`merge` treat `nil` as a removal,
+ * which is why `put` remains the way to store an explicit `nil`. `keySet`
+ * answers a `HashSet`, `entrySet` an array of `[key, value]` pairs, and
+ * `forEach` is the chainable spelling of `each`.
+ *
  * The index is a native map from the encoded key to its slot. Removed slots
  * become tombstones and are compacted when they outnumber the live entries, so
  * a long-lived map does not grow without bound. Iteration follows insertion
  * order as an implementation detail; `LinkedHashMap` is the class that
  * guarantees it.
  */
+import std.collections.HashSet as HashSet;
 import std.collections.key as keycodec;
 
 /** A hash map with type-tagged scalar keys. */
@@ -113,6 +122,86 @@ class HashMap {
     return true;
   }
 
+  /** Stores `f(key)` when `key` is absent and returns the current value. */
+  fn computeIfAbsent(key: any, f: function): any {
+    let slot = self._slot(key);
+    if (slot != nil) {
+      return self._values[slot];
+    }
+    let value = f(key);
+    if (value != nil) {
+      self.put(key, value);
+    }
+    return value;
+  }
+
+  /** Applies `f(key, old)` when present; a `nil` result removes the key. */
+  fn computeIfPresent(key: any, f: function): any {
+    let slot = self._slot(key);
+    if (slot == nil) {
+      return nil;
+    }
+    let value = f(key, self._values[slot]);
+    if (value == nil) {
+      self.remove(key);
+      return nil;
+    }
+    self._values[slot] = value;
+    return value;
+  }
+
+  /** Applies `f(key, old)` for an absent (`nil`) or present key; `nil` removes. */
+  fn compute(key: any, f: function): any {
+    let slot = self._slot(key);
+    var old = nil;
+    if (slot != nil) {
+      old = self._values[slot];
+    }
+    let value = f(key, old);
+    if (value == nil) {
+      if (slot != nil) {
+        self.remove(key);
+      }
+      return nil;
+    }
+    self.put(key, value);
+    return value;
+  }
+
+  /** Merges `value` into `key` with `f(old, value)`; `nil` removes the key. */
+  fn merge(key: any, value: any, f: function): any {
+    let slot = self._slot(key);
+    if (value == nil) {
+      if (slot != nil) {
+        self.remove(key);
+      }
+      return nil;
+    }
+    if (slot == nil) {
+      self.put(key, value);
+      return value;
+    }
+    let merged = f(self._values[slot], value);
+    if (merged == nil) {
+      self.remove(key);
+      return nil;
+    }
+    self._values[slot] = merged;
+    return merged;
+  }
+
+  /** Replaces every value with `f(key, value)` and returns the map. */
+  fn replaceAll(f: function): HashMap {
+    var i = 0;
+    while (i < len(self._keys)) {
+      if (self._used[i]) {
+        self._values[i] = f(self._keys[i], self._values[i]);
+      }
+      i = i + 1;
+    }
+    return self;
+  }
+
   /** Copies every entry of `other` into this map and returns the map. */
   fn putAll(other: any): HashMap {
     for entry in other.entries() {
@@ -137,6 +226,11 @@ class HashMap {
       return fallback;
     }
     return self._values[slot];
+  }
+
+  /** Alias of `getOr`, for callers used to `Map.getOrDefault`. */
+  fn getOrDefault(key: any, fallback: any): any {
+    return self.getOr(key, fallback);
   }
 
   /** True when `key` is present. */
@@ -218,6 +312,20 @@ class HashMap {
     return out;
   }
 
+  /** Alias of `entries`, for callers used to `Map.entrySet`. */
+  fn entrySet(): array {
+    return self.entries();
+  }
+
+  /** Returns the keys as a `HashSet`; the map is unchanged. */
+  fn keySet(): HashSet {
+    let out = HashSet();
+    for key in self.keys() {
+      out.add(key);
+    }
+    return out;
+  }
+
   /** Calls `f(key, value)` for every entry. */
   fn each(f: function): HashMap {
     var i = 0;
@@ -228,6 +336,11 @@ class HashMap {
       i = i + 1;
     }
     return self;
+  }
+
+  /** Alias of `each`, for callers used to `Map.forEach`. */
+  fn forEach(f: function): HashMap {
+    return self.each(f);
   }
 
   /** Returns how many entries the map holds. */
