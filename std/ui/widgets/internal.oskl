@@ -40,6 +40,13 @@ fn max(a: any, b: any): any {
   return b;
 }
 
+fn min(a: any, b: any): any {
+  if (a < b) {
+    return a;
+  }
+  return b;
+}
+
 // Passes the clipping ancestor's visible range down to a child. A container
 // that does not clip propagates its own range unchanged; the root carries
 // `0, 0`, which clears a stale range from an earlier placement.
@@ -387,6 +394,96 @@ color: int, content: string, size: int, radius: int): void {
     family: defaultFamily,
     fontFile: defaultFile,
   };
+}
+
+// A stroked line: the icon vocabulary is built from these segments, so a
+// renderer needs one primitive instead of a glyph font or an image asset.
+fn pushLine(out: array, x1: int, y1: int, x2: int, y2: int, color: int, width: int): void {
+  push(out, "line", x1, y1, x2, y2, color, "", width);
+}
+
+// True when `name` is one of the vector icons `icon` draws.
+fn isIcon(name: string): bool {
+  return name == "chevron-right" || name == "chevron-left" ||
+  name == "chevron-down" || name == "chevron-up" || name == "check" ||
+  name == "plus" || name == "minus" || name == "x" ||
+  name == "arrow-left" || name == "arrow-right" ||
+  name == "chevrons-left" || name == "chevrons-right" || name == "file";
+}
+
+// Draws a named vector icon inside the `size` square at `x, y`. The geometry
+// is deliberately simple: chevrons, checks, plus/minus, crosses and arrows.
+fn icon(out: array, name: string, x: int, y: int, size: int, color: int): void {
+  let stroke = max(1, size / 6);
+  let a = x + max(2, size / 5);
+  let b = x + size / 2;
+  let c = x + size - max(2, size / 5);
+  let d = y + max(2, size / 5);
+  let e = y + size / 2;
+  let f = y + size - max(2, size / 5);
+  if (name == "chevron-right") {
+    pushLine(out, a, d, b, e, color, stroke);
+    pushLine(out, b, e, a, f, color, stroke);
+  } else if (name == "chevron-left") {
+    pushLine(out, c, d, b, e, color, stroke);
+    pushLine(out, b, e, c, f, color, stroke);
+  } else if (name == "chevron-down") {
+    pushLine(out, a, d, b, f, color, stroke);
+    pushLine(out, b, f, c, d, color, stroke);
+  } else if (name == "chevron-up") {
+    pushLine(out, a, f, b, d, color, stroke);
+    pushLine(out, b, d, c, f, color, stroke);
+  } else if (name == "check") {
+    pushLine(out, a, e, b, f, color, stroke);
+    pushLine(out, b, f, c, d, color, stroke);
+  } else if (name == "plus") {
+    pushLine(out, a, e, c, e, color, stroke);
+    pushLine(out, b, d, b, f, color, stroke);
+  } else if (name == "minus") {
+    pushLine(out, a, e, c, e, color, stroke);
+  } else if (name == "x") {
+    pushLine(out, a, d, c, f, color, stroke);
+    pushLine(out, c, d, a, f, color, stroke);
+  } else if (name == "arrow-left") {
+    pushLine(out, c, e, a, e, color, stroke);
+    pushLine(out, a, e, b, d, color, stroke);
+    pushLine(out, a, e, b, f, color, stroke);
+  } else if (name == "arrow-right") {
+    pushLine(out, a, e, c, e, color, stroke);
+    pushLine(out, c, e, b, d, color, stroke);
+    pushLine(out, c, e, b, f, color, stroke);
+  } else if (name == "chevrons-right") {
+    pushLine(out, a, d, b, e, color, stroke);
+    pushLine(out, b, e, a, f, color, stroke);
+    pushLine(out, b, d, c, e, color, stroke);
+    pushLine(out, c, e, b, f, color, stroke);
+  } else if (name == "chevrons-left") {
+    pushLine(out, c, d, b, e, color, stroke);
+    pushLine(out, b, e, c, f, color, stroke);
+    pushLine(out, b, d, a, e, color, stroke);
+    pushLine(out, a, e, b, f, color, stroke);
+  } else if (name == "file") {
+    pushLine(out, a, d, c, d, color, stroke);
+    pushLine(out, c, d, c, f, color, stroke);
+    pushLine(out, c, f, a, f, color, stroke);
+    pushLine(out, a, f, a, d, color, stroke);
+    pushLine(out, a + 2, d + 3, c - 2, d + 3, color, stroke);
+    pushLine(out, a + 2, d + 6, c - 2, d + 6, color, stroke);
+  }
+}
+
+// A check box: a one-pixel outline plus a check when `checked`.
+fn checkBox(out: array, x: int, y: int, size: int, color: int, checked: bool): void {
+  let edge = max(1, size / 10);
+  let right = x + size;
+  let bottom = y + size;
+  pushLine(out, x, y, right, y, color, edge);
+  pushLine(out, right, y, right, bottom, color, edge);
+  pushLine(out, right, bottom, x, bottom, color, edge);
+  pushLine(out, x, bottom, x, y, color, edge);
+  if (checked) {
+    icon(out, "check", x + 2, y + 2, size - 4, color);
+  }
 }
 
 // Container kinds that hold an array of children. `RadioGroup` and `FormField`

@@ -248,12 +248,12 @@ class Calendar extends Component implements contracts.Interactive {
     self.y + self.padding + int((self.headerHeight + self.size) / 2),
     self.w - self.padding * 2 - 56, self.size, self.headerColor, title,
     self.size);
-    internal.push(out, "text", self.x + self.padding,
-    self.y + self.padding + int((self.headerHeight + self.size) / 2),
-    24, self.size, self.mutedColor, "<", self.size);
-    internal.push(out, "text", self.x + self.w - self.padding - 16,
-    self.y + self.padding + int((self.headerHeight + self.size) / 2),
-    24, self.size, self.mutedColor, ">", self.size);
+    internal.icon(out, "chevron-left", self.x + self.padding,
+    self.y + self.padding + int((self.headerHeight - 12) / 2), 12,
+    self.mutedColor);
+    internal.icon(out, "chevron-right", self.x + self.w - self.padding - 12,
+    self.y + self.padding + int((self.headerHeight - 12) / 2), 12,
+    self.mutedColor);
     var i = 0;
     while (i < 7) {
       let textWidth = self.measureFn == nil ? 0 :

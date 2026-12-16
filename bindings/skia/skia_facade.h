@@ -166,6 +166,18 @@ inline sk_sp<SkImage> loadImage(const char* path) {
   return SkImages::DeferredFromEncodedData(data);
 }
 
+inline void setStroke(SkPaint* paint, float width) {
+  paint->setStyle(SkPaint::kStroke_Style);
+  paint->setStrokeWidth(width);
+  paint->setStrokeCap(SkPaint::kRound_Cap);
+  paint->setStrokeJoin(SkPaint::kRound_Join);
+}
+
+inline void drawLine(SkCanvas* canvas, float x1, float y1, float x2, float y2,
+                     const SkPaint& paint) {
+  canvas->drawLine(x1, y1, x2, y2, paint);
+}
+
 inline void drawImage(SkCanvas* canvas, SkImage* image, float x, float y, float w, float h,
                       const SkPaint& paint) {
   if (canvas == nullptr || image == nullptr || w <= 0.0f || h <= 0.0f) {

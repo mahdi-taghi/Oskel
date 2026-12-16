@@ -6,10 +6,10 @@
 
 ### `Icon`
 
-A single glyph rendered with the same text primitive as `Text`. The widget
-is display-only and takes no focus; `withSize` and `withColor` adjust it.
-A renderer with an icon font can use the glyph as-is, and a caller without
-one can use an emoji or a character from the host font.
+A single glyph or vector icon. A name `internal.icon` knows (`check`,
+`chevron-right`, `plus`, `x`, ...) draws as stroked lines; any other text is
+rendered with the `Text` primitive. The widget is display-only and takes no
+focus; `withSize` and `withColor` adjust it.
 
 **Fields**
 
