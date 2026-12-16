@@ -464,8 +464,12 @@ class Table extends List {
   /** Measures the widget within `maxWidth` using `measure` for text. */
   fn measure(maxWidth: int, measure: function): array {
     self._measureFn = measure;
+    var verticalPadding = self.padding * 2;
+    if (self.stickyHeader) {
+      verticalPadding = self.padding;
+    }
     return [self.preferredWidth,
-    self.padding * 2 + self._headerSize() +
+    verticalPadding + self._headerSize() +
     self._itemCount() * self.rowHeight];
   }
 
@@ -590,8 +594,15 @@ class Table extends List {
     return width;
   }
 
+  fn _contentTop(): int {
+    if (self.stickyHeader) {
+      return self.y;
+    }
+    return self.y + self.padding;
+  }
+
   fn _headerTop(): int {
-    let top = self.y + self.padding;
+    let top = self._contentTop();
     if (!self.stickyHeader || self.visibleH <= 0) {
       return top;
     }
@@ -653,7 +664,7 @@ class Table extends List {
       cellX = cellX + widths[column];
       column = column + 1;
     }
-    let rowY = self.y + self.padding + self._headerSize() +
+    let rowY = self._contentTop() + self._headerSize() +
     self.editRow * self.rowHeight;
     let textX = self._textX(cellX, widths[self.editColumn], self.editValue,
     self.editColumn);
@@ -731,7 +742,7 @@ class Table extends List {
     if (self.rowHeight < 1 || self._inHeader(y)) {
       return -1;
     }
-    let top = self.y + self.padding + self._headerSize();
+    let top = self._contentTop() + self._headerSize();
     if (y < top) {
       return -1;
     }
@@ -748,7 +759,8 @@ class Table extends List {
       return false;
     }
     var rows = 1;
-    let usable = self.h - self.padding * 2 - self._headerSize();
+    let usable = self.h - self.padding - self._headerSize() -
+    (self._contentTop() - self.y);
     if (self.rowHeight > 0 && usable >= self.rowHeight) {
       rows = int(usable / self.rowHeight);
     }
@@ -805,7 +817,7 @@ class Table extends List {
       widths = self._computeWidths(self.w - self.padding * 2);
     }
     let headerSize = self._headerSize();
-    let contentHeaderY = self.y + self.padding;
+    let contentHeaderY = self._contentTop();
     let headerY = self._headerTop();
     if (headerY == contentHeaderY) {
       self._collectHeader(out, headerY, widths);
@@ -892,8 +904,9 @@ class Table extends List {
       var column = 0;
       while (column < len(widths) - 1) {
         dividerX = dividerX + widths[column];
-        internal.push(out, "rect", dividerX, self.y + self.padding, 1,
-        self.h - self.padding * 2, self.resizeColor, "", 0);
+        internal.push(out, "rect", dividerX, self._contentTop(), 1,
+        self.h - self.padding - (self._contentTop() - self.y),
+        self.resizeColor, "", 0);
         column = column + 1;
       }
     }

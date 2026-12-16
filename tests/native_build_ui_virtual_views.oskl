@@ -71,12 +71,13 @@ let stickyRoot = ui.Window("Sticky table", 240, 100, stickyScroll);
 ui.layout(stickyRoot, 240, 100);
 let stickyTop = findText(ui.commands(sticky), "Name");
 assert(stickyTop != nil);
-assertEq(stickyTop.y, sticky.y + sticky.padding +
+assertEq(stickyTop.y, sticky.y +
 int((sticky.headerHeight + sticky.size) / 2));
 assert(stickyScroll.scrollTo(200));
 ui.layout(stickyRoot, 240, 100);
 let stickyHeader = findText(ui.commands(stickyRoot), "Name");
 assert(stickyHeader != nil);
+assertEq(stickyHeader.y, stickyTop.y);
 assert(stickyHeader.y >= sticky.visibleY);
 assert(stickyHeader.y < sticky.visibleY + sticky.headerHeight);
 assert(ui.pointerDown(stickyRoot, 20, sticky.visibleY + 10));
