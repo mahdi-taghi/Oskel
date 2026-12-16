@@ -28,7 +28,7 @@ fn tableRow(index: int): array {
 
 // A 100 000-row table whose cells are built only for the visible rows.
 let table = ui.Table(["Name", "Value"], [])
-  .withRowBuilder(100000, tableRow).withRowHeight(20).withSelectable(nil);
+.withRowBuilder(100000, tableRow).withRowHeight(20).withSelectable(nil);
 let tableScroll = ui.Scroll(100, table);
 let tableRoot = ui.Window("Virtual table", 260, 100, tableScroll);
 ui.layout(tableRoot, 260, 100);
@@ -49,10 +49,10 @@ for command in tableBottom {
 }
 assert(foundLastRow);
 
-// A large flat tree paints only its visible rows inside the Scroll. The tree
-// still flattens its nodes, but the display list is bounded by the viewport.
+// A large flat tree paints only its visible rows inside the Scroll, and its
+// row accessors walk the tree without materializing the visible row list.
 let nodes = [];
-for index in range(0, 1000) {
+for index in range(0, 100000) {
   nodes[len(nodes)] = { label: "N" + str(index) };
 }
 let tree = ui.TreeView(nodes, nil).withRowHeight(20);
@@ -62,16 +62,47 @@ ui.layout(treeRoot, 220, 100);
 let treeTexts = countTexts(ui.commands(treeRoot));
 assert(treeTexts > 0);
 assert(treeTexts <= 8);
+assert(tree.visibleCount() == 100000);
 
 assert(treeScroll.scrollTo(treeScroll.maxOffset()));
 ui.layout(treeRoot, 220, 100);
 let treeBottom = ui.commands(treeRoot);
 var foundLastNode = false;
 for command in treeBottom {
-  if (command.kind == "text" && command.text == "N999") {
+  if (command.kind == "text" && command.text == "N99999") {
     foundLastNode = true;
   }
 }
 assert(foundLastNode);
+
+// Selecting and reading a deep row does not depend on the rows above it.
+assert(tree.select(99999));
+assert(tree.selectedNode()["label"] == "N99999");
+
+// An expanded branch counts and paints only its visible rows too.
+let children = [];
+for index in range(0, 20000) {
+  children[len(children)] = { label: "C" + str(index) };
+}
+let nestedNodes = [{ label: "root", children: children, expanded: true }];
+let nested = ui.TreeView(nestedNodes, nil).withRowHeight(20);
+let nestedScroll = ui.Scroll(100, nested);
+let nestedRoot = ui.Window("Virtual branch", 220, 100, nestedScroll);
+ui.layout(nestedRoot, 220, 100);
+assert(nested.visibleCount() == 20001);
+assert(countTexts(ui.commands(nestedRoot)) <= 8);
+assert(nested.select(20000));
+assert(nested.selectedNode()["label"] == "C19999");
+
+// Collapsing the branch drops every child from the count and the painting.
+assert(nested.select(0));
+assert(nested.collapse());
+assert(nested.visibleCount() == 1);
+ui.layout(nestedRoot, 220, 100);
+let collapsedTexts = countTexts(ui.commands(nestedRoot));
+assert(collapsedTexts > 0);
+assert(collapsedTexts <= 2);
+assert(nested.expand());
+assert(nested.visibleCount() == 20001);
 
 print("table " + str(tableBuilt) + " tree " + str(treeTexts));
