@@ -14,8 +14,11 @@
  * imported directly and binds the class itself (docs/language.md §18.6):
  *
  *   import std.collections.Stack;
+ *   import std.collections.LinkedStack;
  *   import std.collections.Queue;
+ *   import std.collections.LinkedQueue;
  *   import std.collections.Deque;
+ *   import std.collections.ArrayDeque;
  *   import std.collections.ArrayList;
  *   import std.collections.Set;
  *   import std.collections.HashSet;
@@ -69,8 +72,11 @@
  * runtime error.
  */
 import std.collections.Stack as _Stack;
+import std.collections.LinkedStack as _LinkedStack;
 import std.collections.Queue as _Queue;
+import std.collections.LinkedQueue as _LinkedQueue;
 import std.collections.Deque as _Deque;
+import std.collections.ArrayDeque as _ArrayDeque;
 import std.collections.ArrayList as _ArrayList;
 import std.collections.Set as _Set;
 import std.collections.HashSet as _HashSet;
@@ -96,8 +102,11 @@ import std.collections.Graph as _Graph;
 import std.collections.Digraph as _Digraph;
 
 let Stack = _Stack;
+let LinkedStack = _LinkedStack;
 let Queue = _Queue;
+let LinkedQueue = _LinkedQueue;
 let Deque = _Deque;
+let ArrayDeque = _ArrayDeque;
 let ArrayList = _ArrayList;
 let Set = _Set;
 let HashSet = _HashSet;

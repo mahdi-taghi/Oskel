@@ -117,6 +117,78 @@ bool analyzeFieldBuilder(const Bytecode& proto, FieldBuilderShape& out) {
   return true;
 }
 
+namespace {
+// The constant a `GETGLOBAL` or a `LOADK` names, or empty when the instruction
+// is not one of those or its operand is not a string.
+std::string stringConstantAt(const Bytecode& proto, const Instruction& in) {
+  if (in.op != OpCode::GETGLOBAL && in.op != OpCode::LOADK) return std::string{};
+  if (in.b < 0 || static_cast<std::size_t>(in.b) >= proto.constants.size()) return std::string{};
+  const Value& value = proto.constants[static_cast<std::size_t>(in.b)];
+  return value.isStr() ? value.asStr() : std::string{};
+}
+}  // namespace
+
+bool analyzeConstructor(const Bytecode& proto, const Bytecode& chunk,
+                        const std::unordered_set<std::size_t>& jumpTargets, ConstructorShape& out) {
+  out = ConstructorShape{};
+  // A class name, not a synthesized `$` helper, and no captures: a constructor
+  // is a module-level proto the parser generated.
+  if (proto.name.empty() || proto.name[0] == '$') return false;
+  if (proto.variadic || !proto.upvalues.empty()) return false;
+  // A constructor's body opens with one `DECLLOCAL` per `init` parameter, so
+  // the prologue starts after them.
+  std::size_t base = 0;
+  while (base < proto.code.size() && proto.code[base].op == OpCode::DECLLOCAL) ++base;
+  if (base != static_cast<std::size_t>(proto.numParams)) return false;
+  if (proto.code.size() < base + 12) return false;
+  for (std::size_t i = 0; i < base + 12; ++i) {
+    if (jumpTargets.count(i) != 0) return false;  // control can enter the prologue
+  }
+  const std::vector<Instruction>& code = proto.code;
+  const std::string fieldsName = std::string(kFieldsPrefix) + proto.name;
+  const std::string methodsName = std::string(kBuilderPrefix) + proto.name;
+  if (stringConstantAt(proto, code[base + 0]) != fieldsName) return false;
+  if (code[base + 1].op != OpCode::CALL || code[base + 1].a != code[base + 0].a ||
+      code[base + 1].b != 0) {
+    return false;
+  }
+  if (code[base + 2].op != OpCode::DECLLOCAL) return false;
+  if (stringConstantAt(proto, code[base + 3]) != methodsName) return false;
+  if (code[base + 4].op != OpCode::GETLOCAL) return false;
+  if (code[base + 5].op != OpCode::CALL || code[base + 5].a != code[base + 3].a ||
+      code[base + 5].b != 1) {
+    return false;
+  }
+  if (code[base + 6].op != OpCode::DECLLOCAL) return false;
+  if (stringConstantAt(proto, code[base + 7]) != "$setClass") return false;
+  if (code[base + 8].op != OpCode::GETLOCAL) return false;
+  if (stringConstantAt(proto, code[base + 9]) != proto.name) return false;
+  if (code[base + 10].op != OpCode::GETLOCAL) return false;
+  if (code[base + 11].op != OpCode::CALL || code[base + 11].a != code[base + 7].a ||
+      code[base + 11].b != 3) {
+    return false;
+  }
+
+  // The field map is only a list of constant pairs when the class has no
+  // parent: a child's builder calls the parent's first.
+  for (const std::shared_ptr<Bytecode>& child : chunk.children) {
+    if (!child || child->name != fieldsName) continue;
+    FieldBuilderShape fields;
+    if (!analyzeFieldBuilder(*child, fields)) return false;
+    if (fields.className != proto.name) return false;
+    out.fieldsBuilder = child.get();
+    out.fields = std::move(fields);
+    break;
+  }
+  if (out.fieldsBuilder == nullptr) return false;
+  out.bodyStart = base;
+  out.setClassIndex = base + 11;
+  out.selfRegister = code[base + 8].a;
+  out.nameRegister = code[base + 9].a;
+  out.methodsRegister = code[base + 10].a;
+  return true;
+}
+
 bool analyzeMethodBuilder(const Bytecode& proto, MethodTableShape& out) {
   out = MethodTableShape{};
   if (proto.name.rfind(kBuilderPrefix, 0) != 0) return false;

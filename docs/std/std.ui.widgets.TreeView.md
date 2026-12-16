@@ -13,10 +13,10 @@ keys move the selection while the tree has focus; Right expands the selected
 branch and Left collapses it. `onSelect` receives the selected node map.
 Selected and hovered rows paint a background rectangle, and the rows are text
 commands, so a tree works inside a `Scroll` without a backend change. Inside
-a `Scroll` only the rows in the visible range are painted, so a large tree
-keeps a display list bounded by the viewport (its nodes are still flattened).
-`withDraggable` moves a node onto a branch or after a leaf; `withRenamable`
-edits the selected label in place.
+a `Scroll` only the rows in the visible range are built and painted, so a
+large tree keeps both its display list and its row allocations bounded by
+the viewport. `withDraggable` moves a node onto a branch or after a leaf;
+`withRenamable` edits the selected label in place.
 
 **Fields**
 

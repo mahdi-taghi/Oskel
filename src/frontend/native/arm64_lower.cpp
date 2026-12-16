@@ -5243,7 +5243,7 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
           } else if (name == "trim" || name == "trimStart" || name == "trimEnd") {
             e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
             const std::uint32_t side = name == "trim" ? 0u : (name == "trimStart" ? 1u : 2u);
-            e.movz(1, side);
+            e.movz(1, static_cast<std::uint16_t>(side));
             e.bl(rt.strTrim);
             emitStore(e, ins.a, 0, 1);
             e.b(done);

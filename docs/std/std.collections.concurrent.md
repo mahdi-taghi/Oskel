@@ -5,6 +5,7 @@
   import std.collections.concurrent as concurrent;
 
   let m = concurrent.ConcurrentMap();
+  let h = concurrent.ConcurrentHashMap();
   let q = concurrent.BlockingQueue(16);
 
 It is deliberately separate from `std.collections`: these classes import
@@ -19,6 +20,12 @@ program that only needs the portable collections keeps importing
 let
 
 A mutex-protected map.
+
+### `ConcurrentHashMap`
+
+let
+
+The conventional `ConcurrentHashMap` spelling of `ConcurrentMap`.
 
 ### `BlockingQueue`
 

@@ -15,8 +15,11 @@ The **collection classes** live in their own PascalCase modules, so each is
 imported directly and binds the class itself (docs/language.md §18.6):
 
   import std.collections.Stack;
+  import std.collections.LinkedStack;
   import std.collections.Queue;
+  import std.collections.LinkedQueue;
   import std.collections.Deque;
+  import std.collections.ArrayDeque;
   import std.collections.ArrayList;
   import std.collections.Set;
   import std.collections.HashSet;
@@ -245,11 +248,23 @@ Sorts a copy in ascending order.
 
 let
 
+### `LinkedStack`
+
+let
+
 ### `Queue`
 
 let
 
+### `LinkedQueue`
+
+let
+
 ### `Deque`
+
+let
+
+### `ArrayDeque`
 
 let
 
