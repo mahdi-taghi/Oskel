@@ -6545,6 +6545,13 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
       firstInstruction = fieldBuilder.end;
       ++instanceBuilds;
     }
+    // PHASE 14.17: a constructor's prologue builds its map in place and writes
+    // the class identity with two stores, instead of calling the field builder
+    // and `$setClass`. The map lands in the register the builder's `CALL` would
+    // have written, so the `DECLLOCAL` that follows still binds `self`.
+    ConstructorShape constructor;
+    const bool fusedConstructor =
+        firstInstruction == 0 && analyzeConstructor(fn, proto, jumpTargets, constructor);
     for (std::size_t i = firstInstruction; i < fn.code.size(); ++i) {
       const PromotedLoop* entering = promotedLoopEntering(promoted, i);
       const PromotedLoop* leaving = promotedLoopLeaving(promoted, i);
@@ -6605,6 +6612,34 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
       }
       if (fnFolded.skip[i] != 0) {
         continue;  // the carry survives, see the root chunk
+      }
+      if (fusedConstructor && i == constructor.bodyStart) {
+        // The builder's call becomes the map, built in place in the register the
+        // `CALL` would have written, so the `DECLLOCAL` that follows still binds
+        // `self`. The parameter bindings above it ran normally.
+        FieldBuilderShape fill = constructor.fields;
+        fill.tableRegister = fn.code[constructor.bodyStart + 1].a;
+        emitFieldBuilderBody(cg, *constructor.fieldsBuilder, fill, rt, stringConstants);
+        ++instanceBuilds;
+        i = constructor.bodyStart + 1;  // the `++i` lands after the `CALL`
+        carrySlot = -1;
+        continue;
+      }
+      if (fusedConstructor && i == constructor.setClassIndex) {
+        // `$setClass(self, "Name", $methods)` with its three arguments already
+        // in registers: the builtin's whole body is these two stores.
+        // The register plan may hold a payload in a physical register, so the
+        // slot is brought up to date before it is read.
+        materializeValue(cg, constructor.selfRegister);
+        materializeValue(cg, constructor.nameRegister);
+        materializeValue(cg, constructor.methodsRegister);
+        loadSlotRaw(cg, constructor.selfRegister, X64Reg::R10, X64Reg::R11);
+        loadSlotRaw(cg, constructor.nameRegister, X64Reg::R8, X64Reg::R9);
+        loadSlotRaw(cg, constructor.methodsRegister, X64Reg::R8, X64Reg::Rcx);
+        cg.movToMem(X64Reg::R11, static_cast<std::int64_t>(kAotMapClassNameOffset), X64Reg::R9);
+        cg.movToMem(X64Reg::R11, static_cast<std::int64_t>(kAotMapMethodsOffset), X64Reg::Rcx);
+        carrySlot = -1;
+        continue;
       }
       lowerInstruction(i, fn.code[i], fn, cg, labels, rt, globals, frame, protoEntry, displayOf,
                        stringConstants, fnChecked, lastPublishedLine, lastPublishedCol,

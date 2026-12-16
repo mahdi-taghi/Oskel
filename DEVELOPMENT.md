@@ -3895,6 +3895,34 @@ one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
   `length`). Measured on the same three rows (median of 5 runs of the whole
   process): `fields` 8.4 -> 3.7 ms, `classes` 47.0 -> 30.3 ms and
   `classes-shared` 41.2 -> 27.2 ms, checksums identical.
+- **14.17 (done) — a constructor's boilerplate stops being calls.** A class
+  constructor is four calls per instance -- the field builder, the method-table
+  builder, `$setClass` and `init` -- and two of them exist only because the
+  parser emitted them: `$setClass`'s whole body is an arity check and two
+  stores, and the field builder's map is a list of constant pairs 14.15 already
+  knows how to fill in place. `analyzeConstructor` matches the prologue the
+  desugaring emits (`$class$fields$Name()`, `$class$methods$Name(self)`,
+  `$setClass(self, "Name", $methods)`, behind one `DECLLOCAL` per `init`
+  parameter) and the backend emits the map itself in the register the `CALL`
+  would have written, then writes the class identity with two stores instead of
+  calling the builtin. The `DECLLOCAL` that binds `self`, the method-table
+  builder and the `init` call run unchanged, so a shape the analysis does not
+  match -- a class with a parent, whose builder calls the parent's -- keeps the
+  old code path and the same behaviour. Measured (median of five, 2 000 000
+  iterations, one tree with only this change swapped): a one-field instance
+  32.1 -> 28.3 ns (-12%) and a two-field class with `init` and two methods
+  24.9 -> 22.5 ns (-10%), with an empty class (no fields, so the field-builder
+  analysis refuses it), the field and method inline caches and a direct call
+  unmoved. The 25% the ficha predicted did not materialise: the method-table
+  builder is a cache hit after the first instance and `$setClass` is a leaf, so
+  the two calls removed were worth ~3.5 ns, not ~9. The measurement did expose
+  the next item -- a class with **no methods** builds an empty method map on
+  every instance, ~13 ns of the 28.3 -- which is its own change, not this one.
+  Trap, and a mis-compile first: the constructor's body opens with one
+  `DECLLOCAL` per `init` parameter, so the prologue starts at `numParams` and
+  skipping it from instruction zero left `init` reading nil fields. Tests:
+  `tests/native_build_ctor.oskl` already covers `init` with one and two
+  parameters, a class with no fields and inheritance.
 - **14.16 (done) — a literal's block rides in the header's allocation.** With
   the field builder filling in place (14.15), construction was still 38 ns for a
   one-field instance, and only ~10 of those were the map: `oskel_table_new`
