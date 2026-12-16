@@ -979,6 +979,23 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     is a printer defect in a different code path; `tests/native_build_ctor.oskl`
     deliberately prints only `len`/`type`/a method for its empty class.
 
+56. **[P2] The arm64 backend has no bound-method surface beyond the inlined
+    string fast path.**
+    `GETTABLE` in `arm64_lower.cpp` answers `length`, `byteLength` and the index
+    forms; every other member name reaches `arm64: this member is not lowered
+    yet`, so `let f = xs.push` fails on `arm64-macos-aapcs64`. A fused
+    `xs.push(1)` is worse: `fusedMemberCalls` elides the pair's `GETTABLE` and
+    the inlined `CALL` compares the receiver against `Str` only, so a non-string
+    receiver -- and the five string names the fast path does not inline
+    (`byteAt`, `byteIndexOf`, `byteSlice`, `parseIntAt`, `parseDoubleAt`) --
+    reaches `arm64: this method is not lowered yet`. Both fail cleanly with a
+    dedicated message and exit 70, never a mis-compiled image, and the CLI still
+    rejects the target, so nothing a user can run is affected. Unblocked by an
+    arm64 `member_get`/`bound_call` pair over `native/methods.h` -- the two
+    runtime helpers the x86-64 backend already emits -- so the fast path stays a
+    fast path and every other name falls back to the generic call instead of
+    failing. Item 50 (map keys) is the same shape of gap in the same backend.
+
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
 1. **[P2]** `Value::equals` for `Array`/`Map` uses a `visited` vector with a
