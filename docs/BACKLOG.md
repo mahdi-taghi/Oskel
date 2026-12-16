@@ -304,7 +304,17 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `string method argument must be a string` rather than the VM's
     `<name>() expects a string <what>, got '<type>'`, the one wording gap left
     on this surface.
-    **The target is on the CLI now.** `oskel build --target macos-arm64` (the
+    The `Core` builtin catalogue is growing: `type()` answers the VM's own
+    type names from an interned table (a class instance reports its class,
+    read from the map's `className`), `len()` counts a string's code points,
+    an array's items and a map's fields, `ord()` decodes the single code point
+    of a one-character string, and `chr()` encodes a scalar value after
+    rejecting the surrogate range. A wrong argument type now builds the VM's
+    tail (`ord() expects a string argument, got 'int'`) by concatenating the
+    prefix, the type name and the closing quote, which is the first arm64
+    message that quotes a type. None of it is emitted for a program that does
+    not read those names, so an image without them keeps its imports and its
+    bytes. **The target is on the CLI now.** `oskel build --target macos-arm64` (the
     canonical spelling stays `aarch64-macos-aapcs64`) lowers through
     `arm64::lowerArm64Program`, writes the Mach-O object and closes it with the
     host C compiler (`-arch arm64`) or `--linker own`; the mode is hosted-only,
@@ -314,8 +324,12 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `oskel.build_arm64` and `oskel.build_arm64_own` execute the image on an
     arm64 macOS runner, over `tests/native_build_arm64.oskl`. Still open: the
     rest of the `Core` builtin catalogue (the runtime seeds `print`, `str`,
-    `$str`, `$slice` and the string methods) and the source-position tracking
-    the x86-64 image carries.
+    `$str`, `$slice`, `type`, `len`, `ord`, `chr` and the string methods --
+    `abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
+    `$range` and `$nonNull` are still missing), `len()` over a range, the
+    source-position tracking the x86-64 image carries, and the shared
+    `string method argument must be a string` wording the *methods* still use
+    (the builtins now carry the full tail).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`

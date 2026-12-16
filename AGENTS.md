@@ -1980,12 +1980,25 @@ corpus are clean.
   `oskel.build_arm64_own` are the execution gates on `macos-latest`. The whole
   string-method surface is lowered (`split` with its three shapes, `lines`,
   `replace`/`replaceFirst`, `padStart`/`padEnd`, and `upper`/`lower` over the
-  VM's own Unicode case runs). What is still missing is the rest of the `Core`
-  builtin catalogue, non-string map keys, the source-position tracking the
-  x86-64 image carries, the AAPCS64 extern thunk with the unwind/function-start
-  tables and the `-r` relocatable merge; the fixture is
-  `tests/native_build_arm64.oskl`, also on the x86-64 parity list so its
-  expectations are checked on every runner.
+  VM's own Unicode case runs), and so are the four `Core` builtins that come
+  first: `type()` over an interned type-name table (a class instance answers
+  its class, read from the map's `className`), `len()` over a string, an array
+  and a map, `ord()` and `chr()` over one- to four-byte code points. A wrong
+  argument type builds the VM's full tail (`ord() expects a string argument,
+  got 'int'`) by concatenating a prefix, the type name and the quote through
+  `rt.concat` -- the `string method argument must be a string` shorthand is
+  now the *methods*' wording only. A builtin's body is emitted only for a
+  program that reads its name, so an image without it keeps its imports
+  (`hello` still imports the same twenty-nine libSystem symbols) and its
+  bytes. What is still missing is the rest of the `Core` builtin catalogue
+  (`abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
+  `$range`, `$nonNull`), `len()` over a range, non-string map keys, the
+  source-position tracking the x86-64 image carries, the AAPCS64 extern thunk
+  with the unwind/function-start tables and the `-r` relocatable merge; the
+  fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
+  its expectations are checked on every runner, and `arm64_runtime_test`'s
+  execution half pins the builtins (values and failure texts) on an Apple
+  Silicon host.
 - The multi-object e2e helper is an `OBJECT` library compiled with
   `-fno-sanitize=all` when the build is sanitized: the object is linked into a
   plain emitted binary that does not carry the ASan runtime. The archive test
