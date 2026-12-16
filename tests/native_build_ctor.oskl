@@ -117,3 +117,33 @@ for i in 0..200 {
   acc = acc + t.sum();
 }
 print(acc);
+
+// PHASE 14.16: a literal's block rides in the header's allocation, so a map
+// that outgrows the capacity it declared has to copy its entries out of that
+// block. The values, the insertion order and the length must survive it.
+var grown = {"p": 1, "q": 2};
+grown["r"] = 3;
+grown["s"] = 4;
+print(len(grown), grown["p"], grown["r"], grown["s"]);
+var grownNames = [];
+for key in grown {
+  grownNames.push(key);
+}
+print(grownNames);
+print(grown);
+
+// An instance cannot be indexed, but a clone of one is a plain map and grows.
+var fromInstance = Point(1, 2).clone();
+fromInstance["z"] = 30;
+print(len(fromInstance), fromInstance["x"], fromInstance["z"]);
+
+// An array literal carries its items in the same allocation.
+var items = [1, 2];
+items.push(3);
+print(len(items), items[0], items[2]);
+
+// A clone owns its entries: writing to it must not reach the original.
+var original = {"a": 1, "b": 2};
+var clone = original.clone();
+clone["c"] = 3;
+print(len(original), len(clone), original["a"], clone["c"]);
