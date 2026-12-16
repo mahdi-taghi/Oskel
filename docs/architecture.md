@@ -870,7 +870,12 @@ exit-65 refusal rather than an incomplete image.
   `replace`/`replaceFirst` advance past each replacement like the VM; and
   `padStart`/`padEnd` cycle the fill's code points under the 64 MiB ceiling.
   A method's arity guard words the prefix and the shared body appends
-  `, got N`.
+  `, got N`; a wrong argument type builds the VM's tail
+  (`contains() expects a string text, got 'int'`) by concatenating the prefix,
+  the type-name table's entry and the closing quote, so a map reports its
+  class name there too. `type()` reads the same table (the compare/branch chain
+  must jump over each entry, or every tag answers the first name), `len()`
+  names the value's type, and `ord()`/`chr()` carry the same tail.
 - The target is on the CLI: `oskel build --target macos-arm64` lowers through
   `arm64::lowerArm64Program`, wraps the text with
   `buildRelocatableObject(Target::macArm64(), ...)` and closes the image with
@@ -883,8 +888,10 @@ exit-65 refusal rather than an incomplete image.
   x86-64 image carries, the AAPCS64 extern thunk (callbacks and
   struct-by-value), the arm64 unwind/function-start tables and the `-r`
   relocatable merge. A shape the lowering cannot handle throws instead of
-  emitting a wrong image; an argument of the wrong type reports the shared
-  `string method argument must be a string` instead of the VM's type tail.
+  emitting a wrong image; an argument of the wrong type now quotes the VM's
+  wording, and the type-name table is emitted only when a program reaches it
+  (`type()`/`len()`/`ord()`/`chr()` or a string method that checks its
+  argument).
 
 The plan is [`phase10-arm64-design.md`](phase10-arm64-design.md); the live gap
 list is the ARM64 paragraph of [`BACKLOG.md`](BACKLOG.md) §6 item 30, with the
