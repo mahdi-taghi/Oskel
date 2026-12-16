@@ -10,6 +10,21 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **The arm64 backend lowers `type`, `len`, `ord` and `chr`.** `type()`
+  answers the VM's own type names from an interned table, and a class instance
+  answers its class name, read from the map's `className`; `len()` counts a
+  string's code points, an array's items and a map's fields; `ord()` decodes
+  the single code point of a one-character string, over one to four bytes, and
+  `chr()` encodes a Unicode scalar value after rejecting the surrogate range,
+  so `chr(ord(c)) == c` holds for every code point. A wrong argument type now
+  builds the VM's full sentence (`ord() expects a string argument, got
+  'int'`, `len() is not defined for values of type 'int'`) by concatenating a
+  prefix, the type name and the quote, which is the first arm64 message that
+  quotes a type. The bodies are emitted only for a program that reads the
+  names, so `hello` keeps its twenty-nine libSystem imports and its bytes.
+  `arm64_runtime_test` pins the values and the failure texts on an Apple
+  Silicon host, and `tests/native_build_arm64.oskl` (on the x86-64 parity
+  list) carries the same shapes.
 - **The arm64 backend lowers the whole string-method surface.** `upper`/`lower`
   map each code point through the VM's own `kUnicodeUpperRuns`/
   `kUnicodeLowerRuns`, emitted as a 24-byte `{first, last, delta}` table only

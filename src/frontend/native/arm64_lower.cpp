@@ -10,6 +10,7 @@
 
 #include "native/arm64.h"
 #include "native/lower.h"
+#include "native/messages.h"
 #include "native/value.h"
 #include "unicode_case.h"
 
@@ -103,6 +104,11 @@ struct Runtime {
   Encoder::Label printBody;
   Encoder::Label toStr;  // str()/$str() builtin body
   Encoder::Label slice;  // $slice() builtin body
+  Encoder::Label lenBody;
+  Encoder::Label typeBody;
+  Encoder::Label ordBody;
+  Encoder::Label chrBody;
+  Encoder::Label typeNameOf;  // (tag, payload) -> AotString*
   Encoder::Label formatDouble;
   Encoder::Label packRest;
   Encoder::Label arrayNew;    // AotArray* oskel_array_new(long capacity)
@@ -182,6 +188,17 @@ struct Runtime {
   Message padEndFill;
   Message padStartLarge;
   Message padEndLarge;
+  Message lenArity;
+  Message typeArity;
+  Message ordArity;
+  Message chrArity;
+  Message lenBadTypePrefix;
+  Message ordTypePrefix;
+  Message chrTypePrefix;
+  Message typeTail;
+  Message ordSingleChar;
+  Message chrOutOfRange;
+  Message chrSurrogate;
 };
 
 struct Plan {
@@ -259,6 +276,10 @@ struct GlobalPlan {
   int strSlot = -1;
   int dollarStrSlot = -1;
   int sliceSlot = -1;
+  int lenSlot = -1;
+  int typeSlot = -1;
+  int ordSlot = -1;
+  int chrSlot = -1;
 };
 
 const std::string& nameOf(const Bytecode& proto, int index) {
@@ -1984,6 +2005,254 @@ std::size_t emitStringTrim(Encoder& e, const Runtime& rt, Encoder::Label label) 
 // x0 = receiver, x1 = start, x2 = hasLength, x3 = length -> (x0 tag, x1 payload).
 // Code-point substring with the VM's negative-index and clamp rules. Returns the
 // `malloc` call offset for `ExternalRef`.
+// The type-name table `type()` answers and the `len()` failure quotes: one
+// interned string per tag, plus the map branch that reports a class name.
+struct TypeNames {
+  std::vector<std::pair<std::uint64_t, Encoder::Label>> table;  // tag -> AotString*
+  Encoder::Label mapName;
+  Encoder::Label unknownName;
+};
+
+// `AotString* oskel_type_name(long tag, long payload)`. The payload is needed
+// only for a map, whose class identity is the name a class instance reports.
+void emitTypeNameOf(Encoder& e, Encoder::Label label, const TypeNames& names) {
+  e.bind(label);
+  Encoder::Label mapPath = e.newLabel();
+  e.cmpImm(0, static_cast<std::uint32_t>(kTagMap));
+  e.bCond(Encoder::Eq, mapPath);
+  for (const auto& entry : names.table) {
+    Encoder::Label target = e.newLabel();
+    e.cmpImm(0, static_cast<std::uint32_t>(entry.first));
+    e.bCond(Encoder::Eq, target);
+    e.bind(target);
+    e.adr(0, entry.second);
+    e.ret();
+  }
+  e.adr(0, names.unknownName);
+  e.ret();
+  e.bind(mapPath);
+  e.ldrUoff(9, 1, static_cast<std::uint32_t>(offsetof(AotMap, className)));
+  Encoder::Label plain = e.newLabel();
+  e.cbz(9, plain);
+  e.movReg(0, 9);
+  e.ret();
+  e.bind(plain);
+  e.adr(0, names.mapName);
+  e.ret();
+}
+
+// The prologue every builtin body shares: x19..x28 and the frame are the
+// caller's, so a body that calls a helper must save them.
+void emitBuiltinPrologue(Encoder& e) {
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.stpPre(23, 24, 31, -2);
+  e.stpPre(25, 26, 31, -2);
+  e.stpPre(27, 28, 31, -2);
+  e.subImm(31, 31, 32);
+}
+
+void emitBuiltinEpilogue(Encoder& e) {
+  e.addImm(31, 31, 32);
+  e.ldpPost(27, 28, 31, 2);
+  e.ldpPost(25, 26, 31, 2);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+}
+
+// `"<prefix>" + type name + "'"`: the tail every argument failure carries, so
+// the image words it the way the VM's `wantString`/`wantInt` do.
+void emitTypeFail(Encoder& e, const Runtime& rt, int tagReg, int payloadReg,
+                  const Message& prefix) {
+  e.movReg(0, tagReg);
+  e.movReg(1, payloadReg);
+  e.bl(rt.typeNameOf);
+  e.movReg(23, 0);
+  e.adr(1, prefix.label);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(3, 23);
+  e.bl(rt.concat);
+  e.movReg(2, 0);
+  e.movReg(3, 1);
+  e.adr(1, rt.typeTail.label);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.bl(rt.concat);
+  e.movReg(9, 1);
+  e.ldrUoff(1, 9, static_cast<std::uint32_t>(offsetof(AotString, length)));
+  e.addImm(0, 9, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.b(rt.fail);
+}
+
+// `type(value)`: the type-name table above, with the map branch for a class.
+void emitTypeBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const Message& arity) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label finish = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(0, 19, 0);
+  e.ldrUoff(1, 19, 8);
+  e.bl(rt.typeNameOf);
+  e.movReg(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.b(finish);
+  e.bind(finish);
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+}
+
+// `len(value)`: code points for a string, the item count for an array, the
+// field count for a map. A range is not counted yet; any other receiver fails
+// with the VM's sentence, assembled from the type-name table.
+void emitLenBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const Message& arity) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label strPath = e.newLabel();
+  Encoder::Label arrayPath = e.newLabel();
+  Encoder::Label mapPath = e.newLabel();
+  Encoder::Label failType = e.newLabel();
+  Encoder::Label finish = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(20, 19, 0);  // tag
+  e.ldrUoff(21, 19, 8);  // payload
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagStr));
+  e.bCond(Encoder::Eq, strPath);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagArray));
+  e.bCond(Encoder::Eq, arrayPath);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagMap));
+  e.bCond(Encoder::Eq, mapPath);
+  e.b(failType);
+
+  e.bind(strPath);
+  e.movReg(0, 21);
+  e.bl(rt.utf8Length);
+  e.movReg(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagInt));
+  e.b(finish);
+
+  e.bind(arrayPath);
+  e.ldrUoff(1, 21, static_cast<std::uint32_t>(offsetof(AotArray, length)));
+  e.movz(0, static_cast<std::uint16_t>(kTagInt));
+  e.b(finish);
+
+  e.bind(mapPath);
+  e.ldrUoff(1, 21, static_cast<std::uint32_t>(offsetof(AotMap, length)));
+  e.movz(0, static_cast<std::uint16_t>(kTagInt));
+  e.b(finish);
+
+  e.bind(finish);
+  emitBuiltinEpilogue(e);
+
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+
+  e.bind(failType);
+  emitTypeFail(e, rt, 20, 21, rt.lenBadTypePrefix);
+}
+
+// `ord(s)`: the code point of a one-character string.
+void emitOrdBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const Message& arity,
+                    const Message& single) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failType = e.newLabel();
+  Encoder::Label failSingle = e.newLabel();
+  Encoder::Label finish = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(9, 19, 0);
+  e.cmpImm(9, static_cast<std::uint32_t>(kTagStr));
+  e.bCond(Encoder::Ne, failType);
+  e.ldrUoff(20, 19, 8);
+  e.movReg(0, 20);
+  e.bl(rt.utf8Length);
+  e.cmpImm(0, 1);
+  e.bCond(Encoder::Ne, failSingle);
+  e.addImm(0, 20, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.bl(rt.decodeCodePoint);  // x0 = code point, x1 = bytes
+  e.movReg(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagInt));
+  e.b(finish);
+  e.bind(finish);
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+  e.bind(failType);
+  emitTypeFail(e, rt, 9, 20, rt.ordTypePrefix);
+  e.bind(failSingle);
+  emitFailCall(e, rt.fail, single);
+}
+
+// `chr(n)`: a one-character string for a Unicode scalar value. The surrogate
+// range is rejected so `chr` and a `\uXXXX` escape agree on validity.
+std::size_t emitChrBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label,
+                           const Message& arity, const Message& outOfRange,
+                           const Message& surrogate) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failType = e.newLabel();
+  Encoder::Label failRange = e.newLabel();
+  Encoder::Label failSurrogate = e.newLabel();
+  Encoder::Label notSurrogate = e.newLabel();
+  Encoder::Label finish = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(9, 19, 0);
+  e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failType);
+  e.ldrUoff(20, 19, 8);
+  e.movz(9, 0);
+  e.cmpReg(20, 9);
+  e.bCond(Encoder::Lt, failRange);
+  e.movImm64(9, 0x10FFFF);
+  e.cmpReg(20, 9);
+  e.bCond(Encoder::Gt, failRange);
+  e.movImm64(9, 0xD800);
+  e.cmpReg(20, 9);
+  e.bCond(Encoder::Lt, notSurrogate);
+  e.movImm64(9, 0xDFFF);
+  e.cmpReg(20, 9);
+  e.bCond(Encoder::Le, failSurrogate);
+  e.bind(notSurrogate);
+  e.movImm64(0, static_cast<std::uint64_t>(kAotStringHeaderSize) + 4);
+  const std::size_t mallocCall = e.blExternal();
+  e.movReg(21, 0);
+  e.addImm(0, 21, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.movReg(1, 20);
+  e.bl(rt.encodeCodePoint);
+  e.strUoff(0, 21, static_cast<std::uint32_t>(offsetof(AotString, length)));
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 21);
+  e.b(finish);
+  e.bind(finish);
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+  e.bind(failType);
+  emitTypeFail(e, rt, 9, 20, rt.chrTypePrefix);
+  e.bind(failRange);
+  emitFailCall(e, rt.fail, outOfRange);
+  e.bind(failSurrogate);
+  emitFailCall(e, rt.fail, surrogate);
+  return mallocCall;
+}
+
 std::size_t emitStringSubstr(Encoder& e, Encoder::Label label) {
   std::size_t mallocCall = 0;
   e.bind(label);
@@ -5714,6 +5983,14 @@ void collectGlobalsWalk(const Bytecode& proto, GlobalPlan& plan) {
       plan.dollarStrSlot = slotFor("$str");
     else if (name == "$slice")
       plan.sliceSlot = slotFor("$slice");
+    else if (name == "len")
+      plan.lenSlot = slotFor("len");
+    else if (name == "type")
+      plan.typeSlot = slotFor("type");
+    else if (name == "ord")
+      plan.ordSlot = slotFor("ord");
+    else if (name == "chr")
+      plan.chrSlot = slotFor("chr");
   }
   for (const auto& child : proto.children) collectGlobalsWalk(*child, plan);
 }
@@ -5753,6 +6030,10 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
     if (globals.strSlot >= 0) ++closures;
     if (globals.dollarStrSlot >= 0) ++closures;
     if (globals.sliceSlot >= 0) ++closures;
+    if (globals.lenSlot >= 0) ++closures;
+    if (globals.typeSlot >= 0) ++closures;
+    if (globals.ordSlot >= 0) ++closures;
+    if (globals.chrSlot >= 0) ++closures;
     globalsFrame = globalsBytes + 32 * static_cast<std::uint32_t>(closures);
     adjustStack(e, globalsFrame, false);  // the table and the builtin closures
     e.addImm(kGlobalsBase, 31, 0);        // mov x22, sp
@@ -5780,6 +6061,10 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
     if (globals.strSlot >= 0) seed(globals.strSlot, rt.toStr);
     if (globals.dollarStrSlot >= 0) seed(globals.dollarStrSlot, rt.toStr);
     if (globals.sliceSlot >= 0) seed(globals.sliceSlot, rt.slice);
+    if (globals.lenSlot >= 0) seed(globals.lenSlot, rt.lenBody);
+    if (globals.typeSlot >= 0) seed(globals.typeSlot, rt.typeBody);
+    if (globals.ordSlot >= 0) seed(globals.ordSlot, rt.ordBody);
+    if (globals.chrSlot >= 0) seed(globals.chrSlot, rt.chrBody);
   }
   e.bl(program);
   e.movz(0, 0);
@@ -5928,6 +6213,11 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.printBody = e.newLabel();
   rt.toStr = e.newLabel();
   rt.slice = e.newLabel();
+  rt.lenBody = e.newLabel();
+  rt.typeBody = e.newLabel();
+  rt.ordBody = e.newLabel();
+  rt.chrBody = e.newLabel();
+  rt.typeNameOf = e.newLabel();
 
   std::vector<Blob> blobs;
   rt.notCallable = addMessage(e, blobs, "arm64: cannot call a value that is not a function");
@@ -5964,6 +6254,17 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.padStartFill = addMessage(e, blobs, "padStart() fill cannot be empty");
   rt.padEndFill = addMessage(e, blobs, "padEnd() fill cannot be empty");
   rt.padStartLarge = addMessage(e, blobs, "padStart() result is too large");
+  rt.lenArity = addMessage(e, blobs, "len() expects 1 argument");
+  rt.typeArity = addMessage(e, blobs, "type() expects 1 argument");
+  rt.ordArity = addMessage(e, blobs, "ord() expects 1 argument");
+  rt.chrArity = addMessage(e, blobs, "chr() expects 1 argument");
+  rt.lenBadTypePrefix = addMessage(e, blobs, "len() is not defined for values of type '");
+  rt.ordTypePrefix = addMessage(e, blobs, "ord() expects a string argument, got '");
+  rt.chrTypePrefix = addMessage(e, blobs, "chr() expects an integer argument, got '");
+  rt.typeTail = addMessage(e, blobs, "'");
+  rt.ordSingleChar = addMessage(e, blobs, native::messages::kOrdExpectsASingleCharacter);
+  rt.chrOutOfRange = addMessage(e, blobs, native::messages::kChrCodePointOutOfRange);
+  rt.chrSurrogate = addMessage(e, blobs, native::messages::kChrCodePointIsASurrogate);
   rt.padEndLarge = addMessage(e, blobs, "padEnd() result is too large");
   const bool usesUpper = chunkMentions(proto, "upper");
   const bool usesLower = chunkMentions(proto, "lower");
@@ -6118,6 +6419,33 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   emitStringLines(e, rt, rt.strLines);
   emitStringSplit(e, rt, rt.strSplit);
 
+  // `type()`, `len()`, `ord()` and `chr()`: the `Core` builtins a standard
+  // module needs before anything else. The type-name table is interned here
+  // because `type()` answers the same strings the VM's `typeName()` does. A
+  // program that reads none of them emits none of this, so an image without
+  // them keeps its imports (and its bytes) as before.
+  std::size_t chrMalloc = 0;
+  const bool usesCoreBuiltins =
+      globals.lenSlot >= 0 || globals.typeSlot >= 0 || globals.ordSlot >= 0 || globals.chrSlot >= 0;
+  if (usesCoreBuiltins) {
+    TypeNames typeNames;
+    typeNames.table = {
+        {kTagNil, addString(e, blobs, "nil")},       {kTagBool, addString(e, blobs, "bool")},
+        {kTagInt, addString(e, blobs, "int")},       {kTagFloat, addString(e, blobs, "float")},
+        {kTagDouble, addString(e, blobs, "double")}, {kTagStr, addString(e, blobs, "string")},
+        {kTagArray, addString(e, blobs, "array")},   {kTagMap, addString(e, blobs, "map")},
+        {kTagRange, addString(e, blobs, "range")},   {kTagError, addString(e, blobs, "error")},
+        {kTagPtr, addString(e, blobs, "ptr")},       {kTagFunc, addString(e, blobs, "function")},
+    };
+    typeNames.mapName = typeNames.table[7].second;
+    typeNames.unknownName = addString(e, blobs, "unknown");
+    emitTypeNameOf(e, rt.typeNameOf, typeNames);
+    emitTypeBuiltin(e, rt, rt.typeBody, rt.typeArity);
+    emitLenBuiltin(e, rt, rt.lenBody, rt.lenArity);
+    emitOrdBuiltin(e, rt, rt.ordBody, rt.ordArity, rt.ordSingleChar);
+    chrMalloc = emitChrBuiltin(e, rt, rt.chrBody, rt.chrArity, rt.chrOutOfRange, rt.chrSurrogate);
+  }
+
   const Encoder::Label program = e.newLabel();
   e.bind(program);
   Plan plan;
@@ -6136,7 +6464,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   image.text = e.code();
   image.mainOffset = mainOffset;
   image.exports = {ExportedSymbol{"main", mainOffset}};
-  image.externals = {
+  std::vector<ExternalRef> externals = {
       ExternalRef{writeCall, "write", true, RelocKind::Branch26},
       ExternalRef{exitCall, "exit", true, RelocKind::Branch26},
       ExternalRef{closureMalloc, "malloc", true, RelocKind::Branch26},
@@ -6167,10 +6495,11 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
       ExternalRef{padStartMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{padEndMalloc, "malloc", true, RelocKind::Branch26},
   };
-  if (usesUpper)
-    image.externals.push_back(ExternalRef{upperMalloc, "malloc", true, RelocKind::Branch26});
-  if (usesLower)
-    image.externals.push_back(ExternalRef{lowerMalloc, "malloc", true, RelocKind::Branch26});
+  if (usesUpper) externals.push_back(ExternalRef{upperMalloc, "malloc", true, RelocKind::Branch26});
+  if (usesLower) externals.push_back(ExternalRef{lowerMalloc, "malloc", true, RelocKind::Branch26});
+  if (usesCoreBuiltins)
+    externals.push_back(ExternalRef{chrMalloc, "malloc", true, RelocKind::Branch26});
+  image.externals = std::move(externals);
   return image;
 }
 
