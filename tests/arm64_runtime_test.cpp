@@ -295,8 +295,9 @@ static void testExecution() {
 #endif
 
 static std::vector<std::uint8_t> linkProgram(const arm64::Arm64Image& lowered) {
-  const std::vector<std::uint8_t> object = buildRelocatableObject(
-      Target::macArm64(), lowered.text, {}, lowered.externals, lowered.exports);
+  const std::vector<std::uint8_t> object =
+      buildRelocatableObject(Target::macArm64(), lowered.text, {}, lowered.externals,
+                             lowered.exports, {}, {}, lowered.functions);
   LinkOptions options;
   options.target = Target::macArm64();
   std::vector<LinkInput> inputs = {{"object", object}};
@@ -314,6 +315,16 @@ static void testProgram() {
     return;
   }
   check(!helloImage.text.empty(), "the hello program lowers to code");
+  const Bytecode withFunction =
+      compileSource("fn add(a: int, b: int): int { return a + b; }\nprint(add(1, 2));\n");
+  const arm64::Arm64Image functionImage = arm64::lowerArm64Program(withFunction);
+  check(functionImage.functions.size() == 1, "the image records the lowered function");
+  if (functionImage.functions.size() == 1) {
+    const Arm64Function& f = functionImage.functions.front();
+    check(f.start < f.end, "the recorded function has a non-empty range");
+    check(f.end <= functionImage.text.size(), "the recorded range stays inside __text");
+    check(f.frame, "a function body with locals records a frame");
+  }
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
   check(helloImage.externals.size() == 29,

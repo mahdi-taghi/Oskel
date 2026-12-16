@@ -692,7 +692,8 @@ int emitNativeImage(const Bytecode& bytecode, const std::string& output, const T
     if (isArm64Target(target)) {
       arm64::Arm64Image lowered = arm64::lowerArm64Program(bytecode);
       exports = std::move(lowered.exports);
-      object = buildRelocatableObject(target, lowered.text, {}, lowered.externals, exports);
+      object = buildRelocatableObject(target, lowered.text, {}, lowered.externals, exports, {}, {},
+                                      lowered.functions);
     } else {
       // A runtime error names the source the program was compiled from
       // (PHASE 7g.3). The chunk's own `sourcePath` wins: when the input is an

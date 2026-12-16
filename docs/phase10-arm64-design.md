@@ -21,7 +21,7 @@ Each closes with its own fixture; the order is the "Order of work" list below.
   upvalue needs the cell layout the x86-64 runtime uses. `§6 #50` is the map-key
   half: a literal or indexed key is still refused by the arm64 lowering.
 - **FFI** (step 5): an AAPCS64 extern thunk, callbacks and struct by value.
-- **Unwind** (step 6): arm64 compact unwind and `LC_FUNCTION_STARTS`.
+- **Unwind** (step 6, done): arm64 compact unwind and `LC_FUNCTION_STARTS`.
 - **The CLI** (step 7): route `aarch64-macos-aapcs64` to
   `arm64::lowerArm64Program` once the surface is complete, and re-enable the
   execution tests on the arm64 runner.
@@ -80,8 +80,8 @@ model and standard library are unchanged.
 - The executable half is done structurally: `linkMachOExecutable` accepts
   `aarch64-macos-aapcs64`, writes `CPU_TYPE_ARM64`, a 12-byte
   `adrp`/`ldr`/`br` stub per import, and applies `BRANCH26`/`UNSIGNED`
-  relocations (`link_macho_arm64_test`). `PAGE21`/`PAGEOFF12`, arm64 compact
-  unwind and arm64 `-r` are rejected until the emitter needs them.
+  relocations (`link_macho_arm64_test`). `PAGE21`/`PAGEOFF12` and arm64 `-r`
+  are rejected until the emitter needs them.
 - `macho.cpp`: an `MH_EXECUTE` with `CPU_TYPE_ARM64` / `CPU_SUBTYPE_ARM64_ALL`,
   `LC_BUILD_VERSION` (platform macOS), `LC_MAIN`, `LC_LOAD_DYLINKER`,
   `LC_LOAD_DYLIB` (libSystem), `LC_SYMTAB`/`LC_DYSYMTAB`, `LC_DYLD_INFO_ONLY`,
@@ -90,9 +90,12 @@ model and standard library are unchanged.
   ldr x16, [x16, #...]; br x16`; a non-lazy `__got`; the same dyld bind stream
   (the opcodes are CPU-independent).
 - `__unwind_info`: arm64 has its own compact encodings (`UNWIND_ARM64_MODE_*`).
-  A frame-based function is `stp x29, x30, [sp, #-16]!; mov x29, sp; sub sp, ...`,
-  which maps to `UNWIND_ARM64_MODE_FRAME`; a leaf with no frame maps to
-  `UNWIND_ARM64_MODE_FRAMELESS`.
+  Every lowered proto starts with `stp x29, x30, [sp, #-16]!; mov x29, sp`, so
+  it is `UNWIND_ARM64_MODE_FRAME` plus the x19/x20 pair bit when the body needs
+  a register file. The frame record is always emitted, so
+  `UNWIND_ARM64_MODE_FRAMELESS` never describes one of our functions; and since
+  the unwinder restores `sp` from x29, the encoding carries no stack size, which
+  is what lets a frame of any size be described exactly.
 - The ad-hoc signature (`codesign.h`) is CPU-independent and is reused as is.
 
 ## 2. ABI (AAPCS64)
@@ -153,7 +156,11 @@ model and standard library are unchanged.
    not a string needs `§6 #50`, and the remaining string methods, float/double
    printing and the parity fixtures follow.
 5. FFI: AAPCS64 extern thunk, callbacks and struct-by-value.
-6. Unwind and function starts for arm64.
+6. (done) Unwind and function starts for arm64: every lowered function becomes a
+   local `__text` symbol (rebuilt into `LC_FUNCTION_STARTS`) and a
+   `__compact_unwind` entry (`UNWIND_ARM64_MODE_FRAME`), which `oskelld` and
+   `ld64` close into `__TEXT,__unwind_info`. `arm64_object_test` and
+   `link_macho_arm64_test` pin the entries, the encodings and the start table.
 7. Re-enable execution on the arm64 runner.
 
 ## Invariants

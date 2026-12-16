@@ -205,6 +205,7 @@ struct Plan {
   const std::unordered_map<std::string, int>* globals = nullptr;
   std::vector<Encoder::Label>* stringLabels = nullptr;
   std::vector<Blob>* blobs = nullptr;
+  std::vector<Arm64Function>* functions = nullptr;
 };
 
 // The stack frame a proto runs in: the register file at x19, the locals at x20
@@ -6138,7 +6139,11 @@ void lowerProto(Encoder& e, const Bytecode& proto, const Plan& plan, bool isRoot
   std::vector<Encoder::Label> stringLabels(proto.constants.size());
   Plan localPlan = plan;
   localPlan.stringLabels = &stringLabels;
+  const std::size_t bodyStart = e.offset();
   lowerBody(e, proto, localPlan, frame);
+  if (!isRoot && plan.functions != nullptr) {
+    plan.functions->push_back(Arm64Function{bodyStart, e.offset(), frame.frameBytes > 0});
+  }
   for (std::size_t i = 0; i < proto.children.size(); ++i) {
     const Bytecode& child = *proto.children[i];
     const int childFixed = child.numParams - (child.variadic ? 1 : 0);
@@ -6505,6 +6510,8 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   plan.rt = &rt;
   plan.globals = &globals.slot;
   plan.blobs = &blobs;
+  std::vector<Arm64Function> functions;
+  plan.functions = &functions;
   lowerProto(e, proto, plan, true, nullptr);
 
   const std::size_t mainOffset = e.offset();
@@ -6517,6 +6524,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   image.text = e.code();
   image.mainOffset = mainOffset;
   image.exports = {ExportedSymbol{"main", mainOffset}};
+  image.functions = std::move(functions);
   std::vector<ExternalRef> externals = {
       ExternalRef{writeCall, "write", true, RelocKind::Branch26},
       ExternalRef{exitCall, "exit", true, RelocKind::Branch26},

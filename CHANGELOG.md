@@ -73,6 +73,15 @@ may change between minor versions.
   reading a row by index without materializing the rows above it. Fixture:
   `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM).
 
+### Added
+- **arm64 unwind and function-start tables.** `Arm64Image` records every lowered
+  function, and the Mach-O object turns each into a local `__text` symbol plus a
+  `__LD,__compact_unwind` entry, so `oskelld` and `ld64` close the image with a
+  real `LC_FUNCTION_STARTS` and a `__TEXT,__unwind_info`. The prologue every
+  proto shares (`stp x29, x30, [sp, #-16]!; mov x29, sp`, then the x19/x20 pair)
+  is `UNWIND_ARM64_MODE_FRAME`, and the unwinder's `sp = x29` rule means the
+  encoding needs no stack size, so a frame of any size is described exactly. The
+  x86-64 object and image stay byte for byte.
 ### Fixed
 - **`type()` answered `nil` for every value on arm64, and the type-quoting
   failure messages were malformed.** `emitTypeNameOf` compared a tag and bound
