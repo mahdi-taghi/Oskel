@@ -1188,6 +1188,19 @@ guessed at -- and the check is compile-time only, so the bytecode and the
 runtime are unchanged. Narrow first (`if (isError(v))`, `match`, or the checked
 `v as error` downcast) when the member belongs to one alternative.
 
+**A builtin owner has a fixed surface.** The same check applies to a receiver
+whose type is a single builtin: `string`, `array`, `range` and `error` answer
+exactly the names the language gives them, so `"x".uppr()`, `xs.pussh(1)` and
+`e.msg` are rejected as `type 'string' has no member 'uppr'` where they are
+written, instead of failing at run time -- or, in a native build, at build time.
+The collection names are the shared table the VM, the native backend and
+WebAssembly all bind (`native::methods::kEntries`), so the check cannot accept a
+name one engine lacks. A nullable receiver is checked against the type its name
+carries (`s?.uppr()` on a `string?` is still a typo), while a `map`, a class, a
+struct and `any` stay **open**: a `map` stores any key, a class instance answers
+an undeclared read with `nil`, and a type this module does not declare is not
+guessed at.
+
 #### Checked downcast (`x as T`)
 
 `any` is the escape hatch, and `x as T` is the checked way back out of it. The
