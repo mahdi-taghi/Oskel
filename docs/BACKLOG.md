@@ -289,12 +289,22 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     answering the code-point index), `s.repeat`/`s.reversed` are lowered too
     (`repeat` guards the negative count and the 64 MiB ceiling, `reversed` walks
     code points), and `trim`/`trimStart`/`trimEnd`, `substr` and `chars` have
-    landed since. Any method the backend does not lower yet exits 70 with a
-    dedicated message rather than mis-compiling. Still open: `split`, `lines`,
-    `replace`, `replaceFirst`, `padStart`/`padEnd` and `upper`/`lower` (the last
-    two needing the Unicode case tables), so the `aarch64-macos-aapcs64` target
-    is still not exposed on the CLI and fails with a dedicated message (exit 65,
-    no output).
+    landed since. `split` covers all three shapes (whitespace runs with no
+    leading or trailing empty field, an exact separator with its empty fields
+    kept, and an empty separator as `chars()`), `lines` splits on `\n` and
+    drops one trailing `\r` per line, `replace`/`replaceFirst` scan with the
+    VM's own advance, and `padStart`/`padEnd` cycle the fill's code points up to
+    the 64 MiB ceiling. `upper`/`lower` map each code point through the same
+    `kUnicodeUpperRuns`/`kUnicodeLowerRuns` the VM reads, emitted as a 24-byte
+    `{first, last, delta}` table only for a program whose constants mention the
+    method, and both passes (measure, then write) re-encode the mapped code
+    point, so a mapping that changes the byte length is exact. Any method the
+    backend does not lower yet exits 70 with a dedicated message rather than
+    mis-compiling; an argument of the wrong type still reports the shared
+    `string method argument must be a string` rather than the VM's
+    `<name>() expects a string <what>, got '<type>'`, the one wording gap left
+    on this surface. The `aarch64-macos-aapcs64` target is still not exposed on
+    the CLI and fails with a dedicated message (exit 65, no output).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`

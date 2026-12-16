@@ -9,6 +9,24 @@ may change between minor versions.
 
 ## [Unreleased]
 
+### Added
+- **The arm64 backend lowers the whole string-method surface.** `upper`/`lower`
+  map each code point through the VM's own `kUnicodeUpperRuns`/
+  `kUnicodeLowerRuns`, emitted as a 24-byte `{first, last, delta}` table only
+  when a program's string constants mention the method; a measure pass and a
+  write pass re-encode the mapped code point, so a mapping that changes the
+  byte length (`\u0131` -> `I`, `\u01c6` -> `\u01c4`) is exact. `split` covers
+  the VM's three shapes (whitespace runs with no leading or trailing empty
+  field, an exact separator keeping its empty fields, an empty separator as
+  `chars()`), `lines` drops one trailing `\r` per line and no trailing empty
+  line, `replace`/`replaceFirst` scan with the VM's own advance, and
+  `padStart`/`padEnd` cycle the fill's code points under the 64 MiB ceiling.
+  Each method checks its arity before reading an argument, and the failure
+  messages (`replace() search text cannot be empty`, `padStart() fill cannot
+  be empty`, `split() expects between 0 and 1 arguments, got 2`) match the VM
+  word for word. `arm64_runtime_test` carries the VM's own output as the
+  expectation and runs it on an Apple Silicon host.
+
 ### Fixed
 - **`std/ui.oskl` is formatted again.** The wrapped `if` that dispatches
   typeahead to `Menu`/`ContextMenu`/`MenuBar` landed with a hand-indented
