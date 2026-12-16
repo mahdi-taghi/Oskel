@@ -9,6 +9,24 @@ may change between minor versions.
 
 ## [Unreleased]
 
+### Added
+- **The arm64 backend lowers the whole string-method surface.** `upper`/`lower`
+  map each code point through the VM's own `kUnicodeUpperRuns`/
+  `kUnicodeLowerRuns`, emitted as a 24-byte `{first, last, delta}` table only
+  when a program's string constants mention the method; a measure pass and a
+  write pass re-encode the mapped code point, so a mapping that changes the
+  byte length (`\u0131` -> `I`, `\u01c6` -> `\u01c4`) is exact. `split` covers
+  the VM's three shapes (whitespace runs with no leading or trailing empty
+  field, an exact separator keeping its empty fields, an empty separator as
+  `chars()`), `lines` drops one trailing `\r` per line and no trailing empty
+  line, `replace`/`replaceFirst` scan with the VM's own advance, and
+  `padStart`/`padEnd` cycle the fill's code points under the 64 MiB ceiling.
+  Each method checks its arity before reading an argument, and the failure
+  messages (`replace() search text cannot be empty`, `padStart() fill cannot
+  be empty`, `split() expects between 0 and 1 arguments, got 2`) match the VM
+  word for word. `arm64_runtime_test` carries the VM's own output as the
+  expectation and runs it on an Apple Silicon host.
+
 ### Fixed
 - **`bindgen --cxx` no longer ends the generated module with a blank line.**
   The trailing separator after the last function failed `oskel-fmt --check`
@@ -54,6 +72,20 @@ may change between minor versions.
   `tests/run_wasm_ui_host.cjs` and the regenerated
   `examples/ui/screenshots/` images.
 
+- **A union member needs every alternative.** A member read, call or write on a
+  union is now checked statically: it is accepted only when every alternative
+  answers it, because the value narrows to one of them at run time and the
+  others would raise. `string | array` keeps `length` and `error | map` keeps
+  `message` (typed as the alternatives' common type), while `r.upper()` on
+  `int | string` is `type 'int | string' has no member 'upper'` with exit 65
+  instead of a runtime failure on the int half. An open type stays exempt (a
+  `map` stores any key, `any` is dynamic, a type the module does not declare is
+  not guessed at), the check is compile-time only -- the bytecode and the
+  runtime are unchanged, so the VM, `oskel build` and WASM agree by
+  construction -- and `if (isError(v))`, `match` or `v as error` is how the
+  member of a single alternative is reached. Fixture:
+  `tests/union_member_common.oskl` (VM, AOT and WASM); rejections in
+  `tests/errors/union_member_{missing,error,assign}.oskl`.
 - **`@Override`.** A class method marked `@Override` asserts that it overrides
   a method the parent class declares (inherited from an ancestor or injected
   from an interface included) or one an implemented interface requires; a
@@ -69,7 +101,6 @@ may change between minor versions.
   strings and `MenuItem` values mix in one menu. `Menu.isItemDisabled`,
   `isItemCheckable` and `isItemChecked` read the item's own state, and
   activation toggles it. Fixture: `tests/native_build_ui_application.oskl`.
-
 - **A class's field map is filled in place by a native build.** The
   `$class$fields$Name` builder inserted one constant per field with a
   `SETTABLE` call each -- a helper call, a name scan and a growth check per
@@ -1299,6 +1330,15 @@ may change between minor versions.
   way.
 
 ### Changed
+- **`oskel-fmt` writes to standard output unless `-w` is given.** The
+  default used to rewrite the file in place, so the two shapes a caller
+  writes by reflex -- `oskel-fmt f.oskl > g.oskl` and `oskel-fmt f.oskl |
+  diff f.oskl -` -- silently rewrote `f.oskl` and printed nothing. Now
+  `oskel-fmt f.oskl` is a filter (formatted text on stdout, file untouched),
+  `-w`/`--write` is the one mutating mode, and `--check` is unchanged. A
+  directory, or a list of several files, needs `-w` or `--check`: a usage
+  error (exit 2) instead of a guess. `-w --check` and `-w -` are refused the
+  same way. `oskel fmt` is the same command line, so it follows.
 - **The §6 design diaries moved to `docs/`.** `docs/BACKLOG.md` §6 mixed
   measurements, reverted experiments and future work with actionable entries, so
   the arena and collector record became `docs/phase14-arena-design.md` and the

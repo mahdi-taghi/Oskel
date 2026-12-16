@@ -10,6 +10,7 @@
 #include "core/errors.h"
 #include "core/util.h"
 #include "ffi_types.h"
+#include "native/methods.h"
 
 namespace {
 
@@ -2110,7 +2111,14 @@ void Compiler::checkFieldAssign(const MemberExpr& member, const AssignExpr& assi
   // statically: a local or global binding with an annotation, `self` inside a
   // method, or a constructor call.
   TypeRef objectType = inferExprType(*member.object);
-  if (!objectType.isPresent() || objectType.nullable || objectType.isUnion()) return;
+  if (!objectType.isPresent() || objectType.nullable) return;
+  // A union receiver has to answer the member on every alternative, or the write
+  // raises on the branch the caller did not consider; a class without the field
+  // rejects it at run time, so the union that disagrees is a mistake.
+  if (objectType.isUnion()) {
+    checkUnionMember(objectType, member.name, assign.target->line, assign.target->col);
+    return;
+  }
   auto found = classDefs_.find(objectType.name);
   if (found == classDefs_.end()) return;
   for (const StructField& field : found->second) {
@@ -2223,6 +2231,80 @@ void Compiler::checkMethodArity(const ClassMethodSig& method, const std::vector<
            (variadic ? " or more" : "") + " parameter" + (required == 1 ? "" : "s") + ", got " +
            std::to_string(given),
        line, col);
+}
+
+bool Compiler::unionMemberType(const TypeRef& alternative, const std::string& name,
+                               TypeRef& type) const {
+  const std::string& owner = alternative.name;
+  // An open owner answers any name: a map stores keys under any spelling, `any`
+  // is the dynamic type, and a name this module does not declare (an imported
+  // class) is a type the compiler cannot see into, so it is not guessed at.
+  if (owner == "any" || owner == "map") return true;
+  if (isFutureType(alternative)) return isFutureMemberName(name);
+  if (owner == "error") {
+    if (name == "message") {
+      type = TypeRef{"string", false};
+      return true;
+    }
+    if (name == "code") {
+      type = TypeRef{"int", false};
+      return true;
+    }
+    return false;
+  }
+  if (owner == "string" || owner == "array" || owner == "range") {
+    // `length` is a property on all three, not a method, so the shared catalogue
+    // does not carry it.
+    if (name == "length") {
+      type = TypeRef{"int", false};
+      return true;
+    }
+    const native::methods::Owner kind = owner == "string"  ? native::methods::Owner::String
+                                        : owner == "array" ? native::methods::Owner::Array
+                                                           : native::methods::Owner::Range;
+    for (const native::methods::Entry& entry : native::methods::kEntries) {
+      if (entry.owner == kind && entry.name == name) return true;
+    }
+    return false;
+  }
+  if (const std::vector<StructField>* fields = lookupAggregateFields(owner)) {
+    for (const StructField& field : *fields) {
+      if (field.name != name) continue;
+      type = field.type;
+      return true;
+    }
+    auto methods = classMethodDefs_.find(owner);
+    if (methods != classMethodDefs_.end()) {
+      for (const ClassMethodSig& method : methods->second) {
+        if (method.name == name) return true;
+      }
+    }
+    // A class is closed: the compiler warns on an undeclared field write and the
+    // runtime rejects it, so a declared member is the whole surface.
+    return false;
+  }
+  // `int`, `double`, `float`, `bool`, `nil`, `function`, `cstring`, `ptr` and
+  // `void` answer no member at all.
+  return !isKnownTypeName(owner);
+}
+
+TypeRef Compiler::checkUnionMember(const TypeRef& receiver, const std::string& name, int line,
+                                   int col) const {
+  std::vector<TypeRef> types;
+  types.reserve(receiver.members().size());
+  for (const std::string& alternative : receiver.members()) {
+    TypeRef type;
+    if (!unionMemberType(TypeRef{alternative, false}, name, type)) {
+      fail("type '" + describeType(receiver) + "' has no member '" + name + "'", line, col);
+    }
+    types.push_back(type);
+  }
+  // The result is typed only when every alternative agrees on it; otherwise the
+  // caller keeps the unknown type it had before.
+  for (const TypeRef& type : types) {
+    if (!type.isPresent() || type.name != types.front().name) return TypeRef{};
+  }
+  return types.front();
 }
 
 TypeRef Compiler::inferExprType(const Expr& expr) const {
@@ -2378,7 +2460,13 @@ TypeRef Compiler::inferExprType(const Expr& expr) const {
     }
     if (!enumName.empty()) return TypeRef{};
     TypeRef objectType = inferExprType(*member->object);
-    if (!objectType.isPresent() || objectType.nullable || objectType.isUnion()) return TypeRef{};
+    if (!objectType.isPresent() || objectType.nullable) return TypeRef{};
+    // A union narrows to one alternative at run time, so a member is typed only
+    // when every alternative answers it (`checkUnionMember` rejects the one that
+    // does not, which is what makes `r.upper()` on `int | string` an error).
+    if (objectType.isUnion()) {
+      return checkUnionMember(objectType, member->name, expr.line, expr.col);
+    }
     if (const auto* fields = lookupAggregateFields(objectType.name)) {
       for (const StructField& field : *fields) {
         if (field.name != member->name) continue;
@@ -8040,6 +8128,16 @@ int Compiler::compileExpr(const Expr& expr) {
             // method form works whatever the receiver's static type is.
             if (member.object && !isFutureMemberName(member.name)) {
               checkFutureAccess(*member.object, expr.line, expr.col);
+            }
+            // A union receiver narrows to one alternative at run time, so a
+            // member only some alternatives answer would raise on the others.
+            // This covers the read and the call form; `checkFieldAssign` holds
+            // the same rule for a write.
+            if (member.object) {
+              TypeRef receiver = inferExprType(*member.object);
+              if (receiver.isUnion()) {
+                checkUnionMember(receiver, member.name, expr.line, expr.col);
+              }
             }
             // `Color.RED` and the imported `geom.Color.RED` (PHASE 6.9) are
             // compile-time constants, not table reads: emit a `LOADK` of the

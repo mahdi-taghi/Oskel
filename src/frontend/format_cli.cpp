@@ -32,16 +32,21 @@ const char* const kSkipDirectories[] = {".git", ".oskel", "build", "node_modules
 
 std::string usage(const std::string& program) {
   return "usage: " + program +
-         " [--check] <file.oskl|dir>...\n"
+         " [-w] <file.oskl>\n"
          "       " +
          program +
-         " -                 read standard input, write standard output\n"
+         " -w|--check <file.oskl|dir>...\n"
+         "       " +
+         program +
+         " -                  read standard input, write standard output\n"
          "\n"
-         "  --check    report the files that would change; write nothing\n"
-         "  -h, --help print this help and stop\n"
-         "  --version  print the version and stop\n"
+         "  -w, --write  rewrite the files in place\n"
+         "  --check      report the files that would change; write nothing\n"
+         "  -h, --help   print this help and stop\n"
+         "  --version    print the version and stop\n"
          "\n"
-         "A directory stands for every .oskl file below it.\n";
+         "Without -w or --check a single file is formatted to standard output.\n"
+         "A directory stands for every .oskl file below it and needs one of the two.\n";
 }
 
 bool readFile(const std::string& path, std::string& out) {
@@ -106,6 +111,7 @@ int runCommand(const std::vector<std::string>& args, const std::string& program)
 
   const std::string help = usage(program);
   bool check = false;
+  bool write = false;
   std::vector<std::string> paths;
 
   for (size_t index = 0; index < args.size(); ++index) {
@@ -120,6 +126,10 @@ int runCommand(const std::vector<std::string>& args, const std::string& program)
     }
     if (argument == "--check") {
       check = true;
+      continue;
+    }
+    if (argument == "-w" || argument == "--write") {
+      write = true;
       continue;
     }
     if (argument == "--") {
@@ -137,8 +147,13 @@ int runCommand(const std::vector<std::string>& args, const std::string& program)
     std::cerr << program << ": no input file\n" << help;
     return 2;
   }
+  if (write && check) {
+    std::cerr << program << ": -w and --check are mutually exclusive\n" << help;
+    return 2;
+  }
 
   std::vector<std::string> inputs;
+  std::string directory;
   for (const std::string& path : paths) {
     if (path == "-") {
       inputs.push_back(path);
@@ -146,20 +161,43 @@ int runCommand(const std::vector<std::string>& args, const std::string& program)
     }
     std::error_code error;
     if (fs::is_directory(path, error)) {
+      directory = path;
       collectOskelFiles(path, inputs);
       continue;
     }
     inputs.push_back(path);
   }
 
+  // Writing in place is the one mode that mutates, so it is the one that needs
+  // a flag: `oskel-fmt f.oskl > f.oskl` and `oskel-fmt f.oskl | diff` are the
+  // two shapes a caller writes by reflex, and both were silently rewriting the
+  // file before this rule existed.
+  if (!write && !check) {
+    if (!directory.empty()) {
+      std::cerr << program << ": '" << directory << "' is a directory; use -w or --check\n"
+                << help;
+      return 2;
+    }
+    if (inputs.size() != 1) {
+      std::cerr << program << ": several inputs need -w or --check\n" << help;
+      return 2;
+    }
+  }
+  const bool hasStdin =
+      std::find(inputs.begin(), inputs.end(), std::string("-")) != inputs.end();
+  if (hasStdin && write) {
+    std::cerr << program << ": standard input cannot be written in place\n" << help;
+    return 2;
+  }
+  if (hasStdin && check) {
+    std::cerr << program << ": --check cannot be used with standard input\n";
+    return 2;
+  }
+
   bool different = false;
   for (const std::string& path : inputs) {
     std::string source;
     if (path == "-") {
-      if (check) {
-        std::cerr << program << ": --check cannot be used with standard input\n";
-        return 2;
-      }
       source = readStdin();
     } else if (!readFile(path, source)) {
       std::cerr << program << ": cannot read '" << path << "': " << std::strerror(errno) << "\n";
@@ -174,14 +212,14 @@ int runCommand(const std::vector<std::string>& args, const std::string& program)
       return 65;
     }
 
-    if (path == "-") {
+    if (path == "-" || (!write && !check)) {
       std::cout << formatted;
       continue;
     }
     if (formatted == source) continue;
 
-    different = true;
     if (check) {
+      different = true;
       std::cout << path << "\n";
       continue;
     }
