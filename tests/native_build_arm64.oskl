@@ -2,8 +2,8 @@
 // run on the VM (the reference), on the x86-64 AOT backend and on an arm64
 // macOS image (`oskel build --target macos-arm64`). Every line is a shape the
 // lowering claims, so a regression names itself in the diff. A shape it does
-// not bind yet (the rest of the `Core` builtin catalogue, `split`, `upper`,
-// non-string map keys) is a clean exit-65 refusal, not a case here.
+// not bind yet (the rest of the `Core` builtin catalogue, non-string map keys)
+// is a clean exit-65 refusal, not a case here.
 
 fn add(a: int, b: int): int {
   return a + b;
@@ -84,6 +84,21 @@ print("hello".endsWith("lo"));
 print("hello".indexOf("ll"));
 print("ab".repeat(3));
 print("abc".reversed());
+
+// The rest of the string-method surface: the three `split` shapes, `lines`,
+// the two replacements, the two pads and the Unicode case mappers (whose
+// mapping may change a code point's byte length, so both passes re-encode).
+print("a,b,,c".split(","));
+print("  a  b ".split(" "));
+print("abc".split(""));
+print("a\nb\r\nc".lines());
+print("banana".replace("a", "o"));
+print("banana".replaceFirst("a", "o"));
+print("7".padStart(3, "0"));
+print("7".padEnd(3, "0"));
+print("abc".upper());
+print("ABC".lower());
+print("Straße".upper());
 
 // Slicing over both receivers.
 let a = [1, 2, 3, 4, 5];
