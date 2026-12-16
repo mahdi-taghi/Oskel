@@ -135,9 +135,9 @@ class SplitButton extends Button {
     }
     internal.pushRound(out, "rect", self._arrowX() + 1, self.y + 3,
     self.arrowWidth - 4, self.h - 6, arrowFill, "", 0, self.radius);
-    internal.push(out, "text", self._arrowX() + 10,
-    self.y + int((self.h + self.size) / 2), self.arrowWidth - 16,
-    self.size, textColor, "v", self.size);
+    internal.icon(out, "chevron-down",
+    self._arrowX() + int((self.arrowWidth - 12) / 2),
+    self.y + int((self.h - 12) / 2), 12, textColor);
     if (self.focus && !self.disabled) {
       internal.push(out, "focus", self.x, self.y, self.w, self.h,
       self.focusColor, "", self.focusWidth);

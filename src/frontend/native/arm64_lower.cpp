@@ -1984,7 +1984,7 @@ std::size_t emitStringTrim(Encoder& e, const Runtime& rt, Encoder::Label label) 
 // x0 = receiver, x1 = start, x2 = hasLength, x3 = length -> (x0 tag, x1 payload).
 // Code-point substring with the VM's negative-index and clamp rules. Returns the
 // `malloc` call offset for `ExternalRef`.
-std::size_t emitStringSubstr(Encoder& e, const Runtime& rt, Encoder::Label label) {
+std::size_t emitStringSubstr(Encoder& e, Encoder::Label label) {
   std::size_t mallocCall = 0;
   e.bind(label);
   e.stpPre(29, 30, 31, -2);
@@ -5893,6 +5893,13 @@ RuntimePrelude emitRuntimePrelude(const std::string& message) {
 }
 
 Arm64Image lowerArm64Program(const Bytecode& proto) {
+  // A library build wraps each `export fn` in a C entry point, which the arm64
+  // emitter does not write yet. Rejecting it here is what keeps `--emit-object`
+  // from handing C an object whose only entry point is `main`.
+  if (!proto.exportedFns.empty()) {
+    throw LoweringError("arm64: export fn '" + proto.exportedFns.front().name +
+                        "' has no C entry point yet");
+  }
   const GlobalPlan globals = collectGlobals(proto);
 
   Encoder e;
@@ -6093,7 +6100,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   emitDecodeCodePoint(e, rt.decodeCodePoint);
   emitIsSpace(e, rt.isSpace);
   const std::size_t trimMalloc = emitStringTrim(e, rt, rt.strTrim);
-  const std::size_t substrMalloc = emitStringSubstr(e, rt, rt.strSubstr);
+  const std::size_t substrMalloc = emitStringSubstr(e, rt.strSubstr);
   const std::size_t charsMalloc = emitStringChars(e, rt, rt.strChars);
   const std::size_t sliceCopyMalloc = emitStringSliceCopy(e, rt.strSliceCopy);
   emitEncodeCodePoint(e, rt.encodeCodePoint);

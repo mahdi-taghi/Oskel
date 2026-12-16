@@ -42,7 +42,8 @@ const char* kUsage =
     "  -r, --relocatable          combine the inputs into a new ET_REL object\n"
     "  --emit-archive             pack the inputs into a library archive\n"
     "  --target <name>            target (default: the host); linux-x64,\n"
-    "                             windows-x64 or macos-x64 (canonical names too)\n"
+    "                             windows-x64, macos-x64 or macos-arm64\n"
+    "                             (canonical names too)\n"
     "  --link-lib <name>          shared library to link (repeatable), e.g. SDL3\n"
     "  -L, --library-path <dir>   where to find lib<name>.so (repeatable)\n"
     "\n"
@@ -116,14 +117,13 @@ int main(int argc, char **argv) {
       const std::string name = arguments[++i];
       if (!parseTargetName(name, target)) {
         std::cerr << "oskelld: unknown target '" << name
-                  << "' (supported: linux-x64, windows-x64, macos-x64)\n";
+                  << "' (supported: linux-x64, windows-x64, macos-x64, macos-arm64)\n";
         return 64;
       }
       if (!isOwnLinkerTarget(target)) {
-        std::cerr << "oskelld: the own linker supports "
-                  << targetName(Target::linuxX64()) << ", "
-                  << targetName(Target::winX64()) << " and "
-                  << targetName(Target::macX64()) << "\n";
+        std::cerr << "oskelld: the own linker supports " << targetName(Target::linuxX64()) << ", "
+                  << targetName(Target::winX64()) << ", " << targetName(Target::macX64()) << " and "
+                  << targetName(Target::macArm64()) << "\n";
         return 64;
       }
       options.target = target;

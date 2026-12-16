@@ -7,7 +7,8 @@
 ### `Checkbox`
 
 A checkbox with a label. A click toggles `checked` and calls
-`onChange(checked)`; the callback sees the new state.
+`onChange(checked)`; the callback sees the new state. The checked mark is a
+vector check by default; `withMark` accepts another icon name or a text glyph.
 
 **Fields**
 

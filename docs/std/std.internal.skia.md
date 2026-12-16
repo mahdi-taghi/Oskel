@@ -148,6 +148,10 @@
 
 ### `drawImage(canvas: Canvas, image: Image, x: float, y: float, w: float, h: float, paint: Paint): void`
 
+### `setStroke(paint: Paint, width: float): void`
+
+### `drawLine(canvas: Canvas, x1: float, y1: float, x2: float, y2: float, paint: Paint): void`
+
 ## Constants and variables
 
 ### `Rects`
@@ -231,6 +235,10 @@ let
 ### `oskel_measureTextFamily(text: cstring, size: float, family: cstring, file: cstring): float`
 
 ### `oskel_drawImage(canvas: ptr, image: ptr, x: float, y: float, w: float, h: float, paint: ptr): void`
+
+### `oskel_setStroke(paint: ptr, width: float): void`
+
+### `oskel_drawLine(canvas: ptr, x1: float, y1: float, x2: float, y2: float, paint: ptr): void`
 
 ### `oskel_Rects_make(l: float, t: float, r: float, b: float): ptr`
 

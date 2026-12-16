@@ -49,6 +49,11 @@ function measureTextFamily(text: string, size: float, family: string, file: stri
 # touches the C++ side.
 function drawImage(canvas: Canvas, image: Image, x: float, y: float, w: float, h: float, paint: const Paint&): void cpp "skia_bridge::drawImage"
 
+# A stroked line is the icon primitive: the UI draws chevrons, checks and
+# arrows from a handful of segments, so no image asset is needed.
+function setStroke(paint: Paint, width: float): void cpp "skia_bridge::setStroke"
+function drawLine(canvas: Canvas, x1: float, y1: float, x2: float, y2: float, paint: const Paint&): void cpp "skia_bridge::drawLine"
+
 class Rect {
   cpp "SkRect"
   release "delete"

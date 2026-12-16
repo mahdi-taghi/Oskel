@@ -37,6 +37,7 @@ The unchecked colours are the inherited Button ones.
 - `visibleH: int`
 - `label: string`
 - `onClick: function`
+- `icon: string`
 - `size: int`
 - `background: int`
 - `hoverBackground: int`
@@ -132,6 +133,10 @@ Updates the pressed state for `x, y`; true when it changed.
 #### `clearPressed(): bool`
 
 Clears the pressed state; true when it was set.
+
+#### `withIcon(icon: string)`
+
+Returns the widget with a vector `icon` instead of a text label.
 
 #### `withStyle(background: int, color: int)`
 

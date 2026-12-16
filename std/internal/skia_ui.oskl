@@ -159,6 +159,14 @@ fn _drawCommand(cmd: map, canvas: skia.Canvas): void {
       }
       paint.close();
     }
+  } else if (cmd.kind == "line") {
+    let paint = skia.Paint();
+    paint.setAntiAlias(true);
+    paint.setColor(cmd.color);
+    skia.setStroke(paint, float(cmd.size));
+    skia.drawLine(canvas, float(cmd.x), float(cmd.y), float(cmd.w),
+    float(cmd.h), paint);
+    paint.close();
   } else if (cmd.kind == "clip") {
     _ = canvas.save();
     let rect = skia.Rects.make(cmd.x, cmd.y, cmd.x + cmd.w, cmd.y + cmd.h);

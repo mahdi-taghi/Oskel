@@ -21,6 +21,16 @@ fn assertNear(actual: double, expected: double): void {
   }
 }
 
+fn countKind(commands: array, kind: string): int {
+  var count = 0;
+  for i in 0..len(commands) {
+    if (commands[i].kind == kind) {
+      count = count + 1;
+    }
+  }
+  return count;
+}
+
 fn findText(commands: array, text: string): any {
   for i in 0..len(commands) {
     if (commands[i].kind == "text" && commands[i].text == text) {
@@ -170,7 +180,8 @@ assertEq(table.rows[2][0], "c");
 assertEq(sortCount, 1);
 assertEq(lastSortColumn, 0);
 assertEq(lastSortAscending, true);
-assert(findText(ui.commands(table), "Name ^") != nil);
+assert(findText(ui.commands(table), "Name") != nil);
+assertEq(countKind(ui.commands(table), "line"), 2);
 assertEq(table.selected, -1);
 
 assert(ui.pointerDown(tableRoot, 20, 20));
@@ -179,7 +190,8 @@ assertEq(table.sortAscending, false);
 assertEq(table.rows[0][0], "c");
 assertEq(table.rows[2][0], "a");
 assertEq(sortCount, 2);
-assert(findText(ui.commands(table), "Name v") != nil);
+assert(findText(ui.commands(table), "Name") != nil);
+assertEq(countKind(ui.commands(table), "line"), 2);
 
 // A direct sort by another column reports the new order and rejects a column
 // that does not exist.

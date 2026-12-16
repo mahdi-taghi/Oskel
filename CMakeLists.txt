@@ -1937,17 +1937,60 @@ if(BUILD_TESTING)
       "-DEXPECTED_MESSAGE=PQconnectdb|PQfinish|PQstatus|PQsetClientEncoding|PQexecParams"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_error.cmake")
 
-  # PHASE 10.3f: the arm64 macOS target is named but has no code emitter yet, so
-  # `oskel build --target aarch64-macos-aapcs64` must fail with a dedicated
-  # message and exit 65, never emit an x86-64 image under an arm64 name.
-  add_test(NAME oskel.build_rejects_arm64
+  # PHASE 10.3f: the arm64 macOS destination. Its lowering, object writer and
+  # Mach-O linker are portable, so the image builds on every host -- which is
+  # what the byte comparison below pins -- while only an arm64 macOS runner can
+  # execute it. macOS has no freestanding image, so the mode is reported rather
+  # than silently replaced, exactly as it is for x86-64 macOS.
+  # `tests/cross_targets.cmake` covers the four containers one host emits from
+  # `native_build_hello.oskl`; the arm64 lowering binds a narrower surface, so
+  # it gets its own fixture and script.
+  add_test(NAME oskel.cross_targets_arm64
     COMMAND ${CMAKE_COMMAND}
-      "-DOSKEL_TEST_NAME=oskel.build_rejects_arm64"
+      "-DOSKEL_TEST_NAME=oskel.cross_targets_arm64"
       "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
-      "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_hello.oskl"
+      "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_arm64.oskl"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cross_targets_arm64.cmake")
+  add_test(NAME oskelc.parity_arm64
+    COMMAND ${CMAKE_COMMAND}
+      "-DOSKEL_TEST_NAME=oskelc.parity_arm64"
+      "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+      "-DOSKELC_EXE=$<TARGET_FILE:oskelc>"
+      "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_arm64.oskl"
       "-DOSKEL_TARGET=aarch64-macos-aapcs64"
-      "-DEXPECTED_MESSAGE=target aarch64-macos-aapcs64 has no code emitter yet"
+      "-DOSKEL_LINKER=own"
+      "-DOSKEL_NO_RUN=1"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/oskelc_parity.cmake")
+  add_test(NAME oskel.build_rejects_arm64_freestanding
+    COMMAND ${CMAKE_COMMAND}
+      "-DOSKEL_TEST_NAME=oskel.build_rejects_arm64_freestanding"
+      "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+      "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_arm64.oskl"
+      "-DOSKEL_TARGET=aarch64-macos-aapcs64"
+      "-DOSKEL_BUILD_MODE=freestanding"
+      "-DEXPECTED_MESSAGE=no freestanding backend for target aarch64-macos-aapcs64"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_error.cmake")
+  # The execution gate is the arm64 macOS runner, the same way
+  # `oskel.build_hosted_own_macos` is for the x86-64 image on an Intel one.
+  # Both linkers are covered: the host C compiler (the default) and the
+  # project's own Mach-O writer, because a user can ask for either.
+  if(APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
+    add_test(NAME oskel.build_arm64
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_arm64"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_arm64.oskl"
+        "-DOSKEL_TARGET=aarch64-macos-aapcs64"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
+    add_test(NAME oskel.build_arm64_own
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_arm64_own"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_arm64.oskl"
+        "-DOSKEL_TARGET=aarch64-macos-aapcs64"
+        "-DOSKEL_LINKER=own"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
+  endif()
 
   # `export fn` (PHASE 10.5) marks a function a C caller reaches in a library
   # build. The wrapper that turns a C call into an Oskel call is not emitted
@@ -4596,6 +4639,7 @@ if(BUILD_TESTING)
       109_annotations_import 110_union_narrowing union_member_common 147_module_public 149_match 150_match_expr
       151_imported_struct 154_unicode_whitespace 158_std_collection_advanced 159_override
       160_std_collection_containers 161_std_collection_aliases statement_terminator native_build_memsize
+      native_build_arm64
     )
     if(NOT WIN32)
       # `poll` answers a bad descriptor with zero ready descriptors, while the

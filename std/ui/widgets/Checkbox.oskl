@@ -8,7 +8,8 @@ import std.ui.widgets.internal as internal;
 
 /**
  * A checkbox with a label. A click toggles `checked` and calls
- * `onChange(checked)`; the callback sees the new state.
+ * `onChange(checked)`; the callback sees the new state. The checked mark is a
+ * vector check by default; `withMark` accepts another icon name or a text glyph.
  */
 class Checkbox extends Component implements contracts.Interactive {
   label: string;
@@ -78,9 +79,15 @@ class Checkbox extends Component implements contracts.Interactive {
         if (markSize <= 0) {
           markSize = int(self.box * 0.75);
         }
-        internal.push(out, "text", self.x + int(self.box * 0.25),
-        self.y + int((self.box + markSize) / 2) - 1, self.box, markSize,
-        self.markColor, self.mark, markSize);
+        if (self.mark == "✓" || internal.isIcon(self.mark)) {
+          internal.icon(out, self.mark == "✓" ? "check" : self.mark,
+          self.x + int((self.box - markSize) / 2),
+          self.y + int((self.box - markSize) / 2), markSize, self.markColor);
+        } else {
+          internal.push(out, "text", self.x + int(self.box * 0.25),
+          self.y + int((self.box + markSize) / 2) - 1, self.box, markSize,
+          self.markColor, self.mark, markSize);
+        }
       }
     }
     let textColor = self.disabled ? self.disabledColor : self.color;

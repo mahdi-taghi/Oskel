@@ -31,7 +31,7 @@ Returns the item with `shortcut` shown at the right edge.
 
 #### `withIcon(icon: string)`
 
-Returns the item with an `icon` glyph before the label.
+Returns the item with a vector `icon` name (or text glyph) before the label.
 
 #### `withDisabled(disabled: bool)`
 

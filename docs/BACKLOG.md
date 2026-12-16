@@ -303,8 +303,19 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     mis-compiling; an argument of the wrong type still reports the shared
     `string method argument must be a string` rather than the VM's
     `<name>() expects a string <what>, got '<type>'`, the one wording gap left
-    on this surface. The `aarch64-macos-aapcs64` target is still not exposed on
-    the CLI and fails with a dedicated message (exit 65, no output).
+    on this surface.
+    **The target is on the CLI now.** `oskel build --target macos-arm64` (the
+    canonical spelling stays `aarch64-macos-aapcs64`) lowers through
+    `arm64::lowerArm64Program`, writes the Mach-O object and closes it with the
+    host C compiler (`-arch arm64`) or `--linker own`; the mode is hosted-only,
+    an `export fn` is refused with the freestanding wording, and `oskelld -r`
+    still rejects the arm64 object. `oskelc.parity_arm64` and
+    `oskel.build_rejects_arm64_freestanding` run on every host;
+    `oskel.build_arm64` and `oskel.build_arm64_own` execute the image on an
+    arm64 macOS runner, over `tests/native_build_arm64.oskl`. Still open: the
+    rest of the `Core` builtin catalogue (the runtime seeds `print`, `str`,
+    `$str`, `$slice` and the string methods) and the source-position tracking
+    the x86-64 image carries.
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`

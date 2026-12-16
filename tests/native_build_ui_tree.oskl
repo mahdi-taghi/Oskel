@@ -43,6 +43,16 @@ fn countText(commands: array, text: string): int {
   return count;
 }
 
+fn countKind(commands: array, kind: string): int {
+  var count = 0;
+  for i in 0..len(commands) {
+    if (commands[i].kind == kind) {
+      count = count + 1;
+    }
+  }
+  return count;
+}
+
 var picks = [];
 fn onPick(node: any): void {
   picks.push(str(node["label"]));
@@ -76,10 +86,10 @@ checkEq(tree.selectedNode(), nil);
 checkEq(type(ui.hitTest(root, 30, 12)), "TreeView");
 checkEq(type(ui.focusNext(root)), "TreeView");
 check(tree.focus);
-check(findText(ui.commands(tree), "+") != nil);
+checkEq(countKind(ui.commands(tree), "line"), 2);
 check(findText(ui.commands(tree), "src") != nil);
 check(findText(ui.commands(tree), "README.md") != nil);
-checkEq(countText(ui.commands(tree), "+"), 1);
+checkEq(countText(ui.commands(tree), "+"), 0);
 
 // A label click selects the row and reports its node.
 check(ui.pointerDown(root, 30, 12));
@@ -102,7 +112,7 @@ check(ui.pointerDown(root, 10, 12));
 _ = ui.pointerUp(root, 10, 12);
 checkEq(tree.visibleCount(), 4);
 checkEq(tree.selected, -1);
-checkEq(countText(ui.commands(tree), "-"), 1);
+checkEq(countKind(ui.commands(tree), "line"), 3);
 check(findText(ui.commands(tree), "main.oskl") != nil);
 check(findText(ui.commands(tree), "ui") != nil);
 
@@ -133,7 +143,7 @@ checkEq(tree.selected, 0);
 check(ui.collapseFocused(root));
 checkEq(tree.visibleCount(), 2);
 checkEq(tree.selected, 0);
-checkEq(countText(ui.commands(tree), "+"), 1);
+checkEq(countKind(ui.commands(tree), "line"), 2);
 check(ui.expandFocused(root));
 checkEq(tree.visibleCount(), 5);
 check(!ui.expandFocused(root));
@@ -172,8 +182,8 @@ let open = ui.TreeView([
 let openRoot = ui.Window("Open tree", 160, 100, open);
 ui.layout(openRoot, 160, 100);
 checkEq(open.visibleCount(), 2);
+checkEq(countKind(ui.commands(open), "line"), 1);
 checkEq(countText(ui.commands(open), "+"), 0);
-checkEq(countText(ui.commands(open), "-"), 1);
 checkEq(open.select(1), true);
 checkEq(open.selectedNode()["label"], "leaf");
 checkEq(open.collapse(), false);
@@ -202,7 +212,8 @@ let lazy = ui.TreeView([{ label: "root" }], nil).withLazy(loadLazy);
 let lazyRoot = ui.Window("Lazy tree", 160, 100, lazy);
 ui.layout(lazyRoot, 160, 100);
 checkEq(lazy.visibleCount(), 1);
-checkEq(countText(ui.commands(lazy), "+"), 1);
+checkEq(countKind(ui.commands(lazy), "line"), 2);
+checkEq(countText(ui.commands(lazy), "+"), 0);
 check(lazy.select(0));
 check(lazy.expand());
 checkEq(lazyLoads, 1);
