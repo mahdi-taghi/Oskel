@@ -155,7 +155,13 @@ model and standard library are unchanged.
    data section, a boxed upvalue needs the x86-64 cell layout, a map key that is
    not a string needs `§6 #50`, and the remaining string methods, float/double
    printing and the parity fixtures follow.
-5. FFI: AAPCS64 extern thunk, callbacks and struct-by-value.
+5. FFI (next): AAPCS64 extern thunk, callbacks and struct-by-value. The
+   classification is the work: 8 GPR and 8 SIMD registers, HFA (1-4 floats in
+   v0-v3), a <=16-byte non-HFA struct in x0/x1, a larger one through memory or
+   x8, and callbacks through a `MAP_JIT` page
+   (`pthread_jit_write_protect_np`). `collectExternThunks` currently knows
+   System V and Win64 only, so passing `Abi::Aapcs64` would marshal the wrong
+   registers; the arm64 thunk needs its own classification before its emitter.
 6. (done) Unwind and function starts for arm64: every lowered function becomes a
    local `__text` symbol (rebuilt into `LC_FUNCTION_STARTS`) and a
    `__compact_unwind` entry (`UNWIND_ARM64_MODE_FRAME`), which `oskelld` and
