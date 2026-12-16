@@ -17,6 +17,16 @@ fn assert(ok: bool): void {
   }
 }
 
+fn countKind(commands: array, kind: string): int {
+  var count = 0;
+  for i in 0..len(commands) {
+    if (commands[i].kind == kind) {
+      count = count + 1;
+    }
+  }
+  return count;
+}
+
 fn findText(commands: array, text: string): any {
   for i in 0..len(commands) {
     if (commands[i].kind == "text" && commands[i].text == text) {
@@ -227,7 +237,8 @@ ui.layout(alertRoot, 300, 120);
 assertEq(alert.kind, "success");
 assert(findText(ui.commands(alert), "Success") != nil);
 assert(findText(ui.commands(alert), "Saved to disk") != nil);
-assert(findText(ui.commands(alert), "x") != nil);
+assertEq(countKind(ui.commands(alert), "line"), 2);
+assert(findText(ui.commands(alert), "x") == nil);
 let alertCloseX = alert.x + alert.w - alert.padding - alert.closeSize;
 assertEq(ui.click(alertRoot, alertCloseX + 5, alert.y + alert.padding + 5), true);
 assertEq(alertClosed, 1);

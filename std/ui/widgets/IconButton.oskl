@@ -6,9 +6,9 @@ import std.ui.widgets.Button as Button;
 import std.ui.widgets.internal as internal;
 
 /**
- * A square button with a single glyph and no label. It inherits the Button
- * colours, disabled state, focus ring and `activate`; `withSize` changes the
- * glyph and `withPadding` the square's inset.
+ * A square button with a single glyph or vector icon and no label. It inherits
+ * the Button colours, disabled state, focus ring and `activate`; `withSize`
+ * changes the glyph and `withPadding` the square's inset.
  */
 class IconButton extends Button {
   glyph: string;
@@ -36,7 +36,8 @@ class IconButton extends Button {
 
   /** Measures the widget within `maxWidth` using `measure` for text. */
   fn measure(maxWidth: int, measure: function): array {
-    self.glyphWidth = measure(self.glyph, self.size);
+    self.glyphWidth = internal.isIcon(self.glyph) ? self.size
+    : measure(self.glyph, self.size);
     let side = internal.max(self.glyphWidth, int(self.size * 1.4));
     return [side + self.padding * 2, side + self.padding * 2];
   }
@@ -61,11 +62,17 @@ class IconButton extends Button {
     let textColor = self.disabled ? self.disabledColor : self.color;
     internal.pushRound(out, "rect", self.x, self.y, self.w, self.h, fill, "", 0,
     self.radius);
-    let textX = self.x + int((self.w - self.glyphWidth) / 2);
-    internal.push(out, "text", textX,
-    self.y + int((self.h + self.size) / 2),
-    self.w - self.padding * 2, self.size, textColor, self.glyph,
-    self.size);
+    if (internal.isIcon(self.glyph)) {
+      internal.icon(out, self.glyph,
+      self.x + int((self.w - self.size) / 2),
+      self.y + int((self.h - self.size) / 2), self.size, textColor);
+    } else {
+      let textX = self.x + int((self.w - self.glyphWidth) / 2);
+      internal.push(out, "text", textX,
+      self.y + int((self.h + self.size) / 2),
+      self.w - self.padding * 2, self.size, textColor, self.glyph,
+      self.size);
+    }
     if (self.focus && !self.disabled) {
       internal.push(out, "focus", self.x, self.y, self.w, self.h,
       self.focusColor, "", self.focusWidth);

@@ -27,6 +27,16 @@ fn findText(commands: array, text: string): any {
   return nil;
 }
 
+fn countKind(commands: array, kind: string): int {
+  var count = 0;
+  for i in 0..len(commands) {
+    if (commands[i].kind == kind) {
+      count = count + 1;
+    }
+  }
+  return count;
+}
+
 fn findCaret(commands: array): any {
   for i in 0..len(commands) {
     if (commands[i].kind == "rect" && commands[i].w == 1) {
@@ -288,19 +298,20 @@ assertEq(checks, 1);
 assertEq(lastCheck, true);
 assertEq(controlHit.checked, true);
 let checked = ui.commands(control);
-assertEq(len(checked), 6);
+assertEq(len(checked), 7);
 assertEq(checked[1].color, 0xFFD1D5DB);
 assertEq(checked[2].color, 0xFF2563EB);
 assertEq(checked[2].w, 12);
 assertEq(checked[2].h, 12);
-assertEq(checked[3].text, "✓");
-assertEq(checked[4].text, "Accept");
+assertEq(countKind(checked, "line"), 2);
+assert(findText(checked, "Accept") != nil);
+assertEq(findText(checked, "✓"), nil);
 
 assertEq(ui.click(control, 8, 8), true);
 assertEq(checks, 2);
 assertEq(lastCheck, false);
 assertEq(controlHit.checked, false);
-assertEq(len(ui.commands(control)), 4);
+assertEq(countKind(ui.commands(control), "line"), 0);
 
 // A row places the next widget after the checkbox's measured width.
 let measuredCheck = ui.Window("Check row", 200, 30,
@@ -1547,13 +1558,13 @@ assertEq(hierarchy.isItemChecked(4), false);
 assertEq(hierarchy.measure(220, (text: any, size: any) => len(text) * size)[1],
          184);
 let hierarchyCommands = ui.commands(hierarchy);
-assertEq(len(hierarchyCommands), 12);
-assertEq(findText(hierarchyCommands, "[x]").x, 8);
 assertEq(findText(hierarchyCommands, "New").x, 32);
 assertEq(findText(hierarchyCommands, "Advanced").x, 8);
-assertEq(findText(hierarchyCommands, "v").x, 200);
 assertEq(findText(hierarchyCommands, "Small").x, 44);
-assertEq(findText(hierarchyCommands, "[ ]").x, 8);
+assertEq(findText(hierarchyCommands, "[x]"), nil);
+assertEq(findText(hierarchyCommands, "[ ]"), nil);
+assertEq(findText(hierarchyCommands, "v"), nil);
+assert(countKind(hierarchyCommands, "line") > 0);
 assert(findColor(hierarchyCommands, hierarchy.separatorColor) != nil);
 assertEq(findColor(hierarchyCommands, hierarchy.selectedBackground), nil);
 
@@ -1665,7 +1676,8 @@ assertEq(collapsible.isSubmenuExpanded(1), true);
 assertEq(collapsible.measure(200, (text: any, size: any) => len(text) * size)[1],
          136);
 assert(findText(ui.commands(collapsible), "One") != nil);
-assertEq(findText(ui.commands(collapsible), "v").x, 180);
+assertEq(findText(ui.commands(collapsible), "v"), nil);
+assertEq(countKind(ui.commands(collapsible), "line"), 2);
 
 _ = collapsible.withSubmenuCollapsed(1);
 assertEq(collapsible.isSubmenuExpanded(1), false);
@@ -1673,8 +1685,9 @@ assertEq(collapsible.measure(200, (text: any, size: any) => len(text) * size)[1]
          88);
 let collapsed = ui.commands(collapsible);
 assert(findText(collapsed, "One") == nil);
-assertEq(findText(collapsed, ">").x, 180);
+assertEq(findText(collapsed, ">"), nil);
 assertEq(findText(collapsed, "v"), nil);
+assertEq(countKind(collapsed, "line"), 2);
 
 assertEq(ui.click(collapseRoot, 20, 8 + 24 + 12), true);
 assertEq(collapsible.isSubmenuExpanded(1), true);

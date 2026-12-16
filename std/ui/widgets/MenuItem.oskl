@@ -26,7 +26,7 @@ class MenuItem {
     return self;
   }
 
-  /** Returns the item with an `icon` glyph before the label. */
+  /** Returns the item with a vector `icon` name (or text glyph) before the label. */
   fn withIcon(icon: string) {
     self.icon = icon;
     return self;

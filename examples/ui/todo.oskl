@@ -123,7 +123,7 @@ fn taskRow(task: any, index: int): any {
   check.checkedColor = theme.accent;
   check.withRadius(4);
 
-  let remove = ui.Button("×", () => removeTask(index))
+  let remove = ui.Button("", () => removeTask(index)).withIcon("x")
   .withStates(0x00000000, 0xFFFEE2E2, 0xFFFECACA, 0xFFB91C1C)
   .withRadius(8);
   remove.size = 18;

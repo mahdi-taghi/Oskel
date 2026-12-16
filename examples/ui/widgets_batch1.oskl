@@ -23,7 +23,7 @@ ui.Text("Toolbar, icons, links, toggles and empty states.", theme.fontBody)
 .withColor(theme.muted),
 ui.Toolbar([
 ui.Icon("M").withSize(20).withColor(theme.accent),
-ui.IconButton("+", () => nil).withSize(18),
+ui.IconButton("plus", () => nil).withSize(18),
 ui.Link("Documentation", () => nil),
 toggle,
 segmented,

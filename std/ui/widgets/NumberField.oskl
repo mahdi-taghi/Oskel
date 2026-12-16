@@ -133,12 +133,12 @@ class NumberField extends TextField {
     self.radius);
     internal.pushRound(out, "rect", self._upX() + 1, self.y + 3,
     half - 3, self.h - 6, self.stepperBackground, "", 0, self.radius);
-    internal.push(out, "text", self.x + self.w - self.stepperWidth + 8,
-    self.y + int((self.h + self.size) / 2), half - 12, self.size,
-    self.stepperColor, "-", self.size);
-    internal.push(out, "text", self._upX() + 7,
-    self.y + int((self.h + self.size) / 2), half - 12, self.size,
-    self.stepperColor, "+", self.size);
+    let iconSize = internal.min(12, self.size);
+    internal.icon(out, "minus",
+    self.x + self.w - self.stepperWidth + int((half - iconSize) / 2),
+    self.y + int((self.h - iconSize) / 2), iconSize, self.stepperColor);
+    internal.icon(out, "plus", self._upX() + int((half - iconSize) / 2),
+    self.y + int((self.h - iconSize) / 2), iconSize, self.stepperColor);
   }
 
   /** Updates the pressed state for `x, y`; true when it changed. */

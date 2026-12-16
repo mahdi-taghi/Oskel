@@ -714,6 +714,36 @@ for cmd in ui.commands(markRoot) {
 }
 assert(sawMark);
 
+// A mark that names a vector icon paints strokes instead of text.
+let vectorMark = ui.Checkbox("V", true, (checked: bool) => nil)
+  .withMark("x", 10, 0xFF00FF00);
+let vectorRoot = ui.Window("vm", 100, 30, ui.Column(0, [vectorMark]));
+ui.layout(vectorRoot, 100, 30);
+var sawVectorMark = false;
+for cmd in ui.commands(vectorRoot) {
+  if (cmd.kind == "line") {
+    sawVectorMark = true;
+  }
+}
+assert(sawVectorMark);
+
+// A button can draw a vector icon instead of its label.
+let iconButton = ui.Button("", () => nil).withIcon("check");
+let iconButtonRoot = ui.Window("ib", 100, 40, iconButton);
+ui.layout(iconButtonRoot, 100, 40);
+var buttonTexts = 0;
+var buttonLines = 0;
+for cmd in ui.commands(iconButtonRoot) {
+  if (cmd.kind == "text") {
+    buttonTexts = buttonTexts + 1;
+  } else if (cmd.kind == "line") {
+    buttonLines = buttonLines + 1;
+  }
+}
+assertEq(buttonTexts, 0);
+assert(buttonLines > 0);
+assert(iconButton.w >= iconButton.size + 24);
+
 // The walk reaches a submenu a Menu owns, not only the visible child.
 let themedSubmenu = ui.Menu(["B"], (index: int) => nil);
 let themedMenu = ui.Menu(["A"], (index: int) => nil).withSubmenu(0, themedSubmenu);

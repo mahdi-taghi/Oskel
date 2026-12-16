@@ -28,6 +28,12 @@ may change between minor versions.
   expectation and runs it on an Apple Silicon host.
 
 ### Fixed
+- **`bindgen --cxx` no longer ends the generated module with a blank line.**
+  The trailing separator after the last function failed `oskel-fmt --check`
+  and was only invisible because the checked-in `std/internal/skia.oskl` had
+  been trimmed by hand. The generator now trims it, `cxxbind.generate` asserts
+  the generated file ends on its closing brace, and `std/internal/skia.oskl`
+  is regenerated from the descriptor.
 - **`std/ui.oskl` is formatted again.** The wrapped `if` that dispatches
   typeahead to `Menu`/`ContextMenu`/`MenuBar` landed with a hand-indented
   continuation line, so `oskel.fmt_corpus` failed on `main`; the corpus style
@@ -62,6 +68,24 @@ may change between minor versions.
   runs on the VM, on the x86-64 AOT backend and, on an Apple Silicon runner, on
   the arm64 image itself. `oskelc.parity_arm64` pins the two entry points to the
   same bytes on every host.
+- **Vector icons in the UI widgets.** The widgets no longer paint `>`, `v`,
+  `+`, `-`, `✓` or `x` as text: `std.ui.widgets.internal` owns an `icon(name)`
+  renderer that draws stroked `line` commands for `chevron-left`,
+  `chevron-right`, `chevron-down`, `chevron-up`, `chevrons-left`,
+  `chevrons-right`, `arrow-left`, `arrow-right`, `plus`, `minus`, `check`,
+  `x` and `file`. `Button.withIcon(name)` draws one instead of its label,
+  `Icon` and `IconButton` accept a name as well as a text glyph, and
+  `Accordion`, `Expander`, `SplitButton`, `NumberField`, `Stepper`,
+  `FilePicker`, `Calendar`, `Checkbox`, `Table`, `Pagination`, `Carousel`,
+  `TransferList`, `Alert`, `Modal`, `SearchField` and `Menu` use it. The
+  display list stays portable: an icon is a set of `line` commands, so the VM,
+  the AOT binary and WebAssembly render the same pixels, and the headless
+  screenshot renderer and `hosts/wasm/oskel_ui.mjs` paint the same stroke.
+  Fixtures:
+  `tests/native_build_ui.oskl`, `tests/native_build_ui_tree.oskl`,
+  `tests/native_build_ui_controls.oskl`, `tests/native_build_ui_batch1.oskl`,
+  `tests/run_wasm_ui_host.cjs` and the regenerated
+  `examples/ui/screenshots/` images.
 
 - **A union member needs every alternative.** A member read, call or write on a
   union is now checked statically: it is accepted only when every alternative

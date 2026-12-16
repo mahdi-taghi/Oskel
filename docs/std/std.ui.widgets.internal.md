@@ -19,6 +19,8 @@ the facade never re-exports it.
 
 ### `max(a: any, b: any): any`
 
+### `min(a: any, b: any): any`
+
 ### `inheritViewport(parent: any, child: any): void`
 
 ### `paintOrder(children: array): array`
@@ -50,6 +52,14 @@ the facade never re-exports it.
 ### `push(out: array, kind: string, x: int, y: int, w: int, h: int, color: int, content: string, size: int): void`
 
 ### `pushRound(out: array, kind: string, x: int, y: int, w: int, h: int, color: int, content: string, size: int, radius: int): void`
+
+### `pushLine(out: array, x1: int, y1: int, x2: int, y2: int, color: int, width: int): void`
+
+### `isIcon(name: string): bool`
+
+### `icon(out: array, name: string, x: int, y: int, size: int, color: int): void`
+
+### `checkBox(out: array, x: int, y: int, size: int, color: int, checked: bool): void`
 
 ### `isColumnLike(kind: string): bool`
 

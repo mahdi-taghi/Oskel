@@ -57,9 +57,10 @@ class SearchField extends TextField {
   fn collect(out: array) {
     super.collect(out);
     if (self.value != "" && !self.disabled) {
-      internal.push(out, "text", self._clearGlyphX(),
-      self.y + int((self.h + self.size) / 2), self.clearWidth - 8,
-      self.size, self.placeholderColor, "x", self.size);
+      let clearIcon = internal.min(10, self.clearWidth - 8);
+      internal.icon(out, "x", self._clearGlyphX() - 1,
+      self.y + int((self.h - clearIcon) / 2), clearIcon,
+      self.placeholderColor);
     }
   }
 
