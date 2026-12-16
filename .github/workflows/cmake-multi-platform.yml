@@ -13,11 +13,13 @@ on:
     types: [opened, synchronize, reopened, closed]
 
 concurrency:
-  # One run per ref. A pull request cancels its own superseded run, because a
-  # newer push is the version under review. A push to `main` must not: merges
-  # land faster than the matrix finishes, so cancelling in progress would mean
-  # no run ever reaches the end and the merge commit is never verified.
-  group: ci-${{ github.ref }}
+  # A pull request shares one group keyed by its number, so a newer push
+  # replaces the run in progress and a `closed` event cancels whatever is still
+  # queued for that branch. The group must not be `github.ref`: on a `closed`
+  # event it names the base branch, and the run then cancelled the `main` build
+  # instead of its own -- every merge killed the verification of the merge
+  # commit within seconds.
+  group: ${{ format('ci-{0}', github.event_name == 'push' && github.ref || github.event.pull_request.number) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
