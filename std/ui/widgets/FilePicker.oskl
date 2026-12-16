@@ -170,10 +170,10 @@ class FilePicker extends Component implements contracts.Interactive {
         textColor = self.disabledColor;
       }
       let entry = self.entries[i];
-      let marker = entry.dir == true ? ">" : "-";
-      internal.push(out, "text", self.x + self.padding,
-      top + int((self.rowHeight + self.size) / 2), 18, self.size,
-      self.mutedColor, marker, self.size);
+      let iconSize = internal.min(14, self.size);
+      internal.icon(out, entry.dir == true ? "chevron-right" : "file",
+      self.x + self.padding + int((18 - iconSize) / 2),
+      top + int((self.rowHeight - iconSize) / 2), iconSize, self.mutedColor);
       internal.push(out, "text", self.x + self.padding + 18,
       top + int((self.rowHeight + self.size) / 2),
       self.w - self.padding * 2 - 18, self.size, textColor,

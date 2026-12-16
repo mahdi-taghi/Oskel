@@ -298,10 +298,10 @@ class TreeView extends Component implements contracts.Interactive {
       }
       let textX = self.x + self.padding + row.depth * self.indent + self.indent;
       if (row.hasChildren) {
-        let arrow = row.expanded ? "-" : "+";
-        internal.push(out, "text", textX - self.indent,
-        rowY + int((self.rowHeight + self.size) / 2),
-        self.indent, self.size, textColor, arrow, self.size);
+        let iconSize = internal.min(12, self.indent);
+        internal.icon(out, row.expanded ? "minus" : "plus",
+        textX - self.indent + int((self.indent - iconSize) / 2),
+        rowY + int((self.rowHeight - iconSize) / 2), iconSize, textColor);
       }
       var textWidth = self.w - (textX - self.x) - self.padding;
       if (textWidth < 0) {

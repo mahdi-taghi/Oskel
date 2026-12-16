@@ -7129,11 +7129,11 @@ objects and emits a non-PIE PE32+ image with a generated `_start`; the
 runtime's UCRT calls (`_write`, `_setmode`, `malloc`, `exit`, ...) become
 imports from `ucrtbase.dll`, and the Windows API calls (`GetTickCount64`,
 `ExitProcess`) from `kernel32.dll`. `--linker own` is opt-in and supports
-`x86_64-linux-sysv`, `x86_64-windows-win64` and `x86_64-macos-sysv` (the
-aliases `linux-x64`, `windows-x64` and `macos-x64` work too); `--linker host`
-keeps the `$CC` path. The linker core is host-independent, so one host can
-emit all three hosted containers; only the Linux hosted link reads the target
-libc's symbols to verify them.
+`x86_64-linux-sysv`, `x86_64-windows-win64`, `x86_64-macos-sysv` and
+`aarch64-macos-aapcs64` (the aliases `linux-x64`, `windows-x64`, `macos-x64` and
+`macos-arm64` work too); `--linker host` keeps the `$CC` path. The linker core
+is host-independent, so one host can emit all four hosted containers; only the
+Linux hosted link reads the target libc's symbols to verify them.
 
 ### The check report as JSON
 
@@ -7297,15 +7297,16 @@ engine does not use it either: it loads the bundled libraries and resolves the
 symbol through `Platform::lookupSymbol`.
 
 The backend targets `x86_64-linux-sysv`, `x86_64-windows-win64`,
-`x86_64-macos-sysv` and the bare-metal `x86_64-freestanding-sysv`; the short
-aliases `linux-x64`, `windows-x64`, `macos-x64` and `baremetal-x64` (plus
-`wasm32` for WebAssembly) name the same targets, so a command line can stay
-readable without losing the canonical spelling. On any other target
-`oskel build` reports the unsupported target instead of emitting bytes for an
-ABI it cannot produce. The hosted mode is available on Linux, Windows
-and macOS x86-64; macOS has no freestanding image, so its default mode is
-`hosted` and an explicit `--mode freestanding` is reported as unsupported. An
-unsupported (target, mode) pair is reported, never emitted.
+`x86_64-macos-sysv`, `aarch64-macos-aapcs64` and the bare-metal
+`x86_64-freestanding-sysv`; the short aliases `linux-x64`, `windows-x64`,
+`macos-x64`, `macos-arm64` and `baremetal-x64` (plus `wasm32` for WebAssembly)
+name the same targets, so a command line can stay readable without losing the
+canonical spelling. On any other target `oskel build` reports the unsupported
+target instead of emitting bytes for an ABI it cannot produce. The hosted mode
+is available on Linux, Windows and macOS on both of the Mac's architectures;
+macOS has no freestanding image, so its default mode is `hosted` and an
+explicit `--mode freestanding` is reported as unsupported. An unsupported
+(target, mode) pair is reported, never emitted.
 
 A compiled binary carries the standard-library builtins that need no libm:
 `print`/`write`/`eprint`, `len`, `type`, `str`, `repr`, `bool`, `ord`, `chr`,

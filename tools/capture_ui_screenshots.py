@@ -555,6 +555,16 @@ def render_display_list(document: dict, output: Path, scale: int = 1) -> None:
             ):
                 canvas.drawRect(skia.Rect.MakeXYWH(left, top, right, bottom),
                                 paint)
+        elif kind == "line":
+            x1, y1 = int(command["x"]), int(command["y"])
+            x2, y2 = int(command["w"]), int(command["h"])
+            width = max(1, int(command.get("size") or 1))
+            paint = skia.Paint(AntiAlias=True,
+                               Color=skia_color(int(command["color"])))
+            paint.setStyle(skia.Paint.kStroke_Style)
+            paint.setStrokeWidth(width)
+            paint.setStrokeCap(skia.Paint.kRound_Cap)
+            canvas.drawLine(x1, y1, x2, y2, paint)
         elif kind == "text":
             text = command.get("text") or ""
             if not text:

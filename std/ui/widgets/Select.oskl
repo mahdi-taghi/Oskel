@@ -365,11 +365,8 @@ class Select extends Component implements contracts.Interactive {
     return self._listTop() + row * self.rowHeight;
   }
 
-  fn _marker(index: int): string {
-    if (!self.multiple) {
-      return "";
-    }
-    return self.isSelected(index) ? "[x] " : "[ ] ";
+  fn _markerWidth(): int {
+    return self.multiple ? 22 : 0;
   }
 
   /** Appends the widget's display-list commands to `out`. */
@@ -401,10 +398,10 @@ class Select extends Component implements contracts.Interactive {
     self.y + int((headerH + self.size) / 2),
     self.w - self.paddingX * 2 - 20, self.size, textColor, self.label(),
     self.size);
-    internal.push(out, "text", self.x + self.w - self.paddingX - 8,
-    self.y + int((headerH + self.size) / 2), 8, self.size,
-    self.disabled ? self.disabledColor : self.arrowColor,
-    self.expanded ? "^" : "v", self.size);
+    internal.icon(out, self.expanded ? "chevron-up" : "chevron-down",
+    self.x + self.w - self.paddingX - 12,
+    self.y + int((headerH - 12) / 2), 12,
+    self.disabled ? self.disabledColor : self.arrowColor);
     if (self.expanded) {
       var listY = self.y + headerH;
       if (self.searchable) {
@@ -435,11 +432,18 @@ class Select extends Component implements contracts.Interactive {
         internal.push(out, "rect", self.x, rowY, self.w, self.rowHeight,
         rowFill, "", 0);
         let rowColor = self.isSelected(index) ? self.activeColor : self.color;
-        internal.push(out, "text", self.x + self.paddingX,
+        let markerW = self._markerWidth();
+        if (self.multiple) {
+          internal.checkBox(out, self.x + self.paddingX,
+          rowY + int((self.rowHeight - 14) / 2), 14,
+          self.disabled ? self.disabledColor : rowColor,
+          self.isSelected(index));
+        }
+        internal.push(out, "text", self.x + self.paddingX + markerW,
         rowY + int((self.rowHeight + self.size) / 2),
-        self.w - self.paddingX * 2, self.size,
+        self.w - self.paddingX * 2 - markerW, self.size,
         self.disabled ? self.disabledColor : rowColor,
-        self._marker(index) + self.options[index], self.size);
+        self.options[index], self.size);
         row = row + 1;
       }
     }

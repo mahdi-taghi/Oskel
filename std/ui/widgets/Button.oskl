@@ -13,6 +13,7 @@ import std.ui.widgets.internal as internal;
 class Button extends Component implements contracts.Interactive {
   label: string;
   onClick: function;
+  icon: string = "";
   size: int = 14;
   background: int = 0xFF2563EB;
   hoverBackground: int = 0xFF1D4ED8;
@@ -27,6 +28,12 @@ class Button extends Component implements contracts.Interactive {
   fn init(label: string, onClick: function) {
     self.label = label;
     self.onClick = onClick;
+  }
+
+  /** Returns the widget with a vector `icon` instead of a text label. */
+  fn withIcon(icon: string) {
+    self.icon = icon;
+    return self;
   }
 
   /** Returns the widget with its colours set. */
@@ -46,7 +53,11 @@ class Button extends Component implements contracts.Interactive {
 
   /** Measures the widget within `maxWidth` using `measure` for text. */
   fn measure(maxWidth: int, measure: function): array {
-    return [measure(self.label, self.size) + 24, int(self.size * 1.4) + 16];
+    var textWidth = measure(self.label, self.size);
+    if (self.icon != "" && textWidth == 0) {
+      textWidth = self.size;
+    }
+    return [textWidth + 24, int(self.size * 1.4) + 16];
   }
 
   /** Appends the widget's display-list commands to `out`. */
@@ -62,8 +73,15 @@ class Button extends Component implements contracts.Interactive {
     let textColor = self.disabled ? self.disabledColor : self.color;
     internal.pushRound(out, "rect", self.x, self.y, self.w, self.h, fill, "", 0,
     self.radius);
-    internal.push(out, "text", self.x + 12, self.y + int((self.h + self.size) / 2),
-    self.w - 24, self.size, textColor, self.label, self.size);
+    if (self.icon != "") {
+      internal.icon(out, self.icon,
+      self.x + int((self.w - self.size) / 2),
+      self.y + int((self.h - self.size) / 2), self.size, textColor);
+    } else {
+      internal.push(out, "text", self.x + 12,
+      self.y + int((self.h + self.size) / 2),
+      self.w - 24, self.size, textColor, self.label, self.size);
+    }
     if (self.focus && !self.disabled) {
       internal.push(out, "focus", self.x, self.y, self.w, self.h, self.focusColor, "",
       self.focusWidth);
