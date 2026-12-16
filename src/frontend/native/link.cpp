@@ -871,6 +871,11 @@ bool isSafeLibraryName(const std::string& name) {
 }  // namespace
 
 bool isOwnLinkerTarget(const Target& target) {
+  if (target.arch == Arch::Aarch64) {
+    // The arm64 half is the Mach-O writer only: it emits the executable, not
+    // the relocatable (`-r`) form, which `linkRelocatableMachO` rejects.
+    return target.os == Os::MacOs && target.abi == Abi::Aapcs64;
+  }
   if (target.arch != Arch::X86_64) return false;
   if (target.os == Os::Linux && target.abi == Abi::SysV) return true;
   if (target.os == Os::Windows && target.abi == Abi::Win64) return true;

@@ -244,6 +244,21 @@ inline bool isWasmTarget(const Target& target) {
 }
 
 /**
+ * Whether this is the arm64 target.
+ *
+ * It has its own lowering (`native/arm64_lower.h`) and is kept out of
+ * `isSupportedTarget` for the same reason WebAssembly is: that predicate guards
+ * the x86-64 emitter. The CLI dispatches on this predicate before choosing the
+ * backend.
+ *
+ * @param target the destination to check.
+ * @return true for `aarch64-macos-aapcs64` only.
+ */
+inline bool isArm64Target(const Target& target) {
+  return target.arch == Arch::Aarch64 && target.os == Os::MacOs && target.abi == Abi::Aapcs64;
+}
+
+/**
  * Fails loudly instead of emitting bytes for an ABI the encoder does not know.
  *
  * Callers construct their backend with a Target; a missing target is a
@@ -311,7 +326,9 @@ inline const char* linkModeName(LinkMode mode) {
  * Freestanding is implemented for Linux, Windows and bare metal; macOS has no
  * freestanding image (its container would be Mach-O and the runtime reaches the
  * system through libSystem anyway). Hosted needs a C toolchain to link against
- * and is implemented for Linux, Windows and macOS x86-64. The CLI reports an
+ * and is implemented for Linux, Windows and macOS, where both of its own
+ * architectures are destinations: the arm64 image is the one an arm64 macOS
+ * host can execute, and the x86-64 one needs Rosetta. The CLI reports an
  * unsupported pair instead of emitting bytes it cannot close.
  *
  * @param target the destination to check.
@@ -320,6 +337,7 @@ inline const char* linkModeName(LinkMode mode) {
  */
 inline bool isSupportedLinkMode(const Target& target, LinkMode mode) {
   if (isWasmTarget(target)) return mode == LinkMode::Freestanding;
+  if (isArm64Target(target)) return mode == LinkMode::Hosted;
   if (!isSupportedTarget(target)) return false;
   switch (mode) {
     case LinkMode::Freestanding:
@@ -345,11 +363,6 @@ inline bool isSupportedLinkMode(const Target& target, LinkMode mode) {
  */
 inline void requireSupportedLinkMode(const Target& target, LinkMode mode) {
   if (!isSupportedLinkMode(target, mode)) {
-    if (target.arch == Arch::Aarch64) {
-      throw std::invalid_argument(
-          "native: the native backend emits x86-64 only; target " + targetName(target) +
-          " has no code emitter yet (PHASE 10.3f)");
-    }
     throw std::invalid_argument(
         std::string("native: no ") + linkModeName(mode) + " backend for target " +
         targetName(target));

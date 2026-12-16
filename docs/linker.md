@@ -34,10 +34,13 @@ so its bytes are unchanged.
 
 The linker core is host-independent: a Linux host can close a hosted Windows
 PE or macOS Mach-O with `--target windows-x64` or `--target macos-x64`, and
-`tests/cross_targets.cmake` builds every container from one host. The one
-cross-link that still needs target state is the hosted Linux image, whose
-symbols are checked against the target libc; a freestanding Linux image needs
-nothing.
+`tests/cross_targets.cmake` builds every container from one host. The arm64
+Mach-O writer closes an `aarch64-macos-aapcs64` object the same way
+(`--target macos-arm64`), and `oskel build --target macos-arm64 --linker own`
+uses it without a C toolchain; the relocatable (`-r`) arm64 merge is the one
+half still missing. The one cross-link that still needs target state is the
+hosted Linux image, whose symbols are checked against the target libc; a
+freestanding Linux image needs nothing.
 
 ## `oskelld`
 
@@ -53,7 +56,8 @@ options:
   -r, --relocatable          combine the inputs into a new ET_REL object
   --emit-archive             pack the inputs into a library archive
   --target <name>            target (default: the host); linux-x64,
-                             windows-x64 or macos-x64 (canonical names too)
+                             windows-x64, macos-x64 or macos-arm64
+                             (canonical names too)
   --link-lib <name>          shared library to link (repeatable), e.g. SDL3
   -L, --library-path <dir>   where to find lib<name>.so (repeatable)
 ```
