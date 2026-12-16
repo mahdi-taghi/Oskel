@@ -20,9 +20,11 @@ permissions:
 
 # A newer push supersedes the check, and a closed pull request cancels the one
 # still queued for its branch instead of leaving it to run on a merge nobody
-# waits for.
+# waits for. The group is the pull request number, not `github.ref`: on a
+# `closed` event the ref names the base branch, so a ref-keyed group would
+# cancel the `main` build instead.
 concurrency:
-  group: format-${{ github.ref }}
+  group: format-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 env:

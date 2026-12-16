@@ -125,7 +125,10 @@ what is not true rather than reporting it as a caveat:
   31 of them waiting at once put jobs twelve hours back and cost a macOS job
   the 24-hour limit. A push to `main` does not cancel the run in progress for
   the same reason: the newest merge waits behind it, so a run reaches the end
-  and the merge commit is actually verified.
+  and the merge commit is actually verified. The group is the **pull request
+  number**, never `github.ref`: on a `closed` event the ref names the base
+  branch, and a ref-keyed group made every merge cancel the `main` build
+  instead of its own.
 - The `cmake-multi-platform.yml` matrix is `os` × `c_compiler` with
   `include`/`exclude` pinning one `cpp_compiler` per job. Adding an `os` means
   adding its real compiler to `include` *and* excluding the impossible pairs,
