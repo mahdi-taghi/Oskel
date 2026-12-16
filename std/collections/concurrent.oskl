@@ -4,6 +4,7 @@
  *   import std.collections.concurrent as concurrent;
  *
  *   let m = concurrent.ConcurrentMap();
+ *   let h = concurrent.ConcurrentHashMap();
  *   let q = concurrent.BlockingQueue(16);
  *
  * It is deliberately separate from `std.collections`: these classes import
@@ -11,11 +12,15 @@
  * program that only needs the portable collections keeps importing
  * `std.collections` and still builds freestanding and for WebAssembly.
  */
+import std.collections.ConcurrentHashMap as _ConcurrentHashMap;
 import std.collections.ConcurrentMap as _ConcurrentMap;
 import std.collections.BlockingQueue as _BlockingQueue;
 
 /** A mutex-protected map. */
 let ConcurrentMap = _ConcurrentMap;
+
+/** The conventional `ConcurrentHashMap` spelling of `ConcurrentMap`. */
+let ConcurrentHashMap = _ConcurrentHashMap;
 
 /** A blocking FIFO queue with an optional capacity. */
 let BlockingQueue = _BlockingQueue;

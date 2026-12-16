@@ -605,27 +605,37 @@ previous one.
   VM, the AOT backend and the WASM backend bind the array methods, so either
   form works there.
   The stateful collections are class modules under `std/collections/`:
-  `ArrayList`, `Stack`, `Queue`, `Deque`, `Set`/`HashSet`/`LinkedHashSet`,
-  `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`,
-  `HashMap`/`LinkedHashMap`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`,
-  `SortedBag`/`TreeBag`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph` and
-  `Digraph`. Each PascalCase file is one public class, so
-  `import std.collections.Stack;` binds the class itself; the `std.collections`
-  facade re-exports all twenty-six. `SortedSet`/`SortedMap` and their `Tree`
-  spellings use an AVL tree, so insertion, removal and lookup are `O(log n)`;
+  `ArrayList`, `Stack`/`LinkedStack`, `Queue`/`LinkedQueue`,
+  `Deque`/`ArrayDeque`, `Set`/`HashSet`/`LinkedHashSet`, `Bag`, `PriorityQueue`,
+  `LruCache`, `RingBuffer`, `LinkedList`, `HashMap`/`LinkedHashMap`,
+  `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`, `SortedBag`/`TreeBag`,
+  `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph` and `Digraph`. Each
+  PascalCase file is one public class, so `import std.collections.Stack;` binds
+  the class itself; the `std.collections` facade re-exports all twenty-nine.
+  `ArrayDeque`, `LinkedQueue` and `LinkedStack` are conventional spellings that
+  delegate to the underlying deque, queue and stack, and `HashMap` carries the
+  `Map` update surface (`computeIfAbsent`, `computeIfPresent`, `compute`,
+  `merge`, `replaceAll`, `getOrDefault`, `keySet`, `entrySet`, `forEach`) plus
+  the bulk `ArrayList` operations (`removeIf`, `retainAll`, `removeAll`,
+  `containsAll`, `equals`). `SortedSet`/`SortedMap` and their `Tree` spellings
+  use an AVL tree, so insertion, removal and lookup are `O(log n)`;
   `Graph`/`Digraph` cover BFS, DFS, components, topological order and Dijkstra.
   The portable classes are plain Oskel over arrays, maps and closures, so the
   three engines agree by construction. The scalar-keyed classes (`Set`,
   `HashSet`, `LinkedHashSet`, `Bag`, `LruCache`, `HashMap`, `LinkedHashMap`,
-  `MultiMap`, `UnionFind`, `Graph`, `Digraph`, `ConcurrentMap`) index with a
-  private type-tagged key, so `1` and `"1"` are distinct; a container or class
-  instance is rejected because a mutable key would invalidate its own index.
-  `ConcurrentMap` and `BlockingQueue` live in `std.collections.concurrent`,
-  which imports `std.thread` and is therefore hosted-only. See
-  `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
-  `tests/153_std_collection_classes.oskl`,
-  `tests/158_std_collection_advanced.oskl`, the AOT/WASM fixture
-  `tests/native_build_collection_classes.oskl` and the hosted fixture
+  `MultiMap`, `UnionFind`, `Graph`, `Digraph`, `ConcurrentMap`,
+  `ConcurrentHashMap`) index with a private type-tagged key, so `1` and `"1"`
+  are distinct; a container or class instance is rejected because a mutable key
+  would invalidate its own index. `ConcurrentMap`/`ConcurrentHashMap` and
+  `BlockingQueue` live in `std.collections.concurrent`, which imports
+  `std.thread` and is therefore hosted-only. See `docs/language.md` §12.12/§18,
+  `tests/115_std_collections.oskl`, `tests/153_std_collection_classes.oskl`,
+  `tests/158_std_collection_advanced.oskl`,
+  `tests/160_std_collection_containers.oskl`,
+  `tests/161_std_collection_aliases.oskl`, the AOT/WASM fixtures
+  `tests/native_build_collection_classes.oskl`,
+  `tests/native_build_collection_containers.oskl` and
+  `tests/native_build_collection_aliases.oskl`, and the hosted fixture
   `tests/native_build_concurrent_collections.oskl`.
 - **Standard library: `std.strings`** — **done**: a pure-Oskel module of text
   helpers that the string methods do not express: `words`, `isBlank`, `countOf`,

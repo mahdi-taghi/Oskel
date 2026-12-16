@@ -30,6 +30,16 @@ class ArrayList {
     }
   }
 
+  // Structural membership in a plain array, used by the bulk operations.
+  fn _arrayContains(values: array, value: any): bool {
+    for candidate in values {
+      if (candidate == value) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Appends `value` and returns the list. */
   fn add(value: any): ArrayList {
     self._items[len(self._items)] = value;
@@ -128,6 +138,60 @@ class ArrayList {
   /** True when `value` is present. */
   fn contains(value: any): bool {
     return self.indexOf(value) >= 0;
+  }
+
+  /** True when every element of `values` is present. */
+  fn containsAll(values: array): bool {
+    for value in values {
+      if (!self.contains(value)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Removes every element for which `f(element)` is true and returns the list. */
+  fn removeIf(f: function): ArrayList {
+    let keep = [];
+    for value in self._items {
+      if (!f(value)) {
+        keep[len(keep)] = value;
+      }
+    }
+    self._items = keep;
+    return self;
+  }
+
+  /** Keeps only the elements present in `values` and returns the list. */
+  fn retainAll(values: array): ArrayList {
+    let keep = [];
+    for value in self._items {
+      if (self._arrayContains(values, value)) {
+        keep[len(keep)] = value;
+      }
+    }
+    self._items = keep;
+    return self;
+  }
+
+  /** Removes every element present in `values` and returns the list. */
+  fn removeAll(values: array): ArrayList {
+    let keep = [];
+    for value in self._items {
+      if (!self._arrayContains(values, value)) {
+        keep[len(keep)] = value;
+      }
+    }
+    self._items = keep;
+    return self;
+  }
+
+  /** True when `other` is an `ArrayList` with structurally equal elements. */
+  fn equals(other: any): bool {
+    if (type(other) != "ArrayList") {
+      return false;
+    }
+    return self._items == other.toArray();
   }
 
   /** Returns the first element; panics when the list is empty. */

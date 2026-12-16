@@ -10,6 +10,20 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections` gains the Java-style `Map` update surface and conventional
+  collection spellings.** `HashMap` and `LinkedHashMap` add `getOrDefault`,
+  `computeIfAbsent`, `computeIfPresent`, `compute`, `merge`, `replaceAll`,
+  `keySet`, `entrySet` and `forEach`; the compute/merge forms treat a `nil`
+  callback result as a removal, while `put` still stores an explicit `nil`.
+  `ArrayList` adds `containsAll`, `removeIf`, `retainAll`, `removeAll` and
+  `equals`. `ArrayDeque`, `LinkedQueue` and `LinkedStack` are conventional
+  spellings that delegate to `Deque`, `Queue` and `Stack`, and
+  `ConcurrentHashMap` does the same for `ConcurrentMap`. The portable classes
+  are plain Oskel over the existing primitive surface, so the VM, the AOT
+  backend and WebAssembly agree by construction; fixtures
+  `tests/161_std_collection_aliases.oskl`,
+  `tests/native_build_collection_aliases.oskl` and the extended
+  `tests/native_build_concurrent_collections.oskl` pin the behavior.
 - **The arm64 backend lowers the whole string-method surface.** `upper`/`lower`
   map each code point through the VM's own `kUnicodeUpperRuns`/
   `kUnicodeLowerRuns`, emitted as a 24-byte `{first, last, delta}` table only

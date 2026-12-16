@@ -12,6 +12,10 @@
   ```oskel
   import std.collections.ArrayList;   // ArrayList(...)
   import std.collections.Stack;       // Stack(...)
+  import std.collections.LinkedStack; // LinkedStack(...)
+  import std.collections.Queue;       // Queue(...)
+  import std.collections.LinkedQueue; // LinkedQueue(...)
+  import std.collections.ArrayDeque;  // ArrayDeque(...)
   import std.collections.Set;         // Set(...)
   import std.collections.HashSet;     // HashSet(...)
   import std.collections.LinkedList;  // LinkedList(...)
@@ -21,8 +25,14 @@
   ```
 
   The thread-safe classes are in `std.collections.concurrent` instead:
-  `ConcurrentMap` and `BlockingQueue` import `std.thread`, so a program that
-  only needs the portable collections must not import that facade.
+  `ConcurrentMap`, `ConcurrentHashMap` and `BlockingQueue` reach `std.thread`,
+  so a program that only needs the portable collections must not import that
+  facade.
+
+  `ArrayDeque`, `LinkedQueue` and `LinkedStack` are conventional spellings of
+  `Deque`, `Queue` and `Stack`. They delegate to the same implementation, so
+  the two names cannot drift apart; `ConcurrentHashMap` is the same spelling
+  for `ConcurrentMap`.
 
   The grouped facade `std.collections` re-exports all the portable classes, so
   `import std.collections.*;` also makes them available unqualified. A direct
@@ -31,14 +41,16 @@
 
 The portable half is plain Oskel over arrays, maps and closures. There is no
 new runtime type, opcode or builtin, so the VM, a native binary (`oskel build`)
-and a WebAssembly module behave identically. The concurrent pair is plain Oskel
-over `std.thread`, so it runs on the VM and a hosted AOT image, not on a
+and a WebAssembly module behave identically. The concurrent classes are plain
+Oskel over `std.thread`, so they run on the VM and a hosted AOT image, not on a
 freestanding or WebAssembly destination. `tests/native_build_collection_classes.oskl`,
-`tests/native_build_collection_containers.oskl` and
+`tests/native_build_collection_containers.oskl`,
+`tests/native_build_collection_aliases.oskl` and
 `tests/158_std_collection_advanced.oskl` compare the compiled engines;
-`tests/153_std_collection_classes.oskl` and
-`tests/160_std_collection_containers.oskl` cover the VM behavior and the panic
-paths. The concurrent pair has its own hosted fixture,
+`tests/153_std_collection_classes.oskl`,
+`tests/160_std_collection_containers.oskl` and
+`tests/161_std_collection_aliases.oskl` cover the VM behavior and the panic
+paths. The concurrent classes have their own hosted fixture,
 `tests/native_build_concurrent_collections.oskl`.
 
 Most mutating methods return the instance, so calls chain; the predicate and
@@ -70,15 +82,20 @@ xs.toArray();   // [1, 2, 3]
 | `removeAt(index)` | Removes and returns an element; panics when out of range. |
 | `remove(value)` | Removes the first structurally equal value and answers whether it existed. |
 | `indexOf(value)` / `lastIndexOf(value)` / `contains(value)` | Finds the first or last index, or tests membership. |
+| `containsAll(values)` | `true` when every value in `values` is present. |
+| `removeIf(f)` | Removes every element for which `f(element)` is true and returns the list. |
+| `retainAll(values)` / `removeAll(values)` | Keeps only, or removes every, element present in `values`. |
+| `equals(other)` | `true` when `other` is an `ArrayList` with structurally equal elements. |
 | `first()` / `firstOr(fallback)`, `last()` / `lastOr(fallback)` | The ends, or the fallback when empty. |
 | `slice(start, end)` / `subList(start, end)` | A new list with the elements in `[start, end)`. |
 | `sort(less)` / `sorted(less)` | Sorts in place and returns the list, or returns a sorted copy. |
 | `reverse()` / `reversed()` | Reverses in place and returns the list, or returns a reversed copy. |
 | `size()`, `isEmpty()`, `clear()`, `toArray()`, `each(f)` | The usual shape; `toArray` is a copy. |
 
-## `Stack`
+## `Stack` / `LinkedStack`
 
-Last-in, first-out.
+Last-in, first-out. `LinkedStack` is the conventional spelling and delegates
+to `Stack`.
 
 | Method | Result |
 | --- | --- |
@@ -95,10 +112,11 @@ s.pop();    // 2
 s.peek();   // 1
 ```
 
-## `Queue`
+## `Queue` / `LinkedQueue`
 
 First-in, first-out. The consumed prefix is compacted, so a long-lived queue
-does not keep removed elements alive.
+does not keep removed elements alive. `LinkedQueue` is the conventional
+spelling and delegates to `Queue`.
 
 | Method | Result |
 | --- | --- |
@@ -107,9 +125,10 @@ does not keep removed elements alive.
 | `peek()` / `peekOr(fallback)` | Returns the front element without removing it. |
 | `contains(value)`, `size()`, `isEmpty()`, `clear()`, `toArray()`, `each(f)` | The usual shape. |
 
-## `Deque`
+## `Deque` / `ArrayDeque`
 
 A double-ended queue; the same class works as a stack or a queue.
+`ArrayDeque` is the conventional spelling and delegates to `Deque`.
 
 | Method | Result |
 | --- | --- |
@@ -252,11 +271,22 @@ m.keys();       // ["b", "a"]
 | `put(key, value)` / `putIfAbsent(key, value)` | Stores and returns the map, or inserts only when absent and answers whether it did. |
 | `replace(key, value)` | Replaces an existing key and answers whether it was present. |
 | `putAll(other)` | Copies every entry and returns the map. |
-| `get(key)` / `getOr(key, fallback)`, `has(key)` / `containsKey(key)` | Reads, or tests membership. |
+| `get(key)` / `getOr(key, fallback)` / `getOrDefault(key, fallback)`, `has(key)` / `containsKey(key)` | Reads, or tests membership. |
 | `containsValue(value)` | `true` when some entry holds that value. |
 | `remove(key)` | Removes and answers whether the key was present. |
-| `keys()`, `values()`, `entries()` | Copies in iteration order; an entry is `[key, value]`. |
-| `size()`, `isEmpty()`, `clear()`, `each(f)` | The usual shape; `each` calls `f(key, value)`. |
+| `computeIfAbsent(key, f)` | Stores `f(key)` when absent and answers the current value. |
+| `computeIfPresent(key, f)` | Applies `f(key, old)` when present; a `nil` result removes the key. |
+| `compute(key, f)` | Applies `f(key, old)` for an absent (`nil`) or present key; a `nil` result removes it. |
+| `merge(key, value, f)` | Stores `value` when absent, otherwise `f(old, value)`; a `nil` result removes the key. |
+| `replaceAll(f)` | Replaces every value with `f(key, value)` and returns the map. |
+| `keys()`, `values()`, `entries()` / `entrySet()` | Copies in iteration order; an entry is `[key, value]`. |
+| `keySet()` | A `HashSet` of the keys; the map is unchanged. |
+| `size()`, `isEmpty()`, `clear()`, `each(f)` / `forEach(f)` | The usual shape; `each` calls `f(key, value)`. |
+
+`computeIfAbsent` does not create a mapping for a `nil` callback result, and
+`computeIfPresent`/`compute`/`merge` treat `nil` as a removal, which is why
+`put` remains the way to store an explicit `nil`; `replaceAll` stores the value
+it is given, `nil` included.
 
 ## `SortedSet` / `TreeSet`
 
@@ -360,11 +390,12 @@ on a cycle.
 | `inNeighbors(value)`, `inDegree(value)` | Incoming edges. |
 | `topologicalSort()` | A topological order, or a runtime error on a cycle. |
 
-## `ConcurrentMap`
+## `ConcurrentMap` / `ConcurrentHashMap`
 
 A mutex-protected map from `std.collections.concurrent`. Keys are type-tagged;
 `keys`, `values` and `entries` return copies, so iteration does not hold the
-lock.
+lock. `ConcurrentHashMap` is the conventional spelling and delegates to
+`ConcurrentMap`.
 
 | Method | Result |
 | --- | --- |

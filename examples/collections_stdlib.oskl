@@ -147,6 +147,31 @@ linkedMap.remove("a");
 linkedMap.put("a", 4);
 print("linkedMap = ${linkedMap.keys()} ${linkedMap.values()}");
 
+let bulk = ArrayList();
+bulk.addAll([1, 2, 3, 2, 4]);
+bulk.removeIf((x: any) => x == 2);
+bulk.retainAll([1, 3, 4]);
+print("bulk     = ${bulk.toArray()} all=${bulk.containsAll([1, 4])} equal=${bulk.equals(ArrayList().addAll([1, 3, 4]))}");
+
+let counters = HashMap();
+counters.put("a", 1);
+print("compute  = ${counters.computeIfAbsent("b", (k: any) => 2)} ${counters.compute("a", (k: any, v: any) => v + 1)}");
+print("merge    = ${counters.merge("a", 10, (a: any, b: any) => a + b)} keys=${counters.keySet().toArray()}");
+counters.replaceAll((k: any, v: any) => v * 2);
+print("replace  = ${counters.entrySet()}");
+
+let arrayDeque = ArrayDeque();
+arrayDeque.pushBack(2).pushFront(1);
+print("arrayDeque = ${arrayDeque.toArray()} front=${arrayDeque.popFront()}");
+
+let linkedQueue = LinkedQueue();
+linkedQueue.enqueue("a").enqueue("b");
+print("linkedQueue = ${linkedQueue.toArray()} first=${linkedQueue.dequeue()}");
+
+let linkedStack = LinkedStack();
+linkedStack.push("a").push("b");
+print("linkedStack = ${linkedStack.toArray()} top=${linkedStack.pop()}");
+
 let regionBag = Bag();
 for sale in sales {
   regionBag.add(sale.region);
