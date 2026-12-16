@@ -1984,7 +1984,7 @@ std::size_t emitStringTrim(Encoder& e, const Runtime& rt, Encoder::Label label) 
 // x0 = receiver, x1 = start, x2 = hasLength, x3 = length -> (x0 tag, x1 payload).
 // Code-point substring with the VM's negative-index and clamp rules. Returns the
 // `malloc` call offset for `ExternalRef`.
-std::size_t emitStringSubstr(Encoder& e, const Runtime& rt, Encoder::Label label) {
+std::size_t emitStringSubstr(Encoder& e, [[maybe_unused]] const Runtime& rt, Encoder::Label label) {
   std::size_t mallocCall = 0;
   e.bind(label);
   e.stpPre(29, 30, 31, -2);
@@ -4974,7 +4974,7 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
           } else if (name == "trim" || name == "trimStart" || name == "trimEnd") {
             e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
             const std::uint32_t side = name == "trim" ? 0u : (name == "trimStart" ? 1u : 2u);
-            e.movz(1, side);
+            e.movz(1, static_cast<std::uint16_t>(side));
             e.bl(rt.strTrim);
             emitStore(e, ins.a, 0, 1);
             e.b(done);
