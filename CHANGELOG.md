@@ -73,6 +73,17 @@ may change between minor versions.
   reading a row by index without materializing the rows above it. Fixture:
   `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM).
 
+- **The VM's bound-method vocabulary is the shared catalogue.** `bindArray`,
+  `bindString`, `bindMap` and `bindRange` answer a name only when
+  `native/methods.h` carries it, so the table a member is checked against at
+  compile time and the table the VM binds from are the same one in both
+  directions: a method the catalogue drops stops binding, and
+  a name it never carried cannot bind. `vm_test`'s
+  `testBoundMethodVocabularyIsTheSharedCatalogue` binds every catalogue entry on
+  the VM and asserts the name a bound method reports, which is the check that
+  was missing when `parseIntAt`/`parseDoubleAt` shipped in one engine's string
+  binder and not the other's.
+
 ### Fixed
 - **`bindgen --cxx` no longer ends the generated module with a blank line.**
   The trailing separator after the last function failed `oskel-fmt --check`
