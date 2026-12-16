@@ -56,11 +56,14 @@
 - [std.glob](std.glob.md) — Standard library: glob patterns.
 - [std.hash](std.hash.md) — Standard library: hashes and message authentication.
 - [std.http](std.http.md) — HTTP/1.1 messages.
+- [std.http.CookieJar](std.http.CookieJar.md) — `std.http.CookieJar` is a class module: one file, one public class.
 - [std.http.Request](std.http.Request.md) — `std.http.Request` is a class module: one file, one public class.
 - [std.http.Response](std.http.Response.md) — `std.http.Response` is a class module: one file, one public class.
 - [std.http.client](std.http.client.md) — The transport half of HTTP: the piece that moves `std.http` messages over a TCP connection.
+- [std.http.cookie](std.http.cookie.md) — Standard library: HTTP cookies (RFC 6265).
 - [std.http.headers](std.http.headers.md) — Standard library: HTTP field lines (RFC 9110 §5).
 - [std.http.message](std.http.message.md) — Standard library: HTTP/1.1 message parsing.
+- [std.http.mime](std.http.mime.md) — Standard library: MIME media types.
 - [std.http.status](std.http.status.md) — Standard library: HTTP status codes (RFC 9110 §15).
 - [std.http.target](std.http.target.md) — Standard library: the request-target forms of RFC 9112 §3.2.
 - [std.ini](std.ini.md) — Standard library: INI configuration files.

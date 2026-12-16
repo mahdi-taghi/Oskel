@@ -10,6 +10,18 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.http` gains media types and RFC 6265 cookies.** `std.http.mime` maps
+  file names and URL paths to media types (`typeFor`), does the reverse
+  (`extensionFor`), parses and formats `type/subtype; parameter=value`
+  (`parseType`/`formatType`), reads `charsetOf` and classifies textual types
+  with `isTextual`. `std.http.cookie` parses the request `Cookie` field and a
+  response `Set-Cookie` with `Expires`, `Max-Age`, `Path`, `Domain`, `Secure`,
+  `HttpOnly` and `SameSite`, and writes both back; `std.http.CookieJar` stores
+  the cookies per domain and path and builds the request header, with the
+  `Expires` HTTP-date forms and the `Max-Age` deletion rule. Both modules are
+  plain Oskel over the portable primitive surface, so the VM, the AOT backend
+  and WebAssembly agree; fixtures `tests/162_std_http_cookie_mime.oskl` and
+  `tests/native_build_http_cookie_mime.oskl` pin the behavior.
 - **The arm64 backend lowers `type`, `len`, `ord` and `chr`.** `type()`
   answers the VM's own type names from an interned table, and a class instance
   answers its class name, read from the map's `className`; `len()` counts a
