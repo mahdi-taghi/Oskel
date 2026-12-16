@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 3 | 0 | 36 | 3 |
-| | **Total** | **0** | **9** | **34** | **16** | **225** | **59** |
+| 20 | Tooling and project | 0 | 0 | 3 | 1 | 36 | 4 |
+| | **Total** | **0** | **9** | **34** | **17** | **225** | **60** |
 
 <!-- backlog-dashboard:end -->
 
@@ -752,9 +752,15 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     - RIP-relative operands and a symbol operand (`call printf`). Indexed
       memory operands (`[rax+rbx*8+16]`) now work in `mov` and `lea`; the
       scale is 1/2/4/8 and `rsp`/`r12` cannot be an index.
-    - A floating-point or struct parameter/return, a callback parameter and a
-      C variadic. The compiler rejects them because the body's ABI is the
-      scalar GPR path; supporting them needs an XMM/stack-argument prologue.
+    - The aggregate and floating-point ABI is in the body contract: a
+      `float`/`double` parameter arrives in `xmm0`, `xmm1`, ... with the result
+      in `xmm0` (13.7), a struct parameter is a pointer to a private copy in the
+      next body GPR with the return through `r10` or the hidden `sret` pointer
+      (13.8), a callback parameter is a C function pointer a body `call`s, and a
+      C variadic exposes its tail through `r11` with the count in `r12`. What
+      stays rejected is a callback **return** type, and the register budget and
+      the aggregate layout are checked while lowering rather than by the
+      compiler.
     - The VM seeds a trap (exit 70) and WebAssembly rejects a used declaration
       (exit 65). A body is x86-64 machine code, so the VM can only grow an
       interpreter for the same instruction list; that interpreter, with a
@@ -964,7 +970,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     large-alphabet frames; the encoder is unaffected, since it writes the
     direct description only.
 
-54. **[P2] Printing an instance with no fields diverges between the engines.**
+55. **[P2] Printing an instance with no fields diverges between the engines.**
     The VM answers `Empty {}}` (a doubled closing brace) and the AOT image
     `Empty {  }` (the empty-map padding) for the same `class Empty { fn
     hello(): int { return 1; } }` with `print(e)`; a plain `{}` prints `{}` on
@@ -1108,10 +1114,18 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    a descendant has focus); image fitting (`fill`, `contain`, `cover`) and the
    dirty-region redraw are done. See `docs/sdl.md` and `docs/ui.md`.
 
+   What is left, named rather than assumed: `TreeView` materializes every row
+   (it has no `withRowBuilder`, unlike `List` and `Table`), a `Table`'s sorting
+   and editing read `rows` directly so they need the array form, `Select`'s
+   search is a case-insensitive substring with no fuzzy or regular-expression
+   form, and `Slider` is integer-only (`DoubleSlider` is the floating-point
+   widget). The rest of the `Limits` section in `docs/ui.md` describes
+   deliberate behaviour -- a single-line `TextField`, `List` rows that hold
+   text only, no automatic transition on every widget -- rather than a gap.
+
 13. **[P2]** `oskelp`: add build profiles. `target/<name>` is the only output
     today because the AOT backend has no optimization level to select; a
     `--release` that changes nothing would be a cosmetic lie.
-
 
 19. **[P2]** Decide whether `oskelp` has a public registry. If it does, the
     lockfile must record a content hash per package before `oskelp` is called
@@ -1120,4 +1134,18 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     local. The local registry already publishes and yanks; the missing decision
     is the trust model, not the code.
 
+50. **[P3]** The backlog's item numbers are duplicated between the active list
+    and the closed index, so a `§N #M` reference is ambiguous: `docs/BACKLOG.md`
+    §6 numbers 42, 43, 50 and 51 while `docs/BACKLOG_CLOSED.md`'s §6 index uses
+    the same four for different items (the typed-locals item and the register
+    file, the signature rule and the handle divergence, the arm64 map key and
+    `std.zstd`'s decoder, the string index cache and the PostgreSQL driver);
+    §20 collides on 19 the same way, and §6 carried two item 54s until one was
+    renumbered. The rule in this file's header is that a number is stable and
+    never reused, so the fix is a sweep, not a rename: pick the free numbers
+    (the next unused §6 number is 56), renumber one side, and update every
+    `§N #M` reference in `AGENTS.md`, `DEVELOPMENT.md`, `docs/` and the source
+    comments in the same change. It needs its own pull request because it
+    touches references across the tree, which is why it was recorded instead of
+    folded into the documentation-drift change that found it.
 
