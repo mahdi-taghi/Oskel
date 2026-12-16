@@ -366,6 +366,13 @@ export class OskelUiHost {
     if (cmd.kind === 'text') {
       return [cmd.x, cmd.y - (cmd.size || 0), cmd.w || 0, cmd.h || 0];
     }
+    if (cmd.kind === 'line') {
+      const width = Math.max(1, cmd.size || 1);
+      const left = Math.min(cmd.x, cmd.w) - width;
+      const top = Math.min(cmd.y, cmd.h) - width;
+      return [left, top, Math.abs(cmd.w - cmd.x) + width * 2,
+              Math.abs(cmd.h - cmd.y) + width * 2];
+    }
     return [cmd.x || 0, cmd.y || 0, cmd.w || 0, cmd.h || 0];
   }
 
@@ -516,6 +523,17 @@ export class OskelUiHost {
         ctx.beginPath();
         roundRect(ctx, cmd.x, cmd.y, cmd.w, cmd.h, cmd.radius);
         ctx.fill();
+        continue;
+      }
+      if (kind === 'line') {
+        ctx.strokeStyle = argb(cmd.color);
+        ctx.lineWidth = Math.max(1, cmd.size || 1);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cmd.x, cmd.y);
+        ctx.lineTo(cmd.w, cmd.h);
+        ctx.stroke();
         continue;
       }
       if (kind === 'focus') {

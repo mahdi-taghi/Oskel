@@ -9,6 +9,10 @@
 #   -DOSKEL_ARGS=<optional list of script arguments>
 #   -DOSKEL_STDIN=<optional file fed to standard input of both runs>
 #   -DOSKEL_BUILD_MODE=<optional `--mode` value, e.g. `hosted`>
+#   -DOSKEL_TARGET=<optional `--target` value; the caller registers it only
+#     where the host can execute the image it names, e.g. the arm64 macOS
+#     image on an arm64 runner>
+#   -DOSKEL_LINKER=<optional `--linker` value, e.g. `own`>
 #   -DOSKEL_RUN_LIMIT_KB=<optional address-space ceiling for the image>
 #
 # `OSKEL_RUN_LIMIT_KB` runs the image under `ulimit -v`, which turns a memory
@@ -61,13 +65,22 @@ set(mode_args)
 if(DEFINED OSKEL_BUILD_MODE)
   set(mode_args --mode "${OSKEL_BUILD_MODE}")
 endif()
+set(target_args)
+if(DEFINED OSKEL_TARGET)
+  set(target_args --target "${OSKEL_TARGET}")
+endif()
+set(linker_args)
+if(DEFINED OSKEL_LINKER)
+  set(linker_args --linker "${OSKEL_LINKER}")
+endif()
 set(stdin_args)
 if(DEFINED OSKEL_STDIN)
   set(stdin_args INPUT_FILE "${OSKEL_STDIN}")
 endif()
 
 execute_process(
-  COMMAND "${OSKEL_EXE}" build ${mode_args} "${OSKEL_SCRIPT}" -o "${out}"
+  COMMAND "${OSKEL_EXE}" build ${mode_args} ${target_args} ${linker_args}
+    "${OSKEL_SCRIPT}" -o "${out}"
   RESULT_VARIABLE build_exit
   OUTPUT_VARIABLE build_stdout
   ERROR_VARIABLE build_stderr

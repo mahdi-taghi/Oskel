@@ -1967,9 +1967,25 @@ corpus are clean.
   locals area and a `main` that preserves the callee-saved `x22`.
   `arm64_runtime_test` checks the words, the object and the image on every host
   and runs a hello, an arithmetic, a loop and a bool/nil/branch fixture on an
-  arm64 macOS host. The CLI still rejects the target: closures/user functions,
-  collections, float/double arithmetic and printing, string equality and the
-  rest of the runtime are the next pieces.
+  arm64 macOS host. **The target is on the CLI**: `emitNativeImage` dispatches
+  on `isArm64Target` before `lowerToX64`, writes the Mach-O object and closes
+  it with the host C compiler (`-arch arm64`, the *destination*'s arch) or
+  `--linker own`; the mode is hosted-only, because macOS has no freestanding
+  image. `isOwnLinkerTarget` accepts `aarch64-macos-aapcs64` and
+  `linkRelocatableMachO` still refuses `-r` there. An `export fn` is refused
+  with the x86-64 freestanding wording ("no C entry point yet"), because the
+  arm64 emitter writes no wrapper. `oskelc.parity_arm64` and
+  `oskel.build_rejects_arm64_freestanding` run on every host (the image builds
+  everywhere; only an arm64 runner executes it), and `oskel.build_arm64` /
+  `oskel.build_arm64_own` are the execution gates on `macos-latest`. The whole
+  string-method surface is lowered (`split` with its three shapes, `lines`,
+  `replace`/`replaceFirst`, `padStart`/`padEnd`, and `upper`/`lower` over the
+  VM's own Unicode case runs). What is still missing is the rest of the `Core`
+  builtin catalogue, non-string map keys, the source-position tracking the
+  x86-64 image carries, the AAPCS64 extern thunk with the unwind/function-start
+  tables and the `-r` relocatable merge; the fixture is
+  `tests/native_build_arm64.oskl`, also on the x86-64 parity list so its
+  expectations are checked on every runner.
 - The multi-object e2e helper is an `OBJECT` library compiled with
   `-fno-sanitize=all` when the build is sanitized: the object is linked into a
   plain emitted binary that does not carry the ASan runtime. The archive test

@@ -662,16 +662,23 @@ class Menu extends List {
         }
         var textX = self.x + self.padding + indent;
         if (row.checkable) {
-          let mark = row.checked ? "[x]" : "[ ]";
-          internal.push(out, "text", textX,
-          rowY + int((self.rowHeight + self.size) / 2),
-          self.checkWidth, self.size, textColor, mark, self.size);
+          let box = internal.min(14, self.checkWidth - 4);
+          internal.checkBox(out,
+          textX + int((self.checkWidth - box) / 2),
+          rowY + int((self.rowHeight - box) / 2), box, textColor, row.checked);
           textX = textX + self.checkWidth;
         }
         if (row.icon != "") {
-          internal.push(out, "text", textX,
-          rowY + int((self.rowHeight + self.size) / 2),
-          self.iconWidth, self.size, textColor, row.icon, self.size);
+          if (internal.isIcon(row.icon)) {
+            let iconSize = internal.min(self.iconWidth, self.size);
+            internal.icon(out, row.icon,
+            textX + int((self.iconWidth - iconSize) / 2),
+            rowY + int((self.rowHeight - iconSize) / 2), iconSize, textColor);
+          } else {
+            internal.push(out, "text", textX,
+            rowY + int((self.rowHeight + self.size) / 2),
+            self.iconWidth, self.size, textColor, row.icon, self.size);
+          }
           textX = textX + self.iconWidth;
         }
         var textWidth = self.w - self.padding * 2 - indent;
@@ -705,13 +712,14 @@ class Menu extends List {
           row.shortcut, self.shortcutSize);
         }
         if (row.kind == "header") {
-          var arrow = ">";
+          var arrow = "chevron-right";
           if (!self.popup && row.menu.isSubmenuExpanded(row.index)) {
-            arrow = "v";
+            arrow = "chevron-down";
           }
-          internal.push(out, "text", self.x + self.w - self.padding - self.arrowWidth,
-          rowY + int((self.rowHeight + self.size) / 2),
-          self.arrowWidth, self.size, textColor, arrow, self.size);
+          internal.icon(out, arrow,
+          self.x + self.w - self.padding - self.arrowWidth,
+          rowY + int((self.rowHeight - self.arrowWidth) / 2),
+          self.arrowWidth, textColor);
         }
       }
       rowY = rowY + self.rowHeight;

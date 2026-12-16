@@ -208,10 +208,11 @@ class Alert extends Component {
       }
       internal.push(out, "rect", self._closeX(), self._closeY(),
       self.closeSize, self.closeSize, closeBackground, "", 0);
-      internal.push(out, "text", self._closeX() + 5,
-      self._closeY() + self.closeSize - 2, self.closeSize - 10,
-      self.size, self.disabled ? self.disabledColor : self.closeColor,
-      "x", self.size);
+      let closeIcon = internal.min(10, self.closeSize - 4);
+      internal.icon(out, "x",
+      self._closeX() + int((self.closeSize - closeIcon) / 2),
+      self._closeY() + int((self.closeSize - closeIcon) / 2), closeIcon,
+      self.disabled ? self.disabledColor : self.closeColor);
     }
   }
 
