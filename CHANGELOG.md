@@ -1287,6 +1287,15 @@ may change between minor versions.
   way.
 
 ### Changed
+- **`oskel-fmt` writes to standard output unless `-w` is given.** The
+  default used to rewrite the file in place, so the two shapes a caller
+  writes by reflex -- `oskel-fmt f.oskl > g.oskl` and `oskel-fmt f.oskl |
+  diff f.oskl -` -- silently rewrote `f.oskl` and printed nothing. Now
+  `oskel-fmt f.oskl` is a filter (formatted text on stdout, file untouched),
+  `-w`/`--write` is the one mutating mode, and `--check` is unchanged. A
+  directory, or a list of several files, needs `-w` or `--check`: a usage
+  error (exit 2) instead of a guess. `-w --check` and `-w -` are refused the
+  same way. `oskel fmt` is the same command line, so it follows.
 - **The §6 design diaries moved to `docs/`.** `docs/BACKLOG.md` §6 mixed
   measurements, reverted experiments and future work with actionable entries, so
   the arena and collector record became `docs/phase14-arena-design.md` and the
