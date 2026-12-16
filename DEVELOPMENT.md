@@ -3895,6 +3895,30 @@ one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
   `length`). Measured on the same three rows (median of 5 runs of the whole
   process): `fields` 8.4 -> 3.7 ms, `classes` 47.0 -> 30.3 ms and
   `classes-shared` 41.2 -> 27.2 ms, checksums identical.
+- **14.18 (done) — a construction reads the shared method table instead of
+  calling for it.** 14.17 removed the field-builder and `$setClass` calls from
+  a constructor's prologue and left the third one standing:
+  `$class$methods$Name(self)` is a cache hit after the first instance -- the
+  builder stores its table in a hidden slot and every later call returns it --
+  so each construction paid a call, an arity check and a dispatch for a value
+  that already sits in the global table. `analyzeConstructor` now resolves the
+  builder proto, the lowering hands the site that slot, and the site reads the
+  slot and calls the builder only while it is still empty. The value is the same
+  table, unbound bodies included, because the sharing analysis is what gates the
+  slot; a class whose builder is not shareable (a parent, a method read as a
+  value) keeps the call and its old code byte for byte. Measured (median of
+  five, 2 000 000 iterations, one tree with only this change swapped): a
+  one-field instance 28.4 -> 26.6 ns (-6%), with an empty map, a one-entry map
+  literal and the field and method inline caches unmoved. Two calls removed by
+  14.17 were worth ~3.5 ns and this one ~1.8, which is what a cache hit costs
+  when the call around it is all that is left: the ladder has now been measured
+  at every level, and the remaining ~26 ns are the map's allocation (~10), the
+  boxed frame, the field fill and the loop -- no single removable item, and the
+  typed-instance layout that would attack the allocation is a 5-7% change for a
+  representation rewrite (BACKLOG §6 item 56). Tests: `tests/native_build_ctor.oskl`
+  constructs two instances of one class and then 200 in a loop, so every
+  construction after the first reads the cached table; `102_shared_method_table`
+  and `native_build_shared_methods` pin the unbound bodies and the copy-on-write.
 - **14.17 (done) — a constructor's boilerplate stops being calls.** A class
   constructor is four calls per instance -- the field builder, the method-table
   builder, `$setClass` and `init` -- and two of them exist only because the
@@ -3916,8 +3940,12 @@ one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
   unmoved. The 25% the ficha predicted did not materialise: the method-table
   builder is a cache hit after the first instance and `$setClass` is a leaf, so
   the two calls removed were worth ~3.5 ns, not ~9. The measurement did expose
-  the next item -- a class with **no methods** builds an empty method map on
-  every instance, ~13 ns of the 28.3 -- which is its own change, not this one.
+  a class with **no methods**, which looked like it built an empty method map on
+  every instance (~13 ns of the 28.3). Measuring that reading disproved it: the
+  empty table is built once and shared, and the whole class layer costs 3.2 ns
+  over a plain function call that returns the same map, so there was no phase
+  there. The construction ladder has been measured at every level since, and
+  the one item 14.17 did leave is 14.18.
   Trap, and a mis-compile first: the constructor's body opens with one
   `DECLLOCAL` per `init` parameter, so the prologue starts at `numParams` and
   skipping it from instruction zero left `init` reading nil fields. Tests:

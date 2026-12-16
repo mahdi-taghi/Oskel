@@ -67,6 +67,14 @@ bool analyzeFieldBuilder(const Bytecode& proto, FieldBuilderShape& out);
  */
 struct ConstructorShape {
   const Bytecode* fieldsBuilder = nullptr;
+  /** The `$class$methods$<Name>` builder the prologue calls, when present. */
+  const Bytecode* methodsBuilder = nullptr;
+  /**
+   * The hidden slot that builder caches its shared table in, or -1. Filled by
+   * the lowering, which is where the shared tables are discovered: a non-empty
+   * slot lets the constructor take the table without a call (PHASE 14.18).
+   */
+  int methodsCacheSlot = -1;
   /** First instruction after the parameter bindings; the shape starts there. */
   std::size_t bodyStart = 0;
   /** The builder's own shape; its constants are the ones the fill reads. */
