@@ -52,6 +52,35 @@ struct FieldBuilderShape {
 bool analyzeFieldBuilder(const Bytecode& proto, FieldBuilderShape& out);
 
 /**
+ * The shape of a class constructor's boilerplate (PHASE 14.17): the field
+ * builder's call and the `$setClass` call are the two steps every instance
+ * pays for and neither has a reason to be a call. The parser emits them as a
+ * fixed prologue -- `$class$fields$Name()`, `$class$methods$Name(self)`,
+ * `$setClass(self, "Name", $methods)` -- so the backend can fill the map in
+ * place and write the class identity with two stores instead.
+ *
+ * Only a root class matches: a child's builder calls its parent's, so its field
+ * map is not a list of constant pairs, and the analysis refuses it rather than
+ * guessing. `setClassIndex` is the `CALL` to replace; `selfRegister`,
+ * `nameRegister` and `methodsRegister` are the registers the preceding
+ * instructions already loaded, so the replacement is two stores.
+ */
+struct ConstructorShape {
+  const Bytecode* fieldsBuilder = nullptr;
+  /** First instruction after the parameter bindings; the shape starts there. */
+  std::size_t bodyStart = 0;
+  /** The builder's own shape; its constants are the ones the fill reads. */
+  FieldBuilderShape fields;
+  std::size_t setClassIndex = 0;
+  int selfRegister = 0;
+  int nameRegister = 0;
+  int methodsRegister = 0;
+};
+
+bool analyzeConstructor(const Bytecode& proto, const Bytecode& chunk,
+                        const std::unordered_set<std::size_t>& jumpTargets, ConstructorShape& out);
+
+/**
  * Every member name the chunk reads as a value (a `GETTABLE` that is not a
  * call callee). A shared table stores unbound bodies, so a class whose method
  * name appears here must keep the per-instance representation: the read has to

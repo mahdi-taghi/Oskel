@@ -1313,6 +1313,15 @@ may change between minor versions.
   instance 38.2 -> 31.6 ns and a one-entry map literal 32.3 -> 24.9 ns, with an
   empty map, an empty instance and the inline caches unmoved. Fixture:
   `tests/native_build_ctor.oskl`.
+- **A class constructor no longer calls its field builder or `$setClass`.**
+  Both are boilerplate the parser emitted: the field map is a list of constant
+  pairs the backend can fill in place, and `$setClass` is an arity check and two
+  stores. The constructor's map is built in the register the builder's `CALL`
+  would have written and the class identity is written directly, so a one-field
+  instance costs 32.1 -> 28.3 ns and a two-field class with `init` and two
+  methods 24.9 -> 22.5 ns, with the inline caches, an empty class and a direct
+  call unmoved. A class with a parent keeps the old path, because its builder
+  calls the parent's. Fixture: `tests/native_build_ctor.oskl`.
 - **`oskel-fmt` writes to standard output unless `-w` is given.** The
   default used to rewrite the file in place, so the two shapes a caller
   writes by reflex -- `oskel-fmt f.oskl > g.oskl` and `oskel-fmt f.oskl |
