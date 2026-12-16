@@ -57,6 +57,13 @@ may change between minor versions.
   the rows it paints. Selection, expansion, lazy loading, drag and rename keep
   reading a row by index without materializing the rows above it. Fixture:
   `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM).
+- **`std.ui`: a `Table` header can stay pinned while the rows scroll.**
+  `withStickyHeader(true)` draws the header at the top of the enclosing
+  `Scroll` viewport, after the rows, so a sort click and a divider drag remain
+  reachable without scrolling back. The option is off by default and leaves the
+  display list of a table that does not use it unchanged. Fixture:
+  `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM); example:
+  `examples/ui/table_sticky.oskl`.
 
 ### Fixed
 - **`bindgen --cxx` no longer ends the generated module with a blank line.**
