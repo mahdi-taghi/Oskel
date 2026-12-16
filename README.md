@@ -131,6 +131,15 @@ inferred (`let x = 5`) or annotated (`let x: int = 5`).
   choice and the `normal`/`exponential` distributions, all drawn from the
   `random()`/`seed()` generator so a seeded program is reproducible on the VM,
   under `oskel build` and on WebAssembly.
+- **HTTP cookies and media types (`std.http.cookie`, `std.http.mime`)**:
+  `parseHeader`/`formatCookie` and `parseSetCookie`/`formatSetCookie` cover the
+  RFC 6265 request and response forms, including `Expires`, `Max-Age`, `Path`,
+  `Domain`, `Secure`, `HttpOnly` and `SameSite`; `CookieJar` stores cookies per
+  domain and path and builds the request header. `typeFor`, `extensionFor`,
+  `parseType`, `formatType`, `charsetOf` and `isTextual` cover the media-type
+  half. Both are plain Oskel over the portable primitive surface, so the VM,
+  `oskel build` and WebAssembly agree; `CookieJar` is re-exported by
+  `std.http`.
 - **INI files (`std.ini`)**: `parse`/`tryParse` and `render` over the
   language's own maps, the typed `getInt`/`getDouble`/`getBool` families with
   their `...Or` forms, and text-preserving `setValue`/`removeKey` that keep

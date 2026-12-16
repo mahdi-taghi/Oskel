@@ -397,8 +397,10 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     and formatting, CIDR arithmetic and `host:port` text, all pure Oskel over
     the portable primitive surface, so the VM, `oskel build` and WebAssembly
     agree byte for byte. The HTTP *message* half landed as `std.http`
-    (request/response classes, the wire form and a parser), which is pure Oskel
-    and runs on all three engines. The first socket slice is now
+    (request/response classes, the wire form and a parser), with media types in
+    `std.http.mime` and RFC 6265 cookies plus `std.http.CookieJar` in
+    `std.http.cookie`; all of it is pure Oskel and runs on all three engines.
+    The first socket slice is now
     `std.internal.net`: a hosted IPv4 TCP binding over `extern "C"`
     (`socket`/`bind`/`listen`/`accept`/`connect`/`send`/`recv`/`getsockname`/
     `shutdown`/`close`), with a loopback server and client in
