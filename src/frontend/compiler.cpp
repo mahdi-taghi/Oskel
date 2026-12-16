@@ -2233,14 +2233,14 @@ void Compiler::checkMethodArity(const ClassMethodSig& method, const std::vector<
        line, col);
 }
 
-bool Compiler::unionMemberType(const TypeRef& alternative, const std::string& name,
-                               TypeRef& type) const {
-  const std::string& owner = alternative.name;
+bool Compiler::memberTypeOf(const TypeRef& receiver, const std::string& name, TypeRef& type,
+                            bool closedAggregate) const {
+  const std::string& owner = receiver.name;
   // An open owner answers any name: a map stores keys under any spelling, `any`
   // is the dynamic type, and a name this module does not declare (an imported
   // class) is a type the compiler cannot see into, so it is not guessed at.
   if (owner == "any" || owner == "map") return true;
-  if (isFutureType(alternative)) return isFutureMemberName(name);
+  if (isFutureType(receiver)) return isFutureMemberName(name);
   if (owner == "error") {
     if (name == "message") {
       type = TypeRef{"string", false};
@@ -2253,9 +2253,9 @@ bool Compiler::unionMemberType(const TypeRef& alternative, const std::string& na
     return false;
   }
   if (owner == "string" || owner == "array" || owner == "range") {
-    // `length` is a property on all three, not a method, so the shared catalogue
-    // does not carry it.
-    if (name == "length") {
+    // `length` (and a string's `byteLength`) is a property, not a method, so the
+    // shared catalogue does not carry it.
+    if (name == "length" || (owner == "string" && name == "byteLength")) {
       type = TypeRef{"int", false};
       return true;
     }
@@ -2279,9 +2279,11 @@ bool Compiler::unionMemberType(const TypeRef& alternative, const std::string& na
         if (method.name == name) return true;
       }
     }
-    // A class is closed: the compiler warns on an undeclared field write and the
-    // runtime rejects it, so a declared member is the whole surface.
-    return false;
+    // A class is closed for a union, where an alternative that lacks the member
+    // is what makes the union's own surface wrong; a single instance is a map,
+    // so a key added after construction stays readable and `closedAggregate` is
+    // false there.
+    return !closedAggregate;
   }
   // `int`, `double`, `float`, `bool`, `nil`, `function`, `cstring`, `ptr` and
   // `void` answer no member at all.
@@ -2294,7 +2296,7 @@ TypeRef Compiler::checkUnionMember(const TypeRef& receiver, const std::string& n
   types.reserve(receiver.members().size());
   for (const std::string& alternative : receiver.members()) {
     TypeRef type;
-    if (!unionMemberType(TypeRef{alternative, false}, name, type)) {
+    if (!memberTypeOf(TypeRef{alternative, false}, name, type, /*closedAggregate=*/true)) {
       fail("type '" + describeType(receiver) + "' has no member '" + name + "'", line, col);
     }
     types.push_back(type);
@@ -2305,6 +2307,15 @@ TypeRef Compiler::checkUnionMember(const TypeRef& receiver, const std::string& n
     if (!type.isPresent() || type.name != types.front().name) return TypeRef{};
   }
   return types.front();
+}
+
+TypeRef Compiler::checkBuiltinMember(const TypeRef& receiver, const std::string& name, int line,
+                                     int col) const {
+  TypeRef type;
+  if (!memberTypeOf(receiver, name, type, /*closedAggregate=*/false)) {
+    fail("type '" + describeType(receiver) + "' has no member '" + name + "'", line, col);
+  }
+  return type;
 }
 
 TypeRef Compiler::inferExprType(const Expr& expr) const {
@@ -2453,7 +2464,18 @@ TypeRef Compiler::inferExprType(const Expr& expr) const {
   // A field of a statically known instance has the field's declared type, so a
   // chained write (`d.inner.n = ...`) is checked like a direct one.
   if (const auto* member = std::get_if<MemberExpr>(&expr.node)) {
-    if (member->safe) return TypeRef{};
+    if (member->safe) {
+      // `x?.m` answers nil when x is nil, so the member has to exist on the type
+      // x names; the result stays unknown because it is nullable.
+      TypeRef objectType = inferExprType(*member->object);
+      if (!objectType.isPresent()) return TypeRef{};
+      if (objectType.isUnion()) {
+        checkUnionMember(objectType, member->name, expr.line, expr.col);
+      } else if (lookupAggregateFields(objectType.name) == nullptr) {
+        checkBuiltinMember(TypeRef{objectType.name, false}, member->name, expr.line, expr.col);
+      }
+      return TypeRef{};
+    }
     std::string enumName;
     if (resolveEnumMemberPath(*member, enumName) != nullptr) {
       return TypeRef{enumName, false};
@@ -2482,6 +2504,10 @@ TypeRef Compiler::inferExprType(const Expr& expr) const {
         }
         return fieldType;
       }
+    } else {
+      // A builtin owner answers a fixed set of names, so a name outside it is a
+      // typo; a class or struct is a map at run time and stays open.
+      return checkBuiltinMember(objectType, member->name, expr.line, expr.col);
     }
   }
   return TypeRef{};  // any other shape: unknown, so no check
@@ -8137,6 +8163,12 @@ int Compiler::compileExpr(const Expr& expr) {
               TypeRef receiver = inferExprType(*member.object);
               if (receiver.isUnion()) {
                 checkUnionMember(receiver, member.name, expr.line, expr.col);
+              } else if (receiver.isPresent() && lookupAggregateFields(receiver.name) == nullptr) {
+                // A builtin owner (`string`, `array`, `range`, `error`, a scalar)
+                // answers a fixed set of names; a class or struct is a map at run
+                // time, so only the builtin surface is closed here. A nullable
+                // receiver is checked on the type its name carries.
+                checkBuiltinMember(TypeRef{receiver.name, false}, member.name, expr.line, expr.col);
               }
             }
             // `Color.RED` and the imported `geom.Color.RED` (PHASE 6.9) are

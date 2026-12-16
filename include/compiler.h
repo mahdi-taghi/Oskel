@@ -916,14 +916,20 @@ class Compiler {
   TypeRef inferExprType(const Expr& expr) const;
 
   /**
-   * The type of the member `name` on one alternative of a union. Answers false
-   * when the alternative is a closed type that provably has no such member, and
-   * true with an unknown type when it is open -- a `map` stores keys under any
-   * spelling, `any` is the dynamic type, a `Future` answers its three scheduler
-   * members, and a name this module does not declare is a type the compiler
-   * cannot see into.
+   * The type of the member `name` on one receiver type. Answers false when the
+   * receiver is a closed type that provably has no such member, and true with an
+   * unknown type when it is open -- a `map` stores keys under any spelling,
+   * `any` is the dynamic type, a `Future` answers its three scheduler members,
+   * and a name this module does not declare is a type the compiler cannot see
+   * into.
+   *
+   * `closedAggregate` says what a class or struct that does not declare the name
+   * means. A union needs the alternatives to agree, so it passes true; a single
+   * class instance is a map at run time, where a key added after construction is
+   * a legitimate read, so the single-type path passes false.
    */
-  bool unionMemberType(const TypeRef& alternative, const std::string& name, TypeRef& type) const;
+  bool memberTypeOf(const TypeRef& receiver, const std::string& name, TypeRef& type,
+                    bool closedAggregate) const;
 
   /**
    * Checks a member access on a union receiver: the value narrows to one
@@ -936,6 +942,18 @@ class Compiler {
    */
   TypeRef checkUnionMember(const TypeRef& receiver, const std::string& name, int line,
                            int col) const;
+
+  /**
+   * Checks a member access on a single receiver type. Only a **builtin** owner is
+   * closed: `string`, `array`, `range` and `error` answer a fixed set of names
+   * (`native::methods::kEntries` is that set for the collections), and the
+   * scalars answer none, so a name outside it is a typo that would otherwise
+   * surface at run time -- or, in a native build, at build time. A class, a
+   * struct, an enum, a `map`, `any` and an undeclared type stay open and answer
+   * an unknown type.
+   */
+  TypeRef checkBuiltinMember(const TypeRef& receiver, const std::string& name, int line,
+                             int col) const;
 
   /**
    * Flow-sensitive narrowing (PHASE 6.7.4). `collectNarrowing` reads the
