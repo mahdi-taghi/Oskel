@@ -605,27 +605,37 @@ previous one.
   VM, the AOT backend and the WASM backend bind the array methods, so either
   form works there.
   The stateful collections are class modules under `std/collections/`:
-  `ArrayList`, `Stack`, `Queue`, `Deque`, `Set`/`HashSet`/`LinkedHashSet`,
-  `Bag`, `PriorityQueue`, `LruCache`, `RingBuffer`, `LinkedList`,
-  `HashMap`/`LinkedHashMap`, `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`,
-  `SortedBag`/`TreeBag`, `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph` and
-  `Digraph`. Each PascalCase file is one public class, so
-  `import std.collections.Stack;` binds the class itself; the `std.collections`
-  facade re-exports all twenty-six. `SortedSet`/`SortedMap` and their `Tree`
-  spellings use an AVL tree, so insertion, removal and lookup are `O(log n)`;
+  `ArrayList`, `Stack`/`LinkedStack`, `Queue`/`LinkedQueue`,
+  `Deque`/`ArrayDeque`, `Set`/`HashSet`/`LinkedHashSet`, `Bag`, `PriorityQueue`,
+  `LruCache`, `RingBuffer`, `LinkedList`, `HashMap`/`LinkedHashMap`,
+  `SortedSet`/`TreeSet`, `SortedMap`/`TreeMap`, `SortedBag`/`TreeBag`,
+  `MultiMap`, `Trie`, `UnionFind`, `BitSet`, `Graph` and `Digraph`. Each
+  PascalCase file is one public class, so `import std.collections.Stack;` binds
+  the class itself; the `std.collections` facade re-exports all twenty-nine.
+  `ArrayDeque`, `LinkedQueue` and `LinkedStack` are conventional spellings that
+  delegate to the underlying deque, queue and stack, and `HashMap` carries the
+  `Map` update surface (`computeIfAbsent`, `computeIfPresent`, `compute`,
+  `merge`, `replaceAll`, `getOrDefault`, `keySet`, `entrySet`, `forEach`) plus
+  the bulk `ArrayList` operations (`removeIf`, `retainAll`, `removeAll`,
+  `containsAll`, `equals`). `SortedSet`/`SortedMap` and their `Tree` spellings
+  use an AVL tree, so insertion, removal and lookup are `O(log n)`;
   `Graph`/`Digraph` cover BFS, DFS, components, topological order and Dijkstra.
   The portable classes are plain Oskel over arrays, maps and closures, so the
   three engines agree by construction. The scalar-keyed classes (`Set`,
   `HashSet`, `LinkedHashSet`, `Bag`, `LruCache`, `HashMap`, `LinkedHashMap`,
-  `MultiMap`, `UnionFind`, `Graph`, `Digraph`, `ConcurrentMap`) index with a
-  private type-tagged key, so `1` and `"1"` are distinct; a container or class
-  instance is rejected because a mutable key would invalidate its own index.
-  `ConcurrentMap` and `BlockingQueue` live in `std.collections.concurrent`,
-  which imports `std.thread` and is therefore hosted-only. See
-  `docs/language.md` §12.12/§18, `tests/115_std_collections.oskl`,
-  `tests/153_std_collection_classes.oskl`,
-  `tests/158_std_collection_advanced.oskl`, the AOT/WASM fixture
-  `tests/native_build_collection_classes.oskl` and the hosted fixture
+  `MultiMap`, `UnionFind`, `Graph`, `Digraph`, `ConcurrentMap`,
+  `ConcurrentHashMap`) index with a private type-tagged key, so `1` and `"1"`
+  are distinct; a container or class instance is rejected because a mutable key
+  would invalidate its own index. `ConcurrentMap`/`ConcurrentHashMap` and
+  `BlockingQueue` live in `std.collections.concurrent`, which imports
+  `std.thread` and is therefore hosted-only. See `docs/language.md` §12.12/§18,
+  `tests/115_std_collections.oskl`, `tests/153_std_collection_classes.oskl`,
+  `tests/158_std_collection_advanced.oskl`,
+  `tests/160_std_collection_containers.oskl`,
+  `tests/161_std_collection_aliases.oskl`, the AOT/WASM fixtures
+  `tests/native_build_collection_classes.oskl`,
+  `tests/native_build_collection_containers.oskl` and
+  `tests/native_build_collection_aliases.oskl`, and the hosted fixture
   `tests/native_build_concurrent_collections.oskl`.
 - **Standard library: `std.strings`** — **done**: a pure-Oskel module of text
   helpers that the string methods do not express: `words`, `isBlank`, `countOf`,
@@ -3885,6 +3895,34 @@ one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
   `length`). Measured on the same three rows (median of 5 runs of the whole
   process): `fields` 8.4 -> 3.7 ms, `classes` 47.0 -> 30.3 ms and
   `classes-shared` 41.2 -> 27.2 ms, checksums identical.
+- **14.17 (done) — a constructor's boilerplate stops being calls.** A class
+  constructor is four calls per instance -- the field builder, the method-table
+  builder, `$setClass` and `init` -- and two of them exist only because the
+  parser emitted them: `$setClass`'s whole body is an arity check and two
+  stores, and the field builder's map is a list of constant pairs 14.15 already
+  knows how to fill in place. `analyzeConstructor` matches the prologue the
+  desugaring emits (`$class$fields$Name()`, `$class$methods$Name(self)`,
+  `$setClass(self, "Name", $methods)`, behind one `DECLLOCAL` per `init`
+  parameter) and the backend emits the map itself in the register the `CALL`
+  would have written, then writes the class identity with two stores instead of
+  calling the builtin. The `DECLLOCAL` that binds `self`, the method-table
+  builder and the `init` call run unchanged, so a shape the analysis does not
+  match -- a class with a parent, whose builder calls the parent's -- keeps the
+  old code path and the same behaviour. Measured (median of five, 2 000 000
+  iterations, one tree with only this change swapped): a one-field instance
+  32.1 -> 28.3 ns (-12%) and a two-field class with `init` and two methods
+  24.9 -> 22.5 ns (-10%), with an empty class (no fields, so the field-builder
+  analysis refuses it), the field and method inline caches and a direct call
+  unmoved. The 25% the ficha predicted did not materialise: the method-table
+  builder is a cache hit after the first instance and `$setClass` is a leaf, so
+  the two calls removed were worth ~3.5 ns, not ~9. The measurement did expose
+  the next item -- a class with **no methods** builds an empty method map on
+  every instance, ~13 ns of the 28.3 -- which is its own change, not this one.
+  Trap, and a mis-compile first: the constructor's body opens with one
+  `DECLLOCAL` per `init` parameter, so the prologue starts at `numParams` and
+  skipping it from instruction zero left `init` reading nil fields. Tests:
+  `tests/native_build_ctor.oskl` already covers `init` with one and two
+  parameters, a class with no fields and inheritance.
 - **14.16 (done) — a literal's block rides in the header's allocation.** With
   the field builder filling in place (14.15), construction was still 38 ns for a
   one-field instance, and only ~10 of those were the map: `oskel_table_new`

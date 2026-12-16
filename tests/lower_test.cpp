@@ -27,11 +27,6 @@
 #include "native/target.h"
 #include "native/value.h"
 
-#if defined(__linux__) && defined(__x86_64__)
-#define LOWER_EXEC_TESTS 1
-#include <sys/mman.h>
-#include <unistd.h>
-
 // The snippets in this suite predate the strict signature rule (BACKLOG item
 // 43), so they compile loose; the rule itself is covered by `compiler_test`
 // (`testStrictIsTheDefault`) and by `oskelc.strict_types`.
@@ -41,6 +36,10 @@ Bytecode compileLoose(const StmtPtr& program) {
   return compiler.compile(program);
 }
 
+#if defined(__linux__) && defined(__x86_64__)
+#define LOWER_EXEC_TESTS 1
+#include <sys/mman.h>
+#include <unistd.h>
 #endif
 
 static int g_failures = 0;
@@ -168,8 +167,13 @@ static void testFieldBuilderIsFilledInPlace() {
     return lowerToX64(Target::linuxX64(), chunk, CodeGen{}, LinkMode::Freestanding, DebugSource{},
                       false);
   };
-  check(lowerSource("class P {\n  x: int;\n  y: int = 7;\n}\nvar p = P();\n").instanceBuilds == 1,
-        "a builder of constant pairs is filled in place");
+  // The builder proto keeps its own fill, and PHASE 14.17 gives the constructor
+  // one too, so a matched class counts both sites.
+  check(lowerSource("class P {\n  x: int;\n  y: int = 7;\n}\nvar p = P();\n").instanceBuilds == 2,
+        "a builder of constant pairs is filled in place, in the builder and the constructor");
+  // No fields: `analyzeFieldBuilder` refuses an empty map, so neither site fills.
+  check(lowerSource("class P {\n}\nvar p = P();\n").instanceBuilds == 0,
+        "a class with no fields keeps both calls");
   check(
       lowerSource("class P {\n  x: string = \"a\" + \"b\";\n}\nvar p = P();\n").instanceBuilds == 0,
       "an expression initializer keeps the builder's code");

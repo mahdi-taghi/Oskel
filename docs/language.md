@@ -4738,8 +4738,11 @@ import binds the class itself and the facade re-exports it:
 ```oskel
 import std.collections.ArrayList;     // ArrayList(...)
 import std.collections.Stack;         // Stack(...)
+import std.collections.LinkedStack;   // LinkedStack(...)
 import std.collections.Queue;         // Queue(...)
+import std.collections.LinkedQueue;   // LinkedQueue(...)
 import std.collections.Deque;
+import std.collections.ArrayDeque;
 import std.collections.Set;
 import std.collections.HashSet;
 import std.collections.LinkedHashSet;
@@ -4772,17 +4775,20 @@ annotation** (`let s: Stack = Stack();`); the facade re-export is the
 constructor value, so a module that imports only `std.collections` can construct
 the class but must import its class module to name the type.
 
-The thread-safe pair lives in `std.collections.concurrent`: `ConcurrentMap`
-and `BlockingQueue` import `std.thread`, so they are hosted-only by import.
-Keep `std.collections` itself portable; a freestanding or WebAssembly program
-must not import the concurrent facade.
+The thread-safe classes live in `std.collections.concurrent`: `ConcurrentMap`,
+`ConcurrentHashMap` and `BlockingQueue` reach `std.thread`, so they are
+hosted-only by import. Keep `std.collections` itself portable; a freestanding
+or WebAssembly program must not import the concurrent facade.
 
 | Class | Shape | Main methods |
 | --- | --- | --- |
 | `Stack()` | LIFO | `push`, `pop`, `popOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `LinkedStack()` | conventional `Stack` spelling | the `Stack` surface |
 | `Queue()` | FIFO | `enqueue`/`push`, `dequeue`, `dequeueOr`, `peek`, `peekOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
+| `LinkedQueue()` | conventional `Queue` spelling | the `Queue` surface |
 | `Deque()` | double-ended | `pushFront`, `pushBack`, `popFront`, `popBack`, `popFrontOr`, `popBackOr`, `peekFront`, `peekBack`, `peekFrontOr`, `peekBackOr`, `size`, `isEmpty`, `contains`, `clear`, `toArray`, `each` |
-| `ArrayList()` | dynamic array | `add`, `addAll`, `get`, `getOr`, `set`, `insertAt`, `insertAll`, `removeAt`, `remove`, `indexOf`, `lastIndexOf`, `contains`, `first`, `firstOr`, `last`, `lastOr`, `slice`, `subList`, `sort`, `sorted`, `reverse`, `reversed`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
+| `ArrayDeque()` | conventional `Deque` spelling | the `Deque` surface |
+| `ArrayList()` | dynamic array | `add`, `addAll`, `get`, `getOr`, `set`, `insertAt`, `insertAll`, `removeAt`, `remove`, `indexOf`, `lastIndexOf`, `contains`, `containsAll`, `removeIf`, `retainAll`, `removeAll`, `equals`, `first`, `firstOr`, `last`, `lastOr`, `slice`, `subList`, `sort`, `sorted`, `reverse`, `reversed`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
 | `Set()` | unique, insertion-ordered | `add`, `addAll`, `remove`, `contains`, `size`, `isEmpty`, `clear`, `toArray`, `each`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals` |
 | `HashSet()` | `Set` under the conventional name | the `Set` surface |
 | `LinkedHashSet()` | explicit insertion-ordered `Set` | the `Set` surface |
@@ -4791,7 +4797,7 @@ must not import the concurrent facade.
 | `LruCache(capacity)` | bounded LRU | `put`, `get`, `getOr`, `peek`, `has`, `remove`, `size`, `capacity`, `isEmpty`, `clear`, `keys`, `values`, `entries`, `leastRecent`, `mostRecent` |
 | `RingBuffer(capacity)` | fixed circular buffer | `write`, `read`, `readOr`, `peek`, `peekOr`, `size`, `capacity`, `isEmpty`, `isFull`, `contains`, `clear`, `toArray`, `each` |
 | `LinkedList()` | doubly linked list | `pushFront`, `pushBack`, `popFront`, `popBack`, `popFrontOr`, `popBackOr`, `peekFront`, `peekBack`, `peekFrontOr`, `peekBackOr`, `insertAt`, `removeAt`, `remove`, `indexOf`, `contains`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
-| `HashMap()` | hash map | `put`, `putIfAbsent`, `replace`, `putAll`, `get`, `getOr`, `has`, `containsKey`, `containsValue`, `remove`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each` |
+| `HashMap()` | hash map | `put`, `putIfAbsent`, `replace`, `putAll`, `get`, `getOr`/`getOrDefault`, `has`, `containsKey`, `containsValue`, `remove`, `computeIfAbsent`, `computeIfPresent`, `compute`, `merge`, `replaceAll`, `keys`, `values`, `entries`/`entrySet`, `keySet`, `size`, `isEmpty`, `clear`, `each`/`forEach` |
 | `LinkedHashMap()` | insertion-ordered hash map | the `HashMap` surface |
 | `SortedSet(less)` | comparator-ordered set | `add`, `addAll`, `remove`, `contains`, `first`, `firstOr`, `last`, `lastOr`, `between`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `size`, `isEmpty`, `clear`, `toArray`, `each`, `height` |
 | `SortedMap(less)` | comparator-ordered map | `put`, `get`, `getOr`, `has`, `remove`, `firstKey`, `lastKey`, `firstEntry`, `lastEntry`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each`, `height` |
@@ -4806,6 +4812,7 @@ must not import the concurrent facade.
 | `UnionFind()` | disjoint sets | `add`, `find`, `union`, `connected`, `componentSize`, `componentCount`, `size`, `groups`, `clear` |
 | `BitSet()` | integer bit set | `add`, `addAll`, `remove`, `toggle`, `has`, `count`/`size`, `isEmpty`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `clear`, `toArray`, `each` |
 | `ConcurrentMap()` | mutex-protected map | `put`, `putIfAbsent`, `get`, `getOr`, `has`, `replace`, `remove`, `update`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each` |
+| `ConcurrentHashMap()` | conventional `ConcurrentMap` spelling | the `ConcurrentMap` surface |
 | `BlockingQueue(capacity)` | blocking FIFO | `put`, `offer`, `take`, `poll`, `peekOr`, `size`, `capacity`, `remainingCapacity`, `isEmpty`, `isFull`, `isClosed`, `close`, `drain`, `clear`, `each` |
 
 Most mutating methods return the instance, so calls chain; the predicate and

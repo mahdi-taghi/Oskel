@@ -21,6 +21,20 @@ may change between minor versions.
   any key and a class instance answers an undeclared read with `nil`, so the
   checker does not guess. Fixture: `tests/member_builtin_surface.oskl` (VM/AOT
   parity); refusals in `tests/errors/member_unknown_*.oskl`.
+- **`std.collections` gains the Java-style `Map` update surface and conventional
+  collection spellings.** `HashMap` and `LinkedHashMap` add `getOrDefault`,
+  `computeIfAbsent`, `computeIfPresent`, `compute`, `merge`, `replaceAll`,
+  `keySet`, `entrySet` and `forEach`; the compute/merge forms treat a `nil`
+  callback result as a removal, while `put` still stores an explicit `nil`.
+  `ArrayList` adds `containsAll`, `removeIf`, `retainAll`, `removeAll` and
+  `equals`. `ArrayDeque`, `LinkedQueue` and `LinkedStack` are conventional
+  spellings that delegate to `Deque`, `Queue` and `Stack`, and
+  `ConcurrentHashMap` does the same for `ConcurrentMap`. The portable classes
+  are plain Oskel over the existing primitive surface, so the VM, the AOT
+  backend and WebAssembly agree by construction; fixtures
+  `tests/161_std_collection_aliases.oskl`,
+  `tests/native_build_collection_aliases.oskl` and the extended
+  `tests/native_build_concurrent_collections.oskl` pin the behavior.
 - **The arm64 backend lowers the whole string-method surface.** `upper`/`lower`
   map each code point through the VM's own `kUnicodeUpperRuns`/
   `kUnicodeLowerRuns`, emitted as a 24-byte `{first, last, delta}` table only
@@ -37,6 +51,12 @@ may change between minor versions.
   be empty`, `split() expects between 0 and 1 arguments, got 2`) match the VM
   word for word. `arm64_runtime_test` carries the VM's own output as the
   expectation and runs it on an Apple Silicon host.
+- **`std.ui`: `TreeView` builds only the visible rows.** The tree used to
+  flatten every expanded node into a row list before painting; it now walks the
+  hierarchy to the viewport's row range, so a 100 000-node tree allocates only
+  the rows it paints. Selection, expansion, lazy loading, drag and rename keep
+  reading a row by index without materializing the rows above it. Fixture:
+  `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM).
 
 ### Fixed
 - **`bindgen --cxx` no longer ends the generated module with a blank line.**
@@ -1364,6 +1384,15 @@ may change between minor versions.
   instance 38.2 -> 31.6 ns and a one-entry map literal 32.3 -> 24.9 ns, with an
   empty map, an empty instance and the inline caches unmoved. Fixture:
   `tests/native_build_ctor.oskl`.
+- **A class constructor no longer calls its field builder or `$setClass`.**
+  Both are boilerplate the parser emitted: the field map is a list of constant
+  pairs the backend can fill in place, and `$setClass` is an arity check and two
+  stores. The constructor's map is built in the register the builder's `CALL`
+  would have written and the class identity is written directly, so a one-field
+  instance costs 32.1 -> 28.3 ns and a two-field class with `init` and two
+  methods 24.9 -> 22.5 ns, with the inline caches, an empty class and a direct
+  call unmoved. A class with a parent keeps the old path, because its builder
+  calls the parent's. Fixture: `tests/native_build_ctor.oskl`.
 - **`oskel-fmt` writes to standard output unless `-w` is given.** The
   default used to rewrite the file in place, so the two shapes a caller
   writes by reflex -- `oskel-fmt f.oskl > g.oskl` and `oskel-fmt f.oskl |
