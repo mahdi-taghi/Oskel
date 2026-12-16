@@ -26,7 +26,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 6 | 9 | 1 | 50 | 16 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 6 | 10 | 1 | 50 | 17 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -41,7 +41,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
 | 20 | Tooling and project | 0 | 0 | 3 | 1 | 36 | 4 |
-| | **Total** | **0** | **9** | **34** | **17** | **225** | **60** |
+| | **Total** | **0** | **9** | **35** | **17** | **225** | **61** |
 
 <!-- backlog-dashboard:end -->
 
@@ -304,7 +304,17 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `string method argument must be a string` rather than the VM's
     `<name>() expects a string <what>, got '<type>'`, the one wording gap left
     on this surface.
-    **The target is on the CLI now.** `oskel build --target macos-arm64` (the
+    The `Core` builtin catalogue is growing: `type()` answers the VM's own
+    type names from an interned table (a class instance reports its class,
+    read from the map's `className`), `len()` counts a string's code points,
+    an array's items and a map's fields, `ord()` decodes the single code point
+    of a one-character string, and `chr()` encodes a scalar value after
+    rejecting the surrogate range. A wrong argument type now builds the VM's
+    tail (`ord() expects a string argument, got 'int'`) by concatenating the
+    prefix, the type name and the closing quote, which is the first arm64
+    message that quotes a type. None of it is emitted for a program that does
+    not read those names, so an image without them keeps its imports and its
+    bytes. **The target is on the CLI now.** `oskel build --target macos-arm64` (the
     canonical spelling stays `aarch64-macos-aapcs64`) lowers through
     `arm64::lowerArm64Program`, writes the Mach-O object and closes it with the
     host C compiler (`-arch arm64`) or `--linker own`; the mode is hosted-only,
@@ -314,8 +324,12 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `oskel.build_arm64` and `oskel.build_arm64_own` execute the image on an
     arm64 macOS runner, over `tests/native_build_arm64.oskl`. Still open: the
     rest of the `Core` builtin catalogue (the runtime seeds `print`, `str`,
-    `$str`, `$slice` and the string methods) and the source-position tracking
-    the x86-64 image carries.
+    `$str`, `$slice`, `type`, `len`, `ord`, `chr` and the string methods --
+    `abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
+    `$range` and `$nonNull` are still missing), `len()` over a range, the
+    source-position tracking the x86-64 image carries, and the shared
+    `string method argument must be a string` wording the *methods* still use
+    (the builtins now carry the full tail).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
@@ -397,8 +411,10 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     and formatting, CIDR arithmetic and `host:port` text, all pure Oskel over
     the portable primitive surface, so the VM, `oskel build` and WebAssembly
     agree byte for byte. The HTTP *message* half landed as `std.http`
-    (request/response classes, the wire form and a parser), which is pure Oskel
-    and runs on all three engines. The first socket slice is now
+    (request/response classes, the wire form and a parser), with media types in
+    `std.http.mime` and RFC 6265 cookies plus `std.http.CookieJar` in
+    `std.http.cookie`; all of it is pure Oskel and runs on all three engines.
+    The first socket slice is now
     `std.internal.net`: a hosted IPv4 TCP binding over `extern "C"`
     (`socket`/`bind`/`listen`/`accept`/`connect`/`send`/`recv`/`getsockname`/
     `shutdown`/`close`), with a loopback server and client in
@@ -979,6 +995,23 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     is a printer defect in a different code path; `tests/native_build_ctor.oskl`
     deliberately prints only `len`/`type`/a method for its empty class.
 
+56. **[P2] The arm64 backend has no bound-method surface beyond the inlined
+    string fast path.**
+    `GETTABLE` in `arm64_lower.cpp` answers `length`, `byteLength` and the index
+    forms; every other member name reaches `arm64: this member is not lowered
+    yet`, so `let f = xs.push` fails on `arm64-macos-aapcs64`. A fused
+    `xs.push(1)` is worse: `fusedMemberCalls` elides the pair's `GETTABLE` and
+    the inlined `CALL` compares the receiver against `Str` only, so a non-string
+    receiver -- and the five string names the fast path does not inline
+    (`byteAt`, `byteIndexOf`, `byteSlice`, `parseIntAt`, `parseDoubleAt`) --
+    reaches `arm64: this method is not lowered yet`. Both fail cleanly with a
+    dedicated message and exit 70, never a mis-compiled image, and the CLI still
+    rejects the target, so nothing a user can run is affected. Unblocked by an
+    arm64 `member_get`/`bound_call` pair over `native/methods.h` -- the two
+    runtime helpers the x86-64 backend already emits -- so the fast path stays a
+    fast path and every other name falls back to the generic call instead of
+    failing. Item 50 (map keys) is the same shape of gap in the same backend.
+
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
 1. **[P2]** `Value::equals` for `Array`/`Map` uses a `visited` vector with a
@@ -1107,14 +1140,15 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    a descendant has focus); image fitting (`fill`, `contain`, `cover`) and the
    dirty-region redraw are done. See `docs/sdl.md` and `docs/ui.md`.
 
-   What is left, named rather than assumed: `TreeView` materializes every row
-   (it has no `withRowBuilder`, unlike `List` and `Table`), a `Table`'s sorting
-   and editing read `rows` directly so they need the array form, `Select`'s
-   search is a case-insensitive substring with no fuzzy or regular-expression
-   form, and `Slider` is integer-only (`DoubleSlider` is the floating-point
-   widget). The rest of the `Limits` section in `docs/ui.md` describes
-   deliberate behaviour -- a single-line `TextField`, `List` rows that hold
-   text only, no automatic transition on every widget -- rather than a gap.
+   What is left, named rather than assumed: a `Table`'s sorting and editing
+   read `rows` directly so they need the array form, `Select`'s search is a
+   case-insensitive substring with no fuzzy or regular-expression form, and
+   `Slider` is integer-only (`DoubleSlider` is the floating-point widget).
+   `TreeView` is no longer on this list: it counts the expanded rows and
+   collects only the visible range, so it allocates the rows in the viewport
+   rather than the whole tree. The rest of the `Limits` section in `docs/ui.md`
+   describes deliberate behaviour -- a single-line `TextField`, `List` rows that
+   hold text only, no automatic transition on every widget -- rather than a gap.
 
 13. **[P2]** `oskelp`: add build profiles. `target/<name>` is the only output
     today because the AOT backend has no optimization level to select; a

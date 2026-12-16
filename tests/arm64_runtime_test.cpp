@@ -895,6 +895,71 @@ static void testProgram() {
   const std::vector<std::uint8_t> charsExecutable = linkProgram(charsImage);
   check(read32(charsExecutable, 12) == 2u, "the chars image is MH_EXECUTE");
   runImage(charsExecutable, "h\n\xC3\xA9\no\nc\n", "string chars matches the VM");
+  // The `Core` builtins: the type-name table (a class instance reports its
+  // class), the three `len` shapes, `ord` over one- to four-byte code points
+  // and `chr` back to the same text.
+  const Bytecode core = compileSource(
+      "class P {\n"
+      "  var x = 1;\n"
+      "}\n"
+      "print(type(1));\n"
+      "print(type(1.5));\n"
+      "print(type(1.5f));\n"
+      "print(type(true));\n"
+      "print(type(nil));\n"
+      "print(type(\"s\"));\n"
+      "print(type([1]));\n"
+      "print(type({\"a\": 1}));\n"
+      "print(type(1..3));\n"
+      "print(type(fn () => 1));\n"
+      "print(type(P()));\n"
+      "print(len(\"h\xC3\xA9llo\"));\n"
+      "print(len([1, 2, 3]));\n"
+      "print(len({\"a\": 1, \"b\": 2}));\n"
+      "print(ord(\"A\"));\n"
+      "print(ord(\"\xC3\xA9\"));\n"
+      "print(ord(\"\xE2\x82\xAC\"));\n"
+      "print(ord(\"\xF0\x9F\x98\x80\"));\n"
+      "print(chr(65));\n"
+      "print(chr(233));\n"
+      "print(chr(8364));\n"
+      "print(chr(128512));\n");
+  const arm64::Arm64Image coreImage = arm64::lowerArm64Program(core);
+  const std::vector<std::uint8_t> coreExecutable = linkProgram(coreImage);
+  check(read32(coreExecutable, 12) == 2u, "the builtin image is MH_EXECUTE");
+  runImage(coreExecutable,
+           "int\ndouble\nfloat\nbool\nnil\nstring\narray\nmap\nrange\nfunction\nP\n"
+           "5\n3\n2\n65\n233\n8364\n128512\nA\n\xC3\xA9\n\xE2\x82\xAC\n"
+           "\xF0\x9F\x98\x80\n",
+           "type/len/ord/chr match the VM");
+  const Bytecode lenBadType = compileSource("print(len(1));\n");
+  const arm64::Arm64Image lenBadTypeImage = arm64::lowerArm64Program(lenBadType);
+  runImageFailure(linkProgram(lenBadTypeImage), 70, "len() is not defined for values of type 'int'",
+                  "len() names the receiver's type");
+  const Bytecode lenArity = compileSource("print(len());\n");
+  const arm64::Arm64Image lenArityImage = arm64::lowerArm64Program(lenArity);
+  runImageFailure(linkProgram(lenArityImage), 70, "len() expects 1 argument, got 0",
+                  "len() reports its arity");
+  const Bytecode ordSingle = compileSource("print(ord(\"ab\"));\n");
+  const arm64::Arm64Image ordSingleImage = arm64::lowerArm64Program(ordSingle);
+  runImageFailure(linkProgram(ordSingleImage), 70, "ord() expects a single character",
+                  "ord() requires exactly one code point");
+  const Bytecode ordType = compileSource("print(ord(1));\n");
+  const arm64::Arm64Image ordTypeImage = arm64::lowerArm64Program(ordType);
+  runImageFailure(linkProgram(ordTypeImage), 70, "ord() expects a string argument, got 'int'",
+                  "ord() quotes the receiver's type");
+  const Bytecode chrType = compileSource("print(chr(\"a\"));\n");
+  const arm64::Arm64Image chrTypeImage = arm64::lowerArm64Program(chrType);
+  runImageFailure(linkProgram(chrTypeImage), 70, "chr() expects an integer argument, got 'string'",
+                  "chr() quotes the receiver's type");
+  const Bytecode chrRange = compileSource("print(chr(-1));\n");
+  const arm64::Arm64Image chrRangeImage = arm64::lowerArm64Program(chrRange);
+  runImageFailure(linkProgram(chrRangeImage), 70, "chr() code point out of range",
+                  "chr() rejects a negative code point");
+  const Bytecode chrSurrogate = compileSource("print(chr(55296));\n");
+  const arm64::Arm64Image chrSurrogateImage = arm64::lowerArm64Program(chrSurrogate);
+  runImageFailure(linkProgram(chrSurrogateImage), 70, "chr() code point is a surrogate",
+                  "chr() rejects a surrogate");
 #endif
 }
 

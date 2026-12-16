@@ -2,9 +2,10 @@
 
 HTTP/1.1 messages.
 
-`std.http` is the facade over the focused submodules: `Request` and
-`Response` are the two class modules, `message` parses and `status` owns the
-reason phrases. This file keeps the grouped `import std.http.*` surface
+`std.http` is the facade over the focused submodules: `Request`, `Response`
+and `CookieJar` are the class modules, `message` parses and `status` owns the
+reason phrases. The media-type and cookie helpers live in `std.http.mime` and
+`std.http.cookie`; this file keeps the grouped `import std.http.*` surface
 working.
 
   let r = Request("GET", "https://example.com/a?b=1");
@@ -71,4 +72,10 @@ The HTTP request class, re-exported.
 let
 
 The HTTP response class, re-exported.
+
+### `CookieJar`
+
+let
+
+The HTTP cookie jar, re-exported.
 

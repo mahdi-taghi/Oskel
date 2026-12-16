@@ -10,6 +10,33 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.http` gains media types and RFC 6265 cookies.** `std.http.mime` maps
+  file names and URL paths to media types (`typeFor`), does the reverse
+  (`extensionFor`), parses and formats `type/subtype; parameter=value`
+  (`parseType`/`formatType`), reads `charsetOf` and classifies textual types
+  with `isTextual`. `std.http.cookie` parses the request `Cookie` field and a
+  response `Set-Cookie` with `Expires`, `Max-Age`, `Path`, `Domain`, `Secure`,
+  `HttpOnly` and `SameSite`, and writes both back; `std.http.CookieJar` stores
+  the cookies per domain and path and builds the request header, with the
+  `Expires` HTTP-date forms and the `Max-Age` deletion rule. Both modules are
+  plain Oskel over the portable primitive surface, so the VM, the AOT backend
+  and WebAssembly agree; fixtures `tests/162_std_http_cookie_mime.oskl` and
+  `tests/native_build_http_cookie_mime.oskl` pin the behavior.
+- **The arm64 backend lowers `type`, `len`, `ord` and `chr`.** `type()`
+  answers the VM's own type names from an interned table, and a class instance
+  answers its class name, read from the map's `className`; `len()` counts a
+  string's code points, an array's items and a map's fields; `ord()` decodes
+  the single code point of a one-character string, over one to four bytes, and
+  `chr()` encodes a Unicode scalar value after rejecting the surrogate range,
+  so `chr(ord(c)) == c` holds for every code point. A wrong argument type now
+  builds the VM's full sentence (`ord() expects a string argument, got
+  'int'`, `len() is not defined for values of type 'int'`) by concatenating a
+  prefix, the type name and the quote, which is the first arm64 message that
+  quotes a type. The bodies are emitted only for a program that reads the
+  names, so `hello` keeps its twenty-nine libSystem imports and its bytes.
+  `arm64_runtime_test` pins the values and the failure texts on an Apple
+  Silicon host, and `tests/native_build_arm64.oskl` (on the x86-64 parity
+  list) carries the same shapes.
 - **A builtin owner's members are checked.** `string`, `array`, `range` and
   `error` answer a fixed set of names, so a member read, call or write outside
   it is now a compile error (`type 'string' has no member 'uppr'`, exit 65)
@@ -57,6 +84,24 @@ may change between minor versions.
   the rows it paints. Selection, expansion, lazy loading, drag and rename keep
   reading a row by index without materializing the rows above it. Fixture:
   `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM).
+- **`std.ui`: a `Table` header can stay pinned while the rows scroll.**
+  `withStickyHeader(true)` draws the header at the top of the enclosing
+  `Scroll` viewport, after the rows, so a sort click and a divider drag remain
+  reachable without scrolling back. The option is off by default and leaves the
+  display list of a table that does not use it unchanged. Fixture:
+  `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM); example:
+  `examples/ui/table_sticky.oskl`.
+
+- **The VM's bound-method vocabulary is the shared catalogue.** `bindArray`,
+  `bindString`, `bindMap` and `bindRange` answer a name only when
+  `native/methods.h` carries it, so the table a member is checked against at
+  compile time and the table the VM binds from are the same one in both
+  directions: a method the catalogue drops stops binding, and
+  a name it never carried cannot bind. `vm_test`'s
+  `testBoundMethodVocabularyIsTheSharedCatalogue` binds every catalogue entry on
+  the VM and asserts the name a bound method reports, which is the check that
+  was missing when `parseIntAt`/`parseDoubleAt` shipped in one engine's string
+  binder and not the other's.
 
 ### Fixed
 - **`bindgen --cxx` no longer ends the generated module with a blank line.**
