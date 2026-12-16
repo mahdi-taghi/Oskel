@@ -1977,12 +1977,15 @@ corpus are clean.
   arm64 emitter writes no wrapper. `oskelc.parity_arm64` and
   `oskel.build_rejects_arm64_freestanding` run on every host (the image builds
   everywhere; only an arm64 runner executes it), and `oskel.build_arm64` /
-  `oskel.build_arm64_own` are the execution gates on `macos-latest`. What is
-  still missing is the rest of the `Core` builtin catalogue, the six string
-  methods (`split`, `lines`, `replace`, `replaceFirst`, `padStart`/`padEnd`,
-  `upper`/`lower`), non-string map keys and the source-position tracking; the
-  fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
-  its expectations are checked on every runner.
+  `oskel.build_arm64_own` are the execution gates on `macos-latest`. The whole
+  string-method surface is lowered (`split` with its three shapes, `lines`,
+  `replace`/`replaceFirst`, `padStart`/`padEnd`, and `upper`/`lower` over the
+  VM's own Unicode case runs). What is still missing is the rest of the `Core`
+  builtin catalogue, non-string map keys, the source-position tracking the
+  x86-64 image carries, the AAPCS64 extern thunk with the unwind/function-start
+  tables and the `-r` relocatable merge; the fixture is
+  `tests/native_build_arm64.oskl`, also on the x86-64 parity list so its
+  expectations are checked on every runner.
 - The multi-object e2e helper is an `OBJECT` library compiled with
   `-fno-sanitize=all` when the build is sanitized: the object is linked into a
   plain emitted binary that does not carry the ASan runtime. The archive test

@@ -985,10 +985,9 @@ Ideas for future versions:
   family, which a WASI or Node host can back, landed; the string methods and
   the remaining builtin families follow) and arm64 is on the CLI now
   (`--target macos-arm64`, hosted) with the rest of the `Core` builtin
-  catalogue, six string methods, non-string map keys and source positions
-  still to come. A feature that does not run on all three engines is
-  unfinished, and the JIT stays inside its formal subset until the core is
-  complete there.
+  catalogue, non-string map keys and source positions still to come. A
+  feature that does not run on all three engines is unfinished, and the JIT
+  stays inside its formal subset until the core is complete there.
 - Completing the remaining AOT targets and container work (PHASE 7/10):
   the portable language and library surface already compiles to native code.
 - User-defined methods on structs.

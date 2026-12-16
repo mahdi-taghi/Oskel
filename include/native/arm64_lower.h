@@ -70,11 +70,16 @@ RuntimePrelude emitRuntimePrelude(const std::string& message = "hello\n");
  *
  * The bound surface is the scalar set (`int`, `bool`, `nil`, `float`,
  * `double`, `string`), the arithmetic, bitwise and comparison opcodes,
- * closures and upvalues, arrays and maps with `GETTABLE`/`SETTABLE`/`ITER`,
- * slicing and the string methods the runtime seeds, `print`/`str` and
- * interpolation. `std` modules over that surface build; what is still missing
- * is the rest of the `Core` builtin catalogue and the source-position tracking
- * the x86-64 image carries.
+ * closures and upvalues, arrays and maps with `GETTABLE`/`SETTABLE`/`ITER`
+ * (string keys only), slicing, `print`/`str` and interpolation, and the whole
+ * string-method surface: `contains`, `startsWith`, `endsWith`, `indexOf`,
+ * `substr`, `repeat`, `reversed`, `trim`/`trimStart`/`trimEnd`, `chars`,
+ * `split` (three shapes), `lines`, `replace`/`replaceFirst`,
+ * `padStart`/`padEnd` and `upper`/`lower`, the last two reading the VM's own
+ * Unicode case runs. `std` modules over that surface build; what is still
+ * missing is the rest of the `Core` builtin catalogue, non-string map keys,
+ * the source-position tracking the x86-64 image carries and the AAPCS64 extern
+ * thunk.
  */
 struct Arm64Image {
   std::vector<std::uint8_t> text;
