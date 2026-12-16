@@ -7,13 +7,22 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+    # `closed` is not a build: it is how a merged or abandoned pull request
+    # cancels the run its branch still has queued. Every merge used to leave an
+    # eleven-job run behind, and the stale runs starved the runners for hours.
+    types: [opened, synchronize, reopened, closed]
 
 concurrency:
+  # One run per ref. A pull request cancels its own superseded run, because a
+  # newer push is the version under review. A push to `main` must not: merges
+  # land faster than the matrix finishes, so cancelling in progress would mean
+  # no run ever reaches the end and the merge commit is never verified.
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    if: github.event.action != 'closed'
     runs-on: ${{ matrix.os }}
 
     strategy:
@@ -215,6 +224,7 @@ jobs:
     # past in the log. The suite is sharded by test number: one serial run took
     # over 30 minutes, four shards cut the wall clock without dropping a test.
     name: ASan/UBSan (ubuntu-latest, shard ${{ matrix.shard }}/4)
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -268,6 +278,7 @@ jobs:
     # time, which is quadratic under this mode, so they are excluded; every
     # other test runs unchanged.
     name: GC stress (ubuntu-latest)
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
@@ -310,6 +321,7 @@ jobs:
     # green on all eight runners. The Java is portable, so one job covers the
     # three platforms; the module is compiled and validated, not started.
     name: NetBeans module (ubuntu-latest)
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
