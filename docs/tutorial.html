@@ -85,6 +85,17 @@ pre.out code{white-space:pre;display:block}
 .tok-ann{color:var(--ann);font-weight:600}
 .tok-op{color:var(--op)}
 .tok-interp{color:var(--interp);font-weight:700}
+/* pipeline and trees */
+.pipeline{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin:1.2rem 0 1.5rem;font-size:.9rem}
+.pipeline .stage{border:1px solid var(--border);background:var(--panel);border-radius:9px;padding:.45rem .7rem;font-weight:650}
+.pipeline .arrow{color:var(--muted);font-weight:700}
+pre.tree{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;
+  overflow-x:auto;margin:0 0 1.05em;font-size:.9rem;line-height:1.55}
+pre.tree code{white-space:pre;display:block}
+pre.out.err{background:#fff5f5;border-color:#ffcecb;border-left-color:var(--red)}
+pre.out.err::before{color:var(--red)}
+.cheat table{font-size:.88rem}
+.cheat td code{white-space:normal}
 /* notes */
 .note{border:1px solid var(--border);border-left:5px solid var(--accent);background:#f6fbff;
   border-radius:0 10px 10px 0;padding:.85rem 1rem;margin:1.2rem 0}
@@ -125,6 +136,7 @@ td code{white-space:nowrap}
   a{color:inherit;text-decoration:none}
   .toc-list{columns:1}
   .toolbar{display:none}
+  #s28-model{page-break-before:always}
   @page{size:A4;margin:17mm 15mm 20mm;
     @bottom-center{content:counter(page) " / " counter(pages);font-size:9pt;color:#6e7781}}
 }
@@ -142,11 +154,11 @@ td code{white-space:nowrap}
     <h1>Oskel <span>by Feature</span></h1>
     <p class="subtitle">A hands-on tour of the language, one feature at a time. Every example in this
       tutorial was executed against the reference engine, and the output shown is the real output.</p>
-    <p class="meta">Written for the Oskel repository &middot; December 2026 &middot; Print-ready (A4)</p>
+    <p class="meta">Written for the Oskel repository &middot; Revised December 2026 &middot; Print-ready (A4)</p>
     <ul class="cover-points">
       <li><b>Learn by running</b>Small, complete programs with their exact output.</li>
       <li><b>Feature by feature</b>Types, control flow, functions, classes, errors, modules, async, FFI, threads.</li>
-      <li><b>Two engines, one language</b>When the VM and a compiled binary differ, the tutorial says so.</li>
+      <li><b>Three engines, one language</b>The VM/JIT, the AOT backend and WebAssembly, with their differences called out.</li>
       <li><b>No dependencies</b>This HTML file is self-contained: CSS, syntax highlighter and print styles are embedded.</li>
     </ul>
   </div>
@@ -154,7 +166,16 @@ td code{white-space:nowrap}
 
 <main class="wrap">
 
-<nav class="toc" id="toc"><h2 class="toc-title">Contents</h2><ol class="toc-list"><li><a href="#s1"><span class="toc-num">1</span>Getting started</a></li><li><a href="#s2"><span class="toc-num">2</span>Program structure</a></li><li><a href="#s3"><span class="toc-num">3</span>Values and types</a></li><li><a href="#s4"><span class="toc-num">4</span>Variables and scope</a></li><li><a href="#s5"><span class="toc-num">5</span>Operators</a></li><li><a href="#s6"><span class="toc-num">6</span>Strings</a></li><li><a href="#s7"><span class="toc-num">7</span>Control flow</a></li><li><a href="#s8"><span class="toc-num">8</span>Functions and closures</a></li><li><a href="#s9"><span class="toc-num">9</span>Arrays</a></li><li><a href="#s10"><span class="toc-num">10</span>Maps</a></li><li><a href="#s11"><span class="toc-num">11</span>Ranges</a></li><li><a href="#s12"><span class="toc-num">12</span>Structs and generics</a></li><li><a href="#s13"><span class="toc-num">13</span>Classes, inheritance and interfaces</a></li><li><a href="#s14"><span class="toc-num">14</span>Enums</a></li><li><a href="#s15"><span class="toc-num">15</span>Errors and recovery</a></li><li><a href="#s16"><span class="toc-num">16</span>Nullability and unions</a></li><li><a href="#s17"><span class="toc-num">17</span>Modules and imports</a></li><li><a href="#s18"><span class="toc-num">18</span>Annotations and testing</a></li><li><a href="#s19"><span class="toc-num">19</span>Async and futures</a></li><li><a href="#s20"><span class="toc-num">20</span>The standard library</a></li><li><a href="#s21"><span class="toc-num">21</span>FFI and systems programming</a></li><li><a href="#s22"><span class="toc-num">22</span>Real threads</a></li><li><a href="#s23"><span class="toc-num">23</span>Building and shipping</a></li><li><a href="#s24"><span class="toc-num">24</span>Coming from other languages</a></li><li><a href="#s25"><span class="toc-num">25</span>A complete program</a></li><li><a href="#sa"><span class="toc-num">A</span>Builtin reference</a></li><li><a href="#sb"><span class="toc-num">B</span>Command-line reference</a></li><li><a href="#sc"><span class="toc-num">C</span>Standard library index</a></li></ol></nav>
+<nav class="toc" id="toc"><h2 class="toc-title">Contents</h2><ol class="toc-list"><li><a href="#s1"><span class="toc-num">1</span>Getting started</a></li><li><a href="#s2"><span class="toc-num">2</span>Program structure</a></li><li><a href="#s3"><span class="toc-num">3</span>Values and types</a></li><li><a href="#s4"><span class="toc-num">4</span>Variables and scope</a></li><li><a href="#s5"><span class="toc-num">5</span>Operators</a></li><li><a href="#s6"><span class="toc-num">6</span>Strings</a></li><li><a href="#s7"><span class="toc-num">7</span>Control flow</a></li><li><a href="#s8"><span class="toc-num">8</span>Functions and closures</a></li><li><a href="#s9"><span class="toc-num">9</span>Arrays</a></li><li><a href="#s10"><span class="toc-num">10</span>Maps</a></li><li><a href="#s11"><span class="toc-num">11</span>Ranges</a></li><li><a href="#s12"><span class="toc-num">12</span>Structs and generics</a></li><li><a href="#s13"><span class="toc-num">13</span>Classes, inheritance and interfaces</a></li><li><a href="#s14"><span class="toc-num">14</span>Enums</a></li><li><a href="#s15"><span class="toc-num">15</span>Errors and recovery</a></li><li><a href="#s16"><span class="toc-num">16</span>Nullability and unions</a></li><li><a href="#s17"><span class="toc-num">17</span>Modules and imports</a></li><li><a href="#s18"><span class="toc-num">18</span>Annotations and testing</a></li><li><a href="#s19"><span class="toc-num">19</span>Async and futures</a></li><li><a href="#s20"><span class="toc-num">20</span>The standard library</a></li><li><a href="#s21"><span class="toc-num">21</span>FFI and systems programming</a></li><li><a href="#s22"><span class="toc-num">22</span>Real threads</a></li><li><a href="#s23"><span class="toc-num">23</span>Building and shipping</a></li><li><a href="#s24"><span class="toc-num">24</span>Coming from other languages</a></li><li><a href="#s25"><span class="toc-num">25</span>A complete program</a></li><li><a href="#s26"><span class="toc-num">26</span>Checked downcasts and tighter checking</a></li><li><a href="#s27"><span class="toc-num">27</span>Diagnostics, formatting and documentation</a></li><li><a href="#s28"><span class="toc-num">28</span>Capstone: a JSON-backed task manager</a></li><li><a href="#sa"><span class="toc-num">A</span>Builtin reference</a></li><li><a href="#sb"><span class="toc-num">B</span>Command-line reference</a></li><li><a href="#sc"><span class="toc-num">C</span>Standard library index</a></li><li><a href="#sd"><span class="toc-num">D</span>Cheat sheet</a></li></ol></nav>
+
+<div class="feature-map">
+  <div><b>New to Oskel</b><span>Chapters 1&ndash;8: values, variables, operators, strings, control flow, functions and closures.</span></div>
+  <div><b>Object-oriented programmer</b><span>Chapters 9&ndash;14: arrays, maps, structs, generics, classes, inheritance, interfaces and enums.</span></div>
+  <div><b>Systems programmer</b><span>Chapters 21&ndash;23: FFI, safe memory, threads, the AOT backend and packaging.</span></div>
+  <div><b>Application developer</b><span>Chapters 15&ndash;20 and 28: errors, modules, async, the standard library and a complete project.</span></div>
+  <div><b>Tooling and editors</b><span>Chapters 18, 23 and 27: tests, the build pipeline, diagnostics, formatting, docs and the LSP.</span></div>
+  <div><b>Quick reference</b><span>Appendices A&ndash;D: builtins, CLI, standard library and a one-page cheat sheet.</span></div>
+</div>
 <section class="chapter" id="s1"><h2><span class="num">1</span>Getting started</h2>
 
 <p>Oskel is a dynamic, general-purpose programming language implemented from scratch in C++17. The
@@ -207,14 +228,25 @@ to the program:</p>
 </section><section class="chapter" id="s2"><h2><span class="num">2</span>Program structure</h2>
 
 <p>An Oskel program is a UTF-8 text file with the <code>.oskl</code> extension. Statements execute
-from top to bottom in the global scope. A simple statement ends with <code>;</code>; a statement
-with a block (<code>if</code>, <code>while</code>, <code>for</code>, <code>fn</code>) closes with
-<code>}</code> and may optionally be followed by <code>;</code>.</p>
+from top to bottom in the global scope. A simple statement ends with <code>;</code>; a block statement
+(<code>if</code>, <code>while</code>, <code>for</code>, a function body) closes with <code>}</code>
+and does <strong>not</strong> take a semicolon. A semicolon after a closing brace is a compile error,
+because it would start a second, empty statement.</p>
+
+<div class="pipeline">
+  <span class="stage">source</span><span class="arrow">&rarr;</span>
+  <span class="stage">lexer</span><span class="arrow">&rarr;</span>
+  <span class="stage">parser</span><span class="arrow">&rarr;</span>
+  <span class="stage">AST</span><span class="arrow">&rarr;</span>
+  <span class="stage">bytecode</span><span class="arrow">&rarr;</span>
+  <span class="stage">VM / JIT</span><span class="arrow">or</span>
+  <span class="stage">AOT image</span>
+</div>
 
 <div class="example"><pre class="code"><code class="language-oskel">let a = 1;
 if (a == 1) {
   print(&quot;one&quot;);
-}; // the semicolon after the block is optional</code></pre></div><pre class="out" data-label="Output"><code>one</code></pre>
+}</code></pre></div><pre class="out" data-label="Output"><code>one</code></pre>
 
 <h3 id="s2-comments">Comments</h3>
 <p>Line comments start with <code>//</code>. Block comments use <code>/* ... */</code> and nest.
@@ -237,8 +269,9 @@ do     else   enum   extern extends false  fn     for    if       implements imp
 in     interface let  native nil    return spawn  struct super    switch   trait
 try    true   var    while  yield   export</code></pre></div>
 
-<p>Contextual words such as <code>as</code> and <code>from</code> are only special in an
-<code>import</code>; <code>export</code> is a keyword from 0.1.0 on.</p>
+<p><code>as</code> is special in an <code>import</code> and as the checked-downcast operator
+(chapter 26); <code>from</code> is only special in an <code>import</code>; <code>export</code> is a
+keyword from 0.1.0 on.</p>
 
 <h3 id="s2-blocks">Blocks and scope</h3>
 <p>Every <code>{ ... }</code> introduces a new scope. Declarations are visible from their point of
@@ -1106,7 +1139,11 @@ fn double(s: string): int | error {
   return n * 2;
 }
 let r = double(&quot;&quot;);
-print(isError(r), r.message);
+if (isError(r)) {
+  print(true, r.message);
+} else {
+  print(false, r);
+}
 print(double(&quot;x&quot;));</code></pre></div><pre class="out" data-label="Output"><code>0
 42
 true empty input
@@ -1232,7 +1269,9 @@ from C. It is an ordinary function in every other respect. The signature must be
 parameters; one of those except <code>ptr</code>, or nothing, as a return), and a variadic tail is
 rejected. <code>oskel build --mode hosted --emit-object</code> turns the module into a library object
 with one C entry per <code>export fn</code> plus <code>oskel_module_init</code>, and no
-<code>main</code>.</p>
+<code>main</code>. <code>--emit-shared</code> closes the same object into a shared library, and
+<code>--emit-header &lt;file&gt;</code> writes the matching C header. <code>oskelld
+--emit-archive</code> packs objects into a static library.</p>
 
 <div class="example"><pre class="code"><code class="language-oskel">export fn add(a: int, b: int): int {
   return a + b;
@@ -1243,9 +1282,11 @@ export fn greet(name: cstring): cstring {
 }</code></pre></div>
 </section><section class="chapter" id="s18"><h2><span class="num">18</span>Annotations and testing</h2>
 
-<p>An attribute starts with <code>@</code> and precedes a declaration. <code>@MustUse</code> and
-<code>@Test</code> are built in; any other attribute must be declared with <code>@interface</code>.
-Annotations are compile-time metadata: they emit no bytecode and cannot be read at run time.</p>
+<p>An attribute starts with <code>@</code> and precedes a declaration. <code>@MustUse</code>,
+<code>@Deprecated</code>, <code>@Public</code>, <code>@Test</code> and <code>@Override</code> are
+built in; any other attribute must be declared with <code>@interface</code>. Annotations are
+compile-time metadata: they emit no bytecode and cannot be read at run time. <code>@Override</code>
+is covered in chapter 26.</p>
 
 <h3 id="s18-user">User-defined annotations</h3>
 <div class="example"><pre class="code"><code class="language-oskel">@interface Route {
@@ -1910,10 +1951,11 @@ oskel build app.oskl --target wasm32-freestanding-wasm -o app.wasm</code></pre><
 <code>libstdc++</code>, no dynamic loader. The hosted image links the host C library, which is what
 makes an <code>extern "C"</code> symbol resolve. Targets are
 <code>x86_64-linux-sysv</code>, <code>x86_64-windows-win64</code>,
-<code>x86_64-macos-sysv</code>, the bare-metal <code>x86_64-freestanding-sysv</code> and
-<code>wasm32-freestanding-wasm</code>, with short aliases (<code>linux-x64</code>,
-<code>windows-x64</code>, <code>macos-x64</code>, <code>baremetal-x64</code>, <code>wasm32</code>). An
-unsupported target/mode pair is reported, never emitted.</p>
+<code>x86_64-macos-sysv</code> and <code>aarch64-macos-aapcs64</code> (both hosted only), the bare-metal
+<code>x86_64-freestanding-sysv</code> and <code>wasm32-freestanding-wasm</code>, with short aliases
+(<code>linux-x64</code>, <code>windows-x64</code>, <code>macos-x64</code>,
+<code>macos-arm64</code>, <code>baremetal-x64</code>, <code>wasm32</code>). An unsupported
+target/mode pair is reported, never emitted.</p>
 
 <div class="example"><pre class="code"><code class="language-bash">$ oskel build src/buildme.oskl -o buildme
 $ ./buildme
@@ -2006,7 +2048,7 @@ belong in <code>.gitignore</code>, while <code>oskel.lock</code> is committed.</
 <table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody><tr><td><code>oskelp new</code>, <code>init</code></td><td>Create a package or initialise one in place.</td></tr><tr><td><code>oskelp build</code>, <code>run [--native]</code></td><td>Build through <code>oskelc</code> (cached in <code>target/.oskelp</code>) or run on the VM.</td></tr><tr><td><code>oskelp test [filter]</code>, <code>bench [filter]</code></td><td>Run <code>tests/**/*.oskl</code> or <code>benches/**/*.oskl</code>; the filter matches a path or a <code>@Test</code> name.</td></tr><tr><td><code>oskelp add</code>, <code>remove</code></td><td>Edit <code>[dependencies]</code> as text, preserving comments, blank lines and CRLF.</td></tr><tr><td><code>oskelp update</code>, <code>outdated</code></td><td>Upgrade the lockfile, or report the highest allowed version without writing.</td></tr><tr><td><code>oskelp metadata</code></td><td>Print the project graph as JSON; <code>--no-deps</code> reads only the manifests.</td></tr><tr><td><code>oskelp publish</code>, <code>yank</code></td><td>Copy a package into the local registry, or withdraw a version.</td></tr></tbody></table>
 <aside class="note tip"><div class="note-title">Dependencies and workspaces</div><p>A dependency is either a <code>path</code> table or a version requirement resolved from the local registry named by <code>$OSKEL_REGISTRY</code>. A <code>[workspace]</code> root owns one <code>oskel.lock</code>, one <code>.oskel/deps</code> and one <code>target/</code>; <code>build</code>, <code>check</code> and <code>test</code> cover every member, while <code>run</code>, <code>add</code>, <code>remove</code> and <code>publish</code> need <code>--package</code> (or the invoked member, or the only member).</p></aside>
 <h3 id="s23-tools">Tooling</h3>
-<table><thead><tr><th>Tool</th><th>Purpose</th></tr></thead><tbody><tr><td><code>oskel fmt</code></td><td>Canonical formatter; <code>-w</code> rewrites in place and <code>--check</code> reports instead.</td></tr><tr><td><code>oskelint</code></td><td>Linter: warns about builtin shadowing and, opt-in, truthiness conditions (<code>--enable truthy-condition</code>).</td></tr><tr><td><code>oskel-lsp</code></td><td>Language server: diagnostics, completion, signature help, hover, definition, references, rename, symbols, folding and formatting.</td></tr><tr><td><code>bindgen</code></td><td>Generates Oskel <code>extern "C"</code> bindings from a C header; <code>--target</code>/<code>--abi</code> select the data model and destination ABI.</td></tr><tr><td><code>bindgen --cxx</code></td><td>Generates a C++ bridge (a descriptor, a shim and an Oskel module); the C++ compiler checks the descriptor.</td></tr><tr><td>VS Code extension</td><td>TextMate grammar, snippets, folding and on-save <code>oskel -c</code> diagnostics, with no npm dependency.</td></tr><tr><td>NetBeans module</td><td>The same grammar, auto-closing pairs, indentation, templates, folding, toggle comment and diagnostics.</td></tr></tbody></table>
+<table><thead><tr><th>Tool</th><th>Purpose</th></tr></thead><tbody><tr><td><code>oskel fmt</code></td><td>Canonical formatter; <code>-w</code> rewrites in place and <code>--check</code> reports instead.</td></tr><tr><td><code>oskelint</code></td><td>Linter: warns about builtin shadowing and, opt-in, truthiness conditions (<code>--enable truthy-condition</code>); <code>--fix</code> applies safe fixes.</td></tr><tr><td><code>oskeldoc</code></td><td>Renders <code>/** ... */</code> and <code>///</code> documentation comments to Markdown, HTML or JSON.</td></tr><tr><td><code>oskel-lsp</code></td><td>Language server: diagnostics, completion, signature help, hover, definition, references, rename, symbols, folding and formatting.</td></tr><tr><td><code>bindgen</code></td><td>Generates Oskel <code>extern "C"</code> bindings from a C header; <code>--target</code>/<code>--abi</code> select the data model and destination ABI.</td></tr><tr><td><code>bindgen --cxx</code></td><td>Generates a C++ bridge (a descriptor, a shim and an Oskel module); the C++ compiler checks the descriptor.</td></tr><tr><td>VS Code extension</td><td>TextMate grammar, snippets, folding and on-save <code>oskel -c</code> diagnostics, with no npm dependency.</td></tr><tr><td>NetBeans module</td><td>The same grammar, auto-closing pairs, indentation, templates, folding, toggle comment and diagnostics.</td></tr></tbody></table>
 
 <p>Every packaging format ships <code>oskel</code>, <code>oskelc</code>, <code>oskelp</code>,
 <code>oskelld</code> and <code>bindgen</code>, and keeps the layout <code>bin/oskel</code> +
@@ -2081,6 +2123,563 @@ print(&quot;pending:&quot;, len(pending));</code></pre></div><pre class="out" da
 [ ] test
 [x] ship
 pending: 1</code></pre>
+</section>
+<section class="chapter" id="s26"><h2><span class="num">26</span>Checked downcasts and tighter checking</h2>
+
+<p>Oskel is dynamically typed, but it is not untyped. The compiler checks every expression whose type
+it can see: a local with an annotation, the result of a function with a declared return type, a
+literal. <code>any</code> is the one deliberate escape hatch, and it is explicit. This chapter covers
+the two tools that turn a dynamic value back into a checked one &mdash; the <code>as</code> downcast
+and union narrowing &mdash; plus the checks that catch a typo before the program runs.</p>
+
+<h3 id="s26-as">The checked downcast: <code>x as T</code></h3>
+
+<p><code>as</code> is a <strong>type test</strong>, not a conversion. It asks whether the value really
+is a <code>T</code> at run time and raises a runtime error when it is not. The target is one runtime
+type: a primitive name, <code>error</code>, <code>array</code>, <code>map</code>, <code>function</code>,
+<code>range</code> or a class name. A nullable (<code>T?</code>), a union (<code>T | U</code>) and
+<code>any</code> are rejected at compile time, because a cast has to name exactly one type.</p>
+
+<table><thead><tr><th>Expression</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>x as int</code></td><td>Checked downcast: <code>x</code> must already be an <code>int</code>, or the program raises.</td></tr>
+<tr><td><code>int(x)</code></td><td>Conversion: parses a string, truncates a float, and so on. It is not a type test.</td></tr>
+<tr><td><code>x as int?</code></td><td>Compile error: a cast names one runtime type; use <code>match</code> for a nullable.</td></tr>
+<tr><td><code>x as int | error</code></td><td>Compile error: use <code>match</code>, or narrow with <code>isError</code> first.</td></tr>
+<tr><td><code>x as any</code></td><td>Compile error: <code>any</code> is not a runtime type.</td></tr>
+</tbody></table>
+
+<div class="example"><pre class="code"><code class="language-oskel">class Cat {
+  fn speak(): string { return &quot;meow&quot;; }
+}
+
+var pet: any = Cat();
+print((pet as Cat).speak());
+
+let n: any = 41;
+print((n as int) + 1);
+
+let bad = pcall(() =&gt; {
+  let x: any = &quot;text&quot;;
+  return x as int;
+});
+print(bad.ok, bad.error);</code></pre></div><pre class="out" data-label="Output"><code>meow
+42
+false cannot cast &#x27;string&#x27; to &#x27;int&#x27;</code></pre>
+
+<p>The compiler erases a cast whose operand already has the target type; otherwise it emits a type
+test. The check is identical on the VM, in an AOT image and in WebAssembly, and a failure is an
+ordinary runtime error, so <code>pcall</code> observes it. Use <code>as</code> at the boundary where
+data arrives as <code>any</code> &mdash; a JSON value, a map field, an FFI result &mdash; and let the
+rest of the function work with the checked type.</p>
+
+<aside class="note tip"><div class="note-title">Cast or convert?</div><p>Use <code>as</code> when
+the value is already the type and you want the compiler to know it. Use <code>int</code>,
+<code>double</code>, <code>str</code> or <code>bool</code> when you want a different representation.
+<code>"7" as int</code> raises; <code>int("7")</code> is <code>7</code>.</p></aside>
+
+<h3 id="s26-unions">A union member must exist on every alternative</h3>
+
+<p>A union such as <code>int | error</code> means &ldquo;one of these&rdquo;. Reading a member that
+only one alternative carries is a compile error until the value is narrowed. Narrow with
+<code>if (isError(v))</code>, with <code>match</code>, or with the checked <code>v as error</code>
+downcast inside the branch that proved it.</p>
+
+<div class="example"><pre class="code"><code class="language-oskel">fn parse(text: string): int | error {
+  if (len(text) == 0) { return error(&quot;empty input&quot;); }
+  return int(text);
+}
+
+for text in [&quot;7&quot;, &quot;&quot;] {
+  let r = parse(text);
+  if (isError(r)) {
+    print(&quot;error:&quot;, r.message);
+  } else {
+    print(&quot;value:&quot;, r);
+  }
+}</code></pre></div><pre class="out" data-label="Output"><code>value: 7
+error: empty input</code></pre>
+
+<p>Without the <code>if</code>, the compiler cannot know which alternative is live:</p>
+
+<div class="example"><pre class="code"><code class="language-oskel">fn parse(s: string): int | error { return 1; }
+let r = parse(&quot;x&quot;);
+print(r.message);</code></pre></div><pre class="out err" data-label="Error (exit 65)"><code>union_bad.oskl:3:8: error: type &#x27;int | error&#x27; has no member &#x27;message&#x27;
+  |
+3 | print(r.message);
+  |        ^</code></pre>
+
+<aside class="note warn"><div class="note-title">A union is not an object</div><p><code>int |
+error</code> has no common member set. The check is deliberately strict: it is what lets a typo such
+as <code>r.mesage</code> fail at compile time instead of returning <code>nil</code> at run time.</p></aside>
+
+<h3 id="s26-owners">Builtin owners have a fixed surface</h3>
+
+<p>A string, an array and a map each publish a closed set of members. A misspelled method is a
+compile error, not a <code>nil</code> that fails later:</p>
+
+<div class="example"><pre class="code"><code class="language-oskel">let name = &quot;oskel&quot;;
+print(name.upper());</code></pre></div><pre class="out" data-label="Output"><code>OSKEL</code></pre>
+
+<div class="example"><pre class="code"><code class="language-oskel">let name = &quot;oskel&quot;;
+print(name.uppr());</code></pre></div><pre class="out err" data-label="Error (exit 65)"><code>owner.oskl:2:11: error: type &#x27;string&#x27; has no member &#x27;uppr&#x27;
+  |
+2 | print(name.uppr());
+  |             ^</code></pre>
+
+<p>A map, a class instance and an <code>any</code> value stay open: their members are decided at run
+time, so the compiler cannot reject a name. That is the price of dynamism, and it is why
+<code>as</code> and annotations matter at the boundary.</p>
+
+<h3 id="s26-override"><code>@Override</code> makes an override explicit</h3>
+
+<p>Mark a method with <code>@Override</code> when it replaces a method of a parent class or an
+interface default. The compiler checks that the declaration really overrides something, so renaming
+the parent method turns a silent new method into a compile error.</p>
+
+<div class="example"><pre class="code"><code class="language-oskel">class Animal {
+  fn speak(): string { return &quot;...&quot;; }
+}
+
+class Dog extends Animal {
+  @Override
+  fn speak(): string { return &quot;woof&quot;; }
+}
+
+print(Dog().speak());</code></pre></div><pre class="out" data-label="Output"><code>woof</code></pre>
+
+<div class="example"><pre class="code"><code class="language-oskel">class Dog {
+  @Override
+  fn speak(): string { return &quot;woof&quot;; }
+}</code></pre></div><pre class="out err" data-label="Error (exit 65)"><code>ovbad.oskl:3:6: error: method &#x27;speak&#x27; of class &#x27;Dog&#x27; is marked &#x27;@Override&#x27; but the class has no parent and no implemented interface declares it
+  |
+3 |   fn speak(): string { return &quot;woof&quot;; }
+  |      ^</code></pre>
+
+<p><code>@Override</code> is compile-time metadata; it emits no bytecode. It cannot be applied to
+<code>init</code>, because a constructor defines the child's own signature. An interface method with
+a body counts as an override target, and a method that implements an abstract interface method may
+carry it too.</p>
+
+<aside class="note gotcha"><div class="note-title">Override is not overload</div><p>Oskel resolves a
+method by name. Two methods with the same name and different parameter lists in one class are a
+redeclaration, not an overload; <code>@Override</code> does not change that.</p></aside>
+
+<h3 id="s26-summary">What to remember</h3>
+<ul>
+<li><code>as</code> is a checked downcast; <code>int()</code> and friends are conversions.</li>
+<li>A cast names one runtime type. Use <code>match</code> for a nullable or a union.</li>
+<li>Narrow a union before reading a member that only one alternative carries.</li>
+<li>Builtin owners and union alternatives are checked; maps, classes and <code>any</code> stay open.</li>
+<li><code>@Override</code> documents an override and catches a renamed parent method.</li>
+</ul>
+
+</section><section class="chapter" id="s27"><h2><span class="num">27</span>Diagnostics, formatting and documentation</h2>
+
+<p>The fastest Oskel program is the one that never starts: the compiler, the linter and the formatter
+catch most mistakes before the VM does. This chapter follows the loop a real change goes through:
+check, run, test, format, document. Every command below is the real output of the installed
+<code>oskel</code> 0.7.0.</p>
+
+<h3 id="s27-check">Check without running: <code>oskel -c</code></h3>
+
+<p><code>oskel -c file.oskl</code> parses and compiles the file, runs the type checks and stops before
+execution. Success prints nothing and exits <code>0</code>. A failure prints
+<code>file:line:column: error: message</code>, the offending line and a caret under the position, then
+exits <code>65</code>.</p>
+
+<div class="example"><pre class="code"><code class="language-oskel">let x: int = &quot;s&quot;;</code></pre></div>
+<div class="example"><pre class="code"><code class="language-bash">oskel -c bad.oskl</code></pre></div><pre class="out" data-label="stderr (exit 65)"><code>bad.oskl:1:14: error: cannot assign &#x27;string&#x27; to &#x27;int&#x27; in &#x27;x&#x27;
+  |
+1 | let x: int = &quot;s&quot;;
+  |              ^</code></pre>
+
+<p><code>--json</code> turns the same diagnostics into one machine-readable object. The
+<code>code</code> field is the stable category (<code>syntax</code>, <code>semantic</code>,
+<code>type</code>, ...), which is what an editor or a CI script should match instead of the message
+text:</p>
+
+<div class="example"><pre class="code"><code class="language-bash">oskel -c --json bad.oskl</code></pre></div><pre class="out" data-label="stdout (exit 65)"><code>{&quot;ok&quot;:false,&quot;file&quot;:&quot;bad.oskl&quot;,&quot;diagnostics&quot;:[{&quot;file&quot;:&quot;bad.oskl&quot;,&quot;line&quot;:1,&quot;column&quot;:14,&quot;severity&quot;:&quot;error&quot;,&quot;code&quot;:&quot;semantic&quot;,&quot;message&quot;:&quot;cannot assign &#x27;string&#x27; to &#x27;int&#x27; in &#x27;x&#x27;&quot;}]}</code></pre>
+
+<table><thead><tr><th>Exit</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>0</code></td><td>Success.</td></tr>
+<tr><td><code>64</code></td><td>Command-line usage error.</td></tr>
+<tr><td><code>65</code></td><td>Compile or lowering error.</td></tr>
+<tr><td><code>66</code></td><td>An input file could not be read.</td></tr>
+<tr><td><code>69</code></td><td><code>oskel build</code> could not find the compiler.</td></tr>
+<tr><td><code>70</code></td><td>Uncaught runtime error.</td></tr>
+<tr><td><code>74</code></td><td>An output file could not be written.</td></tr>
+</tbody></table>
+
+<h3 id="s27-runtime">Runtime errors point at the source</h3>
+
+<p>A raised error that no <code>pcall</code> handles exits <code>70</code> and prints the position,
+the source line and a bounded stack trace. The trace names the call site of each frame, so it reads
+from the failure outward:</p>
+
+<div class="example"><pre class="code"><code class="language-oskel">fn inner(): int {
+  return 1 / 0;
+}
+
+fn outer(): int {
+  return inner();
+}
+
+print(outer());</code></pre></div>
+<div class="example"><pre class="code"><code class="language-bash">oskel runtime.oskl</code></pre></div><pre class="out" data-label="stderr (exit 70)"><code>runtime.oskl:2:12: runtime error: division by zero
+  |
+2 |   return 1 / 0;
+  |            ^
+stack trace:
+  at inner (runtime.oskl:6:15)
+  at outer (runtime.oskl:9:12)</code></pre>
+
+<p>An AOT image prints the same information in its own format:
+<code>oskel: FILE:LINE:COL: message</code>, then the trace. Add <code>--source-snippet</code> to embed
+the failing line and caret in the image; <code>--no-source-positions</code> removes the position, the
+trace and the snippet, and reproduces the historical freestanding image byte for byte.</p>
+
+<h3 id="s27-pcall">Recover with <code>pcall</code></h3>
+
+<p><code>pcall(f, args...)</code> calls <code>f</code> and turns a raised error into
+<code>{ok, value, error}</code>. It is the only way to catch a runtime error; <code>try</code> and
+<code>catch</code> work on error <em>values</em>, not on a raised error.</p>
+
+<div class="example"><pre class="code"><code class="language-oskel">let r = pcall(() =&gt; 1 / 0);
+print(r.ok, r.error);</code></pre></div><pre class="out" data-label="Output"><code>false division by zero</code></pre>
+
+<h3 id="s27-lint">Lint before you run: <code>oskelint</code></h3>
+
+<p>The linter warns about a name that shadows a builtin, a <code>var</code> that is never reassigned,
+an unused declaration and, when enabled, a condition that is not a boolean. A warning does not change
+the exit code; <code>--fix</code> applies the safe fixes (a never-reassigned <code>var</code> becomes
+<code>let</code>, an unused declaration is removed).</p>
+
+<div class="example"><pre class="code"><code class="language-oskel">fn f(x: int): int { return x; }
+let len = 3;
+print(len);</code></pre></div>
+<div class="example"><pre class="code"><code class="language-bash">oskelint lint.oskl</code></pre></div><pre class="out" data-label="stdout (exit 0)"><code>lint.oskl:2:1: warning: &#x27;len&#x27; shadows the builtin &#x27;len&#x27; [builtin-shadow]</code></pre>
+
+<p>Rules can be disabled per project in <code>oskel.toml</code> under <code>[lint]</code>, and an
+opt-in rule such as <code>truthy-condition</code> is enabled with <code>--enable
+truthy-condition</code>. Run <code>oskelint --list-rules</code> for the current set.</p>
+
+<h3 id="s27-fmt">Format the tree: <code>oskel fmt</code></h3>
+
+<p><code>oskel fmt file.oskl</code> writes the canonical layout to standard output;
+<code>-w</code> rewrites the file in place; <code>--check</code> writes nothing and prints the files
+that would change, exiting <code>1</code> when there is at least one. A directory stands for every
+<code>.oskl</code> file below it, and <code>oskel fmt -</code> reads standard input and writes standard
+output, which is what an editor integration uses.</p>
+
+<div class="example"><pre class="code"><code class="language-oskel">fn  add( a:int,b : int ):int{return a+b;}
+let x=add(1,2);
+print( x );</code></pre></div>
+<div class="example"><pre class="code"><code class="language-bash">oskel fmt -w fmt.oskl &amp;&amp; cat fmt.oskl</code></pre></div><pre class="out" data-label="Rewritten file"><code>fn add(a: int, b: int): int {return a + b;}
+let x = add(1, 2);
+print(x);</code></pre>
+
+<p><code>oskel fmt --check .</code> is the CI-friendly form: it fails the job without modifying the
+tree. The formatter is stable &mdash; formatting an already formatted file is a no-op &mdash; and it
+preserves comments.</p>
+
+<h3 id="s27-doc">Documentation from the source: <code>oskeldoc</code></h3>
+
+<p><code>oskeldoc</code> reads the documentation comments a module already carries. A comment that
+starts with <code>/**</code> or <code>///</code> documents the declaration that follows; tags such as
+<code>@param</code> and <code>@return</code> become a parameter list and a return note. The output is
+Markdown by default, or HTML/JSON with <code>--format</code>. <code>--strict</code> fails when a tag
+names no parameter. The checked-in <code>docs/std/</code> tree is generated this way from
+<code>std/</code>, so a doc comment cannot drift from the reference.</p>
+
+<div class="example"><pre class="code"><code class="language-oskel">/** Small integer helpers. */
+/** Add two integers.
+ *  @param a first addend
+ *  @param b second addend
+ *  @return the sum
+ */
+fn add(a: int, b: int): int {
+  return a + b;
+}</code></pre></div>
+<div class="example"><pre class="code"><code class="language-bash">oskeldoc --module mathx mathx.oskl</code></pre></div><pre class="out" data-label="stdout (Markdown)"><code># mathx
+
+Small integer helpers.
+
+## Functions
+
+### `add(a: int, b: int): int`
+
+Add two integers.
+
+**Parameters**
+
+- `a` — first addend
+- `b` — second addend
+
+**Returns** — the sum</code></pre>
+
+<h3 id="s27-lsp">Editors and the language server</h3>
+
+<p><code>oskel-lsp</code> speaks LSP over stdio: diagnostics, completion, signature help, hover,
+definition, references, rename, document symbols, workspace symbols, folding and formatting. The
+C++ server and the Oskel image (<code>oskel-lsp-oskl</code>) share the same session tests, so the
+editor experience does not depend on which implementation runs. The VS Code extension and the NetBeans
+module use the same grammar and the same <code>oskel -c</code> diagnostics; neither needs a language
+server to be useful.</p>
+
+<h3 id="s27-summary">The loop</h3>
+<ol>
+<li><code>oskel fmt -w .</code> &mdash; remove layout noise before reading a diff.</li>
+<li><code>oskel -c file.oskl</code> &mdash; catch syntax, type and union-member errors.</li>
+<li><code>oskelint file.oskl</code> &mdash; catch shadowing and dead code.</li>
+<li><code>oskelp test</code> &mdash; run the behavior, one process per test.</li>
+<li><code>oskel build</code> &mdash; check the AOT backend, not just the VM.</li>
+</ol>
+<p>A feature is finished when the last step is green on Linux, Windows and macOS, and when the same
+program prints the same output on the VM, in the image and in WebAssembly.</p>
+
+</section><section class="chapter" id="s28"><h2><span class="num">28</span>Capstone: a JSON-backed task manager</h2>
+
+<p>This chapter builds a small but complete project. It uses a class, modules, JSON, the file system,
+a command line, tests and both engines. The program stores tasks in <code>tasks.json</code>, and every
+command is one process: <code>add</code>, <code>list</code>, <code>done</code> and
+<code>remove</code>.</p>
+
+<h3 id="s28-layout">The project</h3>
+
+<p>Create it with <code>oskelp new tasks --vcs none</code> and replace the generated files. The package
+root is <code>src/tasks/</code>, so a module inside it is imported as
+<code>tasks.&lt;module&gt;</code>.</p>
+
+<pre class="tree"><code>tasks/
+  oskel.toml
+  src/tasks/
+    main.oskl      the command line
+    model.oskl     the Task class and its JSON shape
+    store.oskl     load, save, add, complete and remove
+  tests/
+    store.oskl     two @Test functions</code></pre>
+
+<h3 id="s28-model">The model</h3>
+
+<p>A <code>Task</code> is a class with three annotated fields. <code>toJson</code> returns the plain map
+the JSON writer expects, and <code>label</code> is the one place that decides how a task prints.</p>
+
+<div class="example"><div class="block-title">src/tasks/model.oskl</div><pre class="code"><code class="language-oskel">class Task {
+  id: int;
+  title: string;
+  done: bool;
+
+  fn init(id: int, title: string, done: bool) {
+    self.id = id;
+    self.title = title;
+    self.done = done;
+  }
+
+  fn toJson(): map {
+    return {id: self.id, title: self.title, done: self.done};
+  }
+
+  fn label(): string {
+    return self.done ? &quot;[x] ${self.title}&quot; : &quot;[ ] ${self.title}&quot;;
+  }
+}
+
+fn taskFromJson(row: map): Task {
+  return Task(int(row.id), str(row.title), bool(row.done));
+}</code></pre></div>
+
+<h3 id="s28-store">Persistence</h3>
+
+<p><code>loadTasks</code> is deliberately total: a missing file and an empty file both mean &ldquo;no
+tasks&rdquo;. <code>saveTasks</code> writes pretty JSON with a trailing newline, so a diff is readable.
+The three operations take the array and return a boolean or the new task, which keeps the command line
+thin and the tests direct.</p>
+
+<div class="example"><div class="block-title">src/tasks/store.oskl</div><pre class="code"><code class="language-oskel">import std.fs;
+import std.json;
+import { Task, taskFromJson } from tasks.model;
+
+fn loadTasks(path: string): array {
+  if (!std.fs.exists(path)) { return []; }
+  let text = std.fs.readText(path);
+  if (text.trim() == &quot;&quot;) { return []; }
+  let rows = std.json.parse(text);
+  let tasks = [];
+  for row in rows { tasks.push(taskFromJson(row)); }
+  return tasks;
+}
+
+fn saveTasks(path: string, tasks: array): void {
+  let rows = [];
+  for task in tasks { rows.push(task.toJson()); }
+  std.fs.writeText(path, std.json.stringify(rows, 2) + &quot;\n&quot;);
+}
+
+fn addTask(tasks: array, title: string): Task {
+  var next = 1;
+  for task in tasks { if (task.id &gt;= next) { next = task.id + 1; } }
+  let task = Task(next, title, false);
+  tasks.push(task);
+  return task;
+}
+
+fn completeTask(tasks: array, id: int): bool {
+  for task in tasks {
+    if (task.id == id) { task.done = true; return true; }
+  }
+  return false;
+}
+
+fn removeTask(tasks: array, id: int): bool {
+  for i in 0..len(tasks) {
+    if (tasks[i].id == id) { tasks.removeAt(i); return true; }
+  }
+  return false;
+}</code></pre></div>
+
+<aside class="note tip"><div class="note-title">Why the module imports <code>std.json</code> qualified</div><p><code>import std.json;</code> binds the namespace, so the call is <code>std.json.parse(...)</code>.
+<code>import std.json.*;</code> would bind <code>parse</code>, <code>stringify</code> and the rest
+unqualified. Both are fine; the qualified form makes it obvious which module owns the name.</p></aside>
+
+<h3 id="s28-cli">The command line</h3>
+
+<p><code>args()</code> returns everything after the script path. <code>argv[1:]</code> is the rest of
+the title, so <code>add write the tutorial</code> becomes one task called
+<code>write the tutorial</code>. A missing command prints the usage and returns; an unknown id prints
+a message instead of raising.</p>
+
+<div class="example"><div class="block-title">src/tasks/main.oskl</div><pre class="code"><code class="language-oskel">import { loadTasks, saveTasks, addTask, completeTask, removeTask } from tasks.store;
+
+fn usage(): void {
+  print(&quot;usage: tasks add &lt;title&gt; | list | done &lt;id&gt; | remove &lt;id&gt;&quot;);
+}
+
+fn main(): void {
+  let argv = args();
+  if (len(argv) == 0) { usage(); return; }
+
+  let path = &quot;tasks.json&quot;;
+  let tasks = loadTasks(path);
+  let command = argv[0];
+
+  if (command == &quot;add&quot;) {
+    if (len(argv) &lt; 2) { usage(); return; }
+    let task = addTask(tasks, argv[1:].join(&quot; &quot;));
+    saveTasks(path, tasks);
+    print(&quot;added #${task.id}: ${task.title}&quot;);
+  } else if (command == &quot;list&quot;) {
+    for task in tasks { print(task.label()); }
+  } else if (command == &quot;done&quot;) {
+    if (len(argv) &lt; 2) { usage(); return; }
+    if (!completeTask(tasks, int(argv[1]))) { print(&quot;no task #${argv[1]}&quot;); return; }
+    saveTasks(path, tasks);
+    print(&quot;completed #${argv[1]}&quot;);
+  } else if (command == &quot;remove&quot;) {
+    if (len(argv) &lt; 2) { usage(); return; }
+    if (!removeTask(tasks, int(argv[1]))) { print(&quot;no task #${argv[1]}&quot;); return; }
+    saveTasks(path, tasks);
+    print(&quot;removed #${argv[1]}&quot;);
+  } else {
+    usage();
+  }
+}
+
+main();</code></pre></div>
+
+<h3 id="s28-tests">Tests</h3>
+
+<p>Each <code>@Test</code> is a top-level function with no parameters. <code>oskelp test</code>
+discovers them, runs one process per function and reports a summary. The first test writes an empty
+file, adds a task, saves and reloads; the second exercises completion and removal in memory.</p>
+
+<div class="example"><div class="block-title">tests/store.oskl</div><pre class="code"><code class="language-oskel">import std.fs;
+import { loadTasks, saveTasks, addTask, completeTask, removeTask } from tasks.store;
+
+@Test
+fn addsAndPersists(): void {
+  let path = &quot;tasks-test.json&quot;;
+  std.fs.writeText(path, &quot;[]&quot;);
+  let tasks = loadTasks(path);
+  let task = addTask(tasks, &quot;write the tutorial&quot;);
+  assertEq(task.id, 1);
+  assertEq(task.done, false);
+  saveTasks(path, tasks);
+
+  let again = loadTasks(path);
+  assertEq(len(again), 1);
+  assertEq(again[0].title, &quot;write the tutorial&quot;);
+  assertEq(again[0].done, false);
+}
+
+@Test
+fn completesAndRemoves(): void {
+  let tasks = [];
+  addTask(tasks, &quot;one&quot;);
+  addTask(tasks, &quot;two&quot;);
+  assertEq(completeTask(tasks, 2), true);
+  assertEq(tasks[1].done, true);
+  assertEq(removeTask(tasks, 1), true);
+  assertEq(len(tasks), 1);
+  assertEq(tasks[0].id, 2);
+  assertEq(completeTask(tasks, 99), false);
+}</code></pre></div>
+
+<div class="example"><pre class="code"><code class="language-bash">oskelp test</code></pre></div><pre class="out" data-label="Output"><code>test tests/store.oskl::addsAndPersists ... ok
+test tests/store.oskl::completesAndRemoves ... ok
+
+test result: ok. 2 passed; 0 failed</code></pre>
+
+<h3 id="s28-run">Run it</h3>
+
+<p><code>oskelp run</code> executes the entry point on the VM. <code>--</code> ends the
+<code>oskelp</code> options, so everything after it reaches <code>args()</code>:</p>
+
+<div class="example"><pre class="code"><code class="language-bash">oskelp run -- add &quot;write the tutorial&quot;
+oskelp run -- add &quot;test it&quot;
+oskelp run -- list
+oskelp run -- done 1
+oskelp run -- list
+oskelp run -- remove 2
+oskelp run -- list</code></pre></div><pre class="out" data-label="Output"><code>added #1: write the tutorial
+added #2: test it
+[ ] write the tutorial
+[ ] test it
+completed #1
+[x] write the tutorial
+[ ] test it
+removed #2
+[x] write the tutorial</code></pre>
+
+<p>The resulting file is ordinary JSON, which is the point of using <code>std.json</code> rather than a
+private format:</p>
+
+<div class="example"><pre class="code"><code class="language-bash">cat tasks.json</code></pre></div><pre class="out" data-label="tasks.json"><code>[
+  {
+    &quot;id&quot;: 1,
+    &quot;title&quot;: &quot;write the tutorial&quot;,
+    &quot;done&quot;: true
+  }
+]</code></pre>
+
+<h3 id="s28-build">Build it</h3>
+
+<p><code>oskelp build</code> compiles the same sources with <code>oskelc</code> and caches the result in
+<code>target/</code>. The second build says <code>up to date</code> because the compiler recorded every
+file it read. The native image runs the same commands:</p>
+
+<div class="example"><pre class="code"><code class="language-bash">oskelp build
+./target/tasks list</code></pre></div><pre class="out" data-label="Output"><code>built target/tasks
+[x] write the tutorial</code></pre>
+
+<h3 id="s28-next">Where to go next</h3>
+<ul>
+<li>Replace the array scan with a <code>std.collections.HashMap</code> if the list grows.</li>
+<li>Add <code>due</code> as a <code>std.datetime.Date?</code> and a <code>--due</code> option.</li>
+<li>Move the file path to <code>std.os.envOr("TASKS_FILE", "tasks.json")</code>.</li>
+<li>Add a <code>std.test</code> suite for the command-line parsing, or a second <code>@Test</code> for
+the error paths.</li>
+<li>Run <code>oskel fmt -w .</code> and <code>oskelint .</code> before committing.</li>
+</ul>
 </section><section class="chapter" id="sa"><h2><span class="num">A</span>Builtin reference</h2>
 
 <p>Builtins are ordinary globals installed before the program runs, so a declaration with the same name
@@ -2090,8 +2689,8 @@ their own functions.</p>
 <table><thead><tr><th>Area</th><th>Builtins</th></tr></thead><tbody><tr><td>Console</td><td><code>print</code>, <code>write</code>, <code>eprint</code>, <code>input</code></td></tr><tr><td>Types</td><td><code>type</code>, <code>str</code>, <code>repr</code>, <code>int</code>, <code>float</code>, <code>double</code>, <code>bool</code></td></tr><tr><td>Collections</td><td><code>len</code>, <code>chr</code>, <code>ord</code>, <code>range</code>, <code>args</code></td></tr><tr><td>Math</td><td><code>floor</code>, <code>ceil</code>, <code>round</code>, <code>sqrt</code>, <code>pow</code>, <code>sin</code>, <code>cos</code>, <code>tan</code>, <code>log</code>, <code>exp</code></td></tr><tr><td>Random and time</td><td><code>random</code>, <code>seed</code>, <code>clock</code>, <code>time</code>, <code>platform</code>, <code>arch</code>, <code>memSize</code></td></tr><tr><td>Files</td><td><code>readFile</code>, <code>writeFile</code>, <code>fileExists</code></td></tr><tr><td>Assertions and control</td><td><code>assert</code>, <code>assertEq</code>, <code>panic</code>, <code>pcall</code>, <code>error</code>, <code>isError</code>, <code>exit</code></td></tr><tr><td>Pointers and buffers</td><td><code>cstring</code>, <code>cstr</code>, <code>cstrAt</code>, <code>buffer</code>, <code>bufferPtrAt</code>, <code>byteLen</code>, <code>loadByte</code>, <code>storeByte</code>, <code>intToPtr</code>, <code>ptrToInt</code>, <code>free</code></td></tr><tr><td>Bit casts</td><td><code>doubleBits</code>, <code>bitsDouble</code>, <code>floatBits</code>, <code>bitsFloat</code></td></tr><tr><td>C error slot</td><td><code>cErrno</code>, <code>cSetErrno</code></td></tr><tr><td>Arena scopes</td><td><code>arenaMark</code>, <code>arenaRelease</code></td></tr><tr><td>Async</td><td><code>sleep</code>, <code>cancel</code>, <code>joinAll</code>, <code>allFutures</code>, <code>race</code>, <code>awaitReady</code></td></tr></tbody></table>
 <table><thead><tr><th>Builtin</th><th>Signature / meaning</th></tr></thead><tbody><tr><td><code>print(v, ...)</code> / <code>write</code> / <code>eprint</code></td><td>Print values separated by spaces, with / without a newline, to stdout / stderr.</td></tr><tr><td><code>input(prompt?)</code></td><td>Reads a line; <code>nil</code> at end of input.</td></tr><tr><td><code>type(v)</code></td><td>The value's type name.</td></tr><tr><td><code>str(v)</code> / <code>repr(v)</code></td><td>Text form / text form with strings quoted.</td></tr><tr><td><code>int(v)</code> / <code>float(v)</code> / <code>double(v)</code> / <code>bool(v)</code></td><td>Conversions; <code>int</code> truncates, <code>bool</code> applies truthiness.</td></tr><tr><td><code>len(v)</code></td><td>Code points of a string, entries of an array/map, span of a range.</td></tr><tr><td><code>chr(n)</code> / <code>ord(s)</code></td><td>Code point to string / first code point of a one-character string.</td></tr><tr><td><code>range(end)</code> / <code>range(start, end)</code></td><td>Exclusive range from 0 / from start.</td></tr><tr><td><code>args()</code></td><td>The script arguments as an array of strings.</td></tr><tr><td><code>random()</code> / <code>random(high)</code> / <code>random(low, high)</code></td><td>Draw from the seeded mt19937_64 stream.</td></tr><tr><td><code>seed(n)</code></td><td>Reseeds the generator.</td></tr><tr><td><code>clock()</code> / <code>time()</code></td><td>Monotonic elapsed seconds / Unix epoch seconds.</td></tr><tr><td><code>platform()</code> / <code>arch()</code> / <code>memSize()</code></td><td>Host OS, architecture, total RAM in bytes.</td></tr><tr><td><code>readFile(p)</code> / <code>writeFile(p, s)</code> / <code>fileExists(p)</code></td><td>Whole-file helpers.</td></tr><tr><td><code>assert(c, msg?)</code> / <code>assertEq(e, a, msg?)</code></td><td>Fail the program on a falsy / unequal result.</td></tr><tr><td><code>panic(msg?)</code></td><td>Raise a runtime error whose text is the argument's <code>str</code> form.</td></tr><tr><td><code>pcall(f, args...)</code></td><td>Call and turn a raised error into <code>{ok, value, error}</code>.</td></tr><tr><td><code>error(msg, code?)</code> / <code>isError(v)</code></td><td>Build an error value / test for one.</td></tr><tr><td><code>exit(code?)</code></td><td>End the process.</td></tr><tr><td><code>cstring(s)</code> / <code>cstr(p)</code></td><td>String to a NUL-terminated handle / handle back to text.</td></tr><tr><td><code>buffer(n)</code> / <code>bufferPtrAt(p, i)</code></td><td>Zero-initialised byte storage / a borrowed pointer into it.</td></tr><tr><td><code>byteLen</code> / <code>loadByte</code> / <code>storeByte</code> / <code>free</code></td><td>Byte access and release.</td></tr><tr><td><code>intToPtr</code> / <code>ptrToInt</code></td><td>Wrap / read the opaque integer token of a handle.</td></tr><tr><td><code>doubleBits</code> / <code>bitsDouble</code> / <code>floatBits</code> / <code>bitsFloat</code></td><td>Move an IEEE-754 bit pattern to and from an <code>int</code>.</td></tr><tr><td><code>cErrno()</code> / <code>cSetErrno(n)</code></td><td>Read / write the C library's per-thread error slot (hosted only).</td></tr><tr><td><code>arenaMark()</code> / <code>arenaRelease(m)</code></td><td>Explicit arena scope; a mark is not comparable across engines.</td></tr></tbody></table>
 </section><section class="chapter" id="sb"><h2><span class="num">B</span>Command-line reference</h2>
-<table><thead><tr><th>Command</th><th>Purpose</th></tr></thead><tbody><tr><td><code>oskel</code></td><td>Start the REPL.</td></tr><tr><td><code>oskel file.oskl [args...]</code></td><td>Run a script on the VM; everything after the file is a script argument.</td></tr><tr><td><code>oskel -e "code" [args...]</code></td><td>Run code from the command line.</td></tr><tr><td><code>oskel -c file.oskl</code></td><td>Compile and check without running.</td></tr><tr><td><code>oskel build file.oskl [options]</code></td><td>AOT-compile to a native executable.</td></tr><tr><td><code>oskel --list-tests file.oskl</code></td><td>List the top-level <code>@Test</code> function names.</td></tr><tr><td><code>oskel fmt [-w] file.oskl</code></td><td>Format to standard output; <code>-w</code> rewrites the files and <code>--check</code> reports instead of writing.</td></tr><tr><td><code>oskelc</code></td><td>The same compiler without the interpreter; also writes/consumes <code>.oskc</code>.</td></tr><tr><td><code>oskelld</code></td><td>The project's own linker: objects and <code>ar</code> archives to an executable, or <code>-r</code> to combine objects.</td></tr><tr><td><code>oskelp</code></td><td>Project and package manager (new, build, run, test, bench, add, remove, update, outdated, metadata, publish, yank).</td></tr><tr><td><code>oskelint</code></td><td>Linter.</td></tr><tr><td><code>bindgen</code></td><td>C binding generator; <code>--cxx</code> generates a C++ bridge.</td></tr></tbody></table>
-<table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody><tr><td><code>-h</code>, <code>--help</code> / <code>-v</code>, <code>--version</code></td><td>Help / version.</td></tr><tr><td><code>-e</code>, <code>--eval &lt;code&gt;</code></td><td>Code to run.</td></tr><tr><td><code>-c</code>, <code>--check</code></td><td>Compile without running.</td></tr><tr><td><code>--list-tests</code></td><td>Print <code>@Test</code> names.</td></tr><tr><td><code>-o</code>, <code>--output &lt;file&gt;</code></td><td>Output path for <code>build</code>/<code>oskelc</code>/<code>--list-tests</code>.</td></tr><tr><td><code>--target &lt;name&gt;</code></td><td>Build target (default: the host).</td></tr><tr><td><code>--mode freestanding|hosted</code></td><td>Link mode for a build (default: freestanding on Linux/Windows, hosted on macOS).</td></tr><tr><td><code>--linker host|own</code></td><td>How a hosted build is closed (default: <code>host</code>, via <code>$CC</code>).</td></tr><tr><td><code>--link-lib &lt;name&gt;</code> / <code>-L &lt;dir&gt;</code></td><td>Third-party library and its search directory for a hosted link (repeatable).</td></tr><tr><td><code>--link-object &lt;file&gt;</code></td><td>Extra object or archive for the hosted link.</td></tr><tr><td><code>--emit-object</code></td><td>Write the hosted relocatable object instead of an executable (requires <code>--mode hosted</code>).</td></tr><tr><td><code>--source-table</code> / <code>--inline-source-positions</code></td><td>Keep source positions in a side table (default) or inline (larger image).</td></tr><tr><td><code>--source-snippet</code></td><td>Embed the failing source line and caret in a runtime error.</td></tr><tr><td><code>--no-source-positions</code></td><td>Drop positions, trace and snippet (reproduces the frozen freestanding image).</td></tr><tr><td><code>--no-jit</code></td><td>Disable the JIT (development engine only).</td></tr><tr><td><code>--loose-types</code> / <code>--strict-types</code></td><td>Ignore the signature rule for one run / ignore the <code>loose-types</code> marker.</td></tr><tr><td><code>--deps-file &lt;file&gt;</code></td><td>Write the files the build read, one absolute path per line.</td></tr><tr><td><code>--</code></td><td>End of options; the next argument is the file.</td></tr></tbody></table>
+<table><thead><tr><th>Command</th><th>Purpose</th></tr></thead><tbody><tr><td><code>oskel</code></td><td>Start the REPL.</td></tr><tr><td><code>oskel file.oskl [args...]</code></td><td>Run a script on the VM; everything after the file is a script argument.</td></tr><tr><td><code>oskel -e "code" [args...]</code></td><td>Run code from the command line.</td></tr><tr><td><code>oskel -c file.oskl</code></td><td>Compile and check without running; <code>--json</code> reports one machine-readable object.</td></tr><tr><td><code>oskel --docs-json file.oskl</code> / <code>--annotations-json file.oskl</code></td><td>Write the documentation or annotation model as JSON.</td></tr><tr><td><code>oskel build file.oskl [options]</code></td><td>AOT-compile to a native executable.</td></tr><tr><td><code>oskel --list-tests file.oskl</code></td><td>List the top-level <code>@Test</code> function names.</td></tr><tr><td><code>oskel fmt [-w] file.oskl</code></td><td>Format to standard output; <code>-w</code> rewrites the files and <code>--check</code> reports instead of writing.</td></tr><tr><td><code>oskelc</code></td><td>The same compiler without the interpreter; also writes/consumes <code>.oskc</code>.</td></tr><tr><td><code>oskelld</code></td><td>The project's own linker: objects and <code>ar</code> archives to an executable, or <code>-r</code> to combine objects.</td></tr><tr><td><code>oskelp</code></td><td>Project and package manager (new, build, run, test, bench, add, remove, update, outdated, metadata, publish, yank).</td></tr><tr><td><code>oskelint</code></td><td>Linter; <code>--fix</code> applies safe fixes.</td></tr><tr><td><code>oskeldoc</code></td><td>Render <code>/** ... */</code> and <code>///</code> documentation comments to Markdown, HTML or JSON.</td></tr><tr><td><code>oskel-lsp</code></td><td>Language server over stdio (diagnostics, completion, hover, definition, references, rename, symbols, folding, formatting).</td></tr><tr><td><code>bindgen</code></td><td>C binding generator; <code>--cxx</code> generates a C++ bridge.</td></tr></tbody></table>
+<table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody><tr><td><code>-h</code>, <code>--help</code> / <code>-v</code>, <code>--version</code></td><td>Help / version.</td></tr><tr><td><code>-e</code>, <code>--eval &lt;code&gt;</code></td><td>Code to run.</td></tr><tr><td><code>-c</code>, <code>--check</code></td><td>Compile without running.</td></tr><tr><td><code>--list-tests</code></td><td>Print <code>@Test</code> names.</td></tr><tr><td><code>-o</code>, <code>--output &lt;file&gt;</code></td><td>Output path for <code>build</code>/<code>oskelc</code>/<code>--list-tests</code>.</td></tr><tr><td><code>--target &lt;name&gt;</code></td><td>Build target (default: the host).</td></tr><tr><td><code>--mode freestanding|hosted</code></td><td>Link mode for a build (default: freestanding on Linux/Windows, hosted on macOS).</td></tr><tr><td><code>--linker host|own</code></td><td>How a hosted build is closed (default: <code>host</code>, via <code>$CC</code>).</td></tr><tr><td><code>--link-lib &lt;name&gt;</code> / <code>-L &lt;dir&gt;</code></td><td>Third-party library and its search directory for a hosted link (repeatable).</td></tr><tr><td><code>--link-object &lt;file&gt;</code></td><td>Extra object or archive for the hosted link.</td></tr><tr><td><code>--emit-object</code></td><td>Write the hosted relocatable object instead of an executable (requires <code>--mode hosted</code>).</td></tr><tr><td><code>--emit-shared</code> / <code>--emit-header &lt;file&gt;</code></td><td>Close the hosted object into a shared library / write the C header for its <code>export fn</code> entries.</td></tr><tr><td><code>--emit-docs</code></td><td>Embed the documentation model in a <code>.oskc</code> image.</td></tr><tr><td><code>--dump-liveness</code> / <code>--dump-register-plan</code></td><td>Dump the register liveness and allocation plan of a compilation.</td></tr><tr><td><code>--source-table</code> / <code>--inline-source-positions</code></td><td>Keep source positions in a side table (default) or inline (larger image).</td></tr><tr><td><code>--source-snippet</code></td><td>Embed the failing source line and caret in a runtime error.</td></tr><tr><td><code>--no-source-positions</code></td><td>Drop positions, trace and snippet (reproduces the frozen freestanding image).</td></tr><tr><td><code>--no-jit</code></td><td>Disable the JIT (development engine only).</td></tr><tr><td><code>--loose-types</code> / <code>--strict-types</code></td><td>Ignore the signature rule for one run / ignore the <code>loose-types</code> marker.</td></tr><tr><td><code>--deps-file &lt;file&gt;</code></td><td>Write the files the build read, one absolute path per line (the build cache uses it).</td></tr><tr><td><code>--json</code></td><td>With <code>oskel -c</code>: one JSON diagnostic object instead of text.</td></tr><tr><td><code>--</code></td><td>End of options; the next argument is the file.</td></tr></tbody></table>
 </section><section class="chapter" id="sc"><h2><span class="num">C</span>Standard library index</h2>
 
 <p>The public modules under <code>std/</code>. Import one with <code>import std.name;</code> (qualified),
@@ -2099,19 +2698,94 @@ their own functions.</p>
 <code>import { x } from std.name;</code> (selective). Modules under <code>std.internal/</code> are
 implementation details; import the public module that owns them.</p>
 
-<table><thead><tr><th>Module</th><th>What it provides</th></tr></thead><tbody><tr><td><code>std.math</code></td><td><code>abs</code>, <code>min</code>, <code>max</code>, <code>clamp</code>, <code>PI</code>, <code>E</code>.</td></tr><tr><td><code>std.collections</code></td><td>Non-mutating functional helpers over arrays and maps.</td></tr><tr><td><code>std.strings</code></td><td>Word, padding, truncation, affix and capitalization helpers.</td></tr><tr><td><code>std.bytes</code></td><td>UTF-8 byte arrays, hex/base64 and text conversion.</td></tr><tr><td><code>std.hash</code></td><td>Non-cryptographic hashes (CRC, FNV, xxHash-style).</td></tr><tr><td><code>std.uuid</code></td><td>UUID v4/v7 generation, parsing and formatting.</td></tr><tr><td><code>std.semver</code></td><td>SemVer 2.0.0 parsing, comparison and range matching.</td></tr><tr><td><code>std.stats</code></td><td>Mean, median, variance, percentiles and related statistics.</td></tr><tr><td><code>std.rand</code></td><td>Uniform, chance, pick, shuffle, sample and distributions over <code>random()</code>.</td></tr><tr><td><code>std.decimal</code></td><td>Exact decimal arithmetic.</td></tr><tr><td><code>std.json</code></td><td>JSON parsing, serialization, Pointer and Patch.</td></tr><tr><td><code>std.toml</code></td><td>TOML parsing/rendering and comment-preserving edits.</td></tr><tr><td><code>std.ini</code></td><td>INI parsing and rendering.</td></tr><tr><td><code>std.csv</code></td><td>CSV/TSV parsing and writing.</td></tr><tr><td><code>std.regex</code></td><td>Pure-Oskel backtracking regular expressions.</td></tr><tr><td><code>std.glob</code></td><td>Glob pattern matching (<code>*</code>, <code>?</code>, <code>[...]</code>, <code>{a,b}</code>, <code>**</code>).</td></tr><tr><td><code>std.path</code></td><td>Portable path manipulation with <code>/</code> as the canonical separator.</td></tr><tr><td><code>std.datetime</code></td><td>Civil dates, wall-clock times, ISO-8601 and calendar arithmetic.</td></tr><tr><td><code>std.io</code></td><td>In-memory <code>StringReader</code>/<code>StringWriter</code> and line helpers.</td></tr><tr><td><code>std.fs</code></td><td>Streaming files (<code>File</code>) and the <code>std.fs.dir</code> directory namespace.</td></tr><tr><td><code>std.os</code></td><td>Environment, working directory, process exit and platform information.</td></tr><tr><td><code>std.os.process</code></td><td>Hosted-only <code>getenv</code>/<code>system</code> helpers (<code>env</code>, <code>exec</code>).</td></tr><tr><td><code>std.cli</code></td><td>Argument parsing for command-line tools.</td></tr><tr><td><code>std.terminal</code></td><td>ANSI styling and terminal capabilities.</td></tr><tr><td><code>std.log</code></td><td>Leveled logging with appenders, child loggers and formatting.</td></tr><tr><td><code>std.mem</code></td><td>Owned <code>Buffer</code>, borrowed <code>Span</code>, <code>Reader</code>/<code>Writer</code>.</td></tr><tr><td><code>std.ffi</code></td><td>Dynamic loader layer: <code>open</code>, <code>symbol</code>, <code>bind</code>, <code>resolve</code>.</td></tr><tr><td><code>std.clib</code></td><td>The C <code>errno</code> surface.</td></tr><tr><td><code>std.thread</code></td><td>OS threads, <code>Mutex</code>, <code>Channel</code>, <code>Atomic</code>, <code>Condition</code>, <code>RwLock</code>.</td></tr><tr><td><code>std.net</code></td><td>Network text: IPv4/IPv6, CIDR, <code>host:port</code>, classification (no sockets).</td></tr><tr><td><code>std.url</code></td><td>RFC 3986 URL parsing and building.</td></tr><tr><td><code>std.http</code></td><td>HTTP/1.1 message parsing, building and serialization.</td></tr><tr><td><code>std.http.client</code></td><td>The socket transport half of HTTP (hosted, no TLS).</td></tr><tr><td><code>std.sql</code></td><td>SQL text helpers.</td></tr><tr><td><code>std.sqlite</code></td><td>The hand-written SQLite wrapper.</td></tr><tr><td><code>std.database</code></td><td>The driver-neutral database contract; <code>std.database.sqlite</code> and <code>std.database.postgres</code> are drivers.</td></tr><tr><td><code>std.test</code></td><td>The explicit test runner and assertions.</td></tr><tr><td><code>std.ui</code></td><td>Declarative widgets, layout and a display list (pure Oskel, headless).</td></tr><tr><td><code>std.ui.window</code></td><td>The SDL3 window and event loop (hosted, pulls in Skia).</td></tr><tr><td><code>std.sys</code></td><td>Re-exports <code>time</code>, <code>clock</code>, <code>arch</code>, <code>platform</code> and <code>exit</code>; adds <code>pointerSize</code> and <code>is64Bit</code>.</td></tr><tr><td><code>std.internal.net</code> / <code>net_async</code></td><td>POSIX/Winsock socket binding and its asynchronous reads.</td></tr><tr><td><code>std.internal.sdl</code> / <code>skia*</code></td><td>The low-level SDL3 and Skia backends for the UI.</td></tr></tbody></table>
+<table><thead><tr><th>Module</th><th>What it provides</th></tr></thead><tbody><tr><td><code>std.math</code></td><td><code>abs</code>, <code>min</code>, <code>max</code>, <code>clamp</code>, <code>PI</code>, <code>E</code>.</td></tr><tr><td><code>std.collections</code></td><td>Non-mutating functional helpers, plus the stateful classes (<code>ArrayList</code>, <code>HashMap</code>, <code>TreeMap</code>, <code>HashSet</code>, <code>ArrayDeque</code>, <code>PriorityQueue</code>, <code>LruCache</code>, <code>UnionFind</code>, the concurrent variants and more); <code>docs/collections.md</code> is the guide.</td></tr><tr><td><code>std.strings</code></td><td>Word, padding, truncation, affix and capitalization helpers.</td></tr><tr><td><code>std.bytes</code></td><td>UTF-8 byte arrays, hex/base64 and text conversion.</td></tr><tr><td><code>std.hash</code></td><td>Non-cryptographic hashes (CRC, FNV, xxHash-style).</td></tr><tr><td><code>std.uuid</code></td><td>UUID v4/v7 generation, parsing and formatting.</td></tr><tr><td><code>std.semver</code></td><td>SemVer 2.0.0 parsing, comparison and range matching.</td></tr><tr><td><code>std.stats</code></td><td>Mean, median, variance, percentiles and related statistics.</td></tr><tr><td><code>std.rand</code></td><td>Uniform, chance, pick, shuffle, sample and distributions over <code>random()</code>.</td></tr><tr><td><code>std.decimal</code></td><td>Exact decimal arithmetic; <code>std.decimal.BigDecimal</code> is the class.</td></tr><tr><td><code>std.encoding</code></td><td>Base32, Ascii85 and punycode, over byte arrays.</td></tr><tr><td><code>std.compress</code></td><td>Raw DEFLATE, zlib and gzip encode/decode with checksums.</td></tr><tr><td><code>std.zstd</code></td><td>Zstandard frame encoding and decoding.</td></tr><tr><td><code>std.zip</code> / <code>std.tar</code></td><td>ZIP and TAR archive reading and writing.</td></tr><tr><td><code>std.xml</code></td><td>XML parsing, tree walking and serialization.</td></tr><tr><td><code>std.date</code></td><td>Calendar dates and the <code>std.date.Date</code> class.</td></tr><tr><td><code>std.json</code></td><td>JSON parsing, serialization, Pointer and Patch.</td></tr><tr><td><code>std.toml</code></td><td>TOML parsing/rendering and comment-preserving edits.</td></tr><tr><td><code>std.ini</code></td><td>INI parsing and rendering.</td></tr><tr><td><code>std.csv</code></td><td>CSV/TSV parsing and writing.</td></tr><tr><td><code>std.regex</code></td><td>Pure-Oskel backtracking regular expressions.</td></tr><tr><td><code>std.glob</code></td><td>Glob pattern matching (<code>*</code>, <code>?</code>, <code>[...]</code>, <code>{a,b}</code>, <code>**</code>).</td></tr><tr><td><code>std.path</code></td><td>Portable path manipulation with <code>/</code> as the canonical separator.</td></tr><tr><td><code>std.datetime</code></td><td>Civil dates, wall-clock times, ISO-8601 and calendar arithmetic.</td></tr><tr><td><code>std.io</code></td><td>In-memory <code>StringReader</code>/<code>StringWriter</code> and line helpers.</td></tr><tr><td><code>std.fs</code></td><td>Streaming files (<code>File</code>) and the <code>std.fs.dir</code> directory namespace.</td></tr><tr><td><code>std.os</code></td><td>Environment, working directory, process exit and platform information.</td></tr><tr><td><code>std.os.process</code></td><td>Hosted-only <code>getenv</code>/<code>system</code> helpers (<code>env</code>, <code>exec</code>).</td></tr><tr><td><code>std.cli</code></td><td>Argument parsing for command-line tools.</td></tr><tr><td><code>std.terminal</code></td><td>ANSI styling and terminal capabilities.</td></tr><tr><td><code>std.log</code></td><td>Leveled logging with appenders, child loggers and formatting.</td></tr><tr><td><code>std.mem</code></td><td>Owned <code>Buffer</code>, borrowed <code>Span</code>, <code>Reader</code>/<code>Writer</code>.</td></tr><tr><td><code>std.ffi</code></td><td>Dynamic loader layer: <code>open</code>, <code>symbol</code>, <code>bind</code>, <code>resolve</code>.</td></tr><tr><td><code>std.clib</code></td><td>The C <code>errno</code> surface.</td></tr><tr><td><code>std.thread</code></td><td>OS threads, <code>Mutex</code>, <code>Channel</code>, <code>Atomic</code>, <code>Condition</code>, <code>RwLock</code>.</td></tr><tr><td><code>std.net</code></td><td>Network text: IPv4/IPv6, CIDR, <code>host:port</code>, classification (no sockets).</td></tr><tr><td><code>std.url</code></td><td>RFC 3986 URL parsing and building.</td></tr><tr><td><code>std.http</code></td><td>HTTP/1.1 message parsing, building and serialization.</td></tr><tr><td><code>std.http.client</code></td><td>The socket transport half of HTTP (hosted, no TLS).</td></tr><tr><td><code>std.http.cookie</code> / <code>std.http.mime</code></td><td>RFC 6265 cookies and the <code>CookieJar</code>, plus MIME type tables.</td></tr><tr><td><code>std.sql</code></td><td>SQL text helpers.</td></tr><tr><td><code>std.sqlite</code></td><td>The hand-written SQLite wrapper.</td></tr><tr><td><code>std.database</code></td><td>The driver-neutral database contract; <code>std.database.sqlite</code> and <code>std.database.postgres</code> are drivers.</td></tr><tr><td><code>std.test</code></td><td>The explicit test runner and assertions.</td></tr><tr><td><code>std.ui</code></td><td>Declarative widgets, layout and a display list (pure Oskel, headless).</td></tr><tr><td><code>std.ui.window</code></td><td>The SDL3 window and event loop (hosted, pulls in Skia).</td></tr><tr><td><code>std.sys</code></td><td>Re-exports <code>time</code>, <code>clock</code>, <code>arch</code>, <code>platform</code> and <code>exit</code>; adds <code>pointerSize</code> and <code>is64Bit</code>.</td></tr><tr><td><code>std.internal.net</code> / <code>net_async</code></td><td>POSIX/Winsock socket binding and its asynchronous reads.</td></tr><tr><td><code>std.internal.sdl</code> / <code>skia*</code></td><td>The low-level SDL3 and Skia backends for the UI.</td></tr></tbody></table>
 
+</section>
+
+<section class="chapter" id="sd"><h2><span class="num">D</span>Cheat sheet</h2>
+
+<p>The syntax you reach for most often, in one place. Every entry is covered by a chapter above.</p>
+
+<div class="cheat">
+<h3>Bindings and types</h3>
+<table><thead><tr><th>Form</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>let x = 1;</code></td><td>Immutable binding; the type is inferred.</td></tr>
+<tr><td><code>var x = 1;</code></td><td>Mutable binding.</td></tr>
+<tr><td><code>const N = 10 * 2;</code></td><td>Compile-time constant.</td></tr>
+<tr><td><code>let x: int = 1;</code></td><td>Annotated; checked on assignment.</td></tr>
+<tr><td><code>let x: int? = nil;</code></td><td>Nullable; use <code>x!!</code>, <code>x ?? 0</code> or <code>x?.</code>.</td></tr>
+<tr><td><code>let x: int | error = ...;</code></td><td>Union; narrow before reading a member.</td></tr>
+<tr><td><code>x as int</code></td><td>Checked downcast (chapter 26).</td></tr>
+</tbody></table>
+
+<h3>Control flow</h3>
+<table><thead><tr><th>Form</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>if (c) { ... } else { ... }</code></td><td>A block statement takes no trailing semicolon.</td></tr>
+<tr><td><code>while (c) { ... }</code></td><td><code>break</code> and <code>continue</code> work.</td></tr>
+<tr><td><code>for i in 0..10 { ... }</code></td><td>Exclusive; <code>0..=10</code> is inclusive.</td></tr>
+<tr><td><code>for x in xs { ... }</code></td><td>Arrays, strings, maps (keys), ranges.</td></tr>
+<tr><td><code>for k, v in m { ... }</code></td><td>Map entries without an intermediate array.</td></tr>
+<tr><td><code>switch (x) { case 1 { ... } default { ... } }</code></td><td>Literal cases; no fall-through.</td></tr>
+<tr><td><code>defer { ... }</code></td><td>Runs on every exit from the block, including a panic.</td></tr>
+</tbody></table>
+
+<h3>Functions and classes</h3>
+<table><thead><tr><th>Form</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>fn f(a: int): int { ... }</code></td><td>Named function; annotations are mandatory.</td></tr>
+<tr><td><code>let f = (x: int) => x * 2;</code></td><td>Lambda; the body may be an expression or a block.</td></tr>
+<tr><td><code>fn f(...rest: int): int</code></td><td>Variadic tail; <code>rest</code> is an array.</td></tr>
+<tr><td><code>class C { field: int; fn init(...) { ... } }</code></td><td>Constructor is <code>init</code>; call <code>C(...)</code>.</td></tr>
+<tr><td><code>class D extends C implements I { ... }</code></td><td>Single inheritance, multiple interfaces.</td></tr>
+<tr><td><code>@Override fn m(): int { ... }</code></td><td>Checked override (chapter 26).</td></tr>
+<tr><td><code>struct S { x: int; }</code></td><td>Data-only shape; literal <code>S { x: 1 }</code>.</td></tr>
+<tr><td><code>enum Color { RED, GREEN }</code></td><td>Named constants; qualified <code>Color.RED</code>.</td></tr>
+</tbody></table>
+
+<h3>Errors and async</h3>
+<table><thead><tr><th>Form</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>error("boom", 500)</code></td><td>An error value; <code>isError(v)</code> tests it.</td></tr>
+<tr><td><code>try f()</code> / <code>expr catch default</code></td><td>Propagate an error value / replace it.</td></tr>
+<tr><td><code>pcall(f)</code></td><td>Catch a <em>raised</em> runtime error: <code>{ok, value, error}</code>.</td></tr>
+<tr><td><code>panic("boom")</code></td><td>Raise a runtime error; exit 70 if uncaught.</td></tr>
+<tr><td><code>async fn f(): int</code></td><td>Returns a <code>Future&lt;int&gt;</code>.</td></tr>
+<tr><td><code>await f()</code></td><td>Read the future's payload.</td></tr>
+<tr><td><code>spawn f()</code> / <code>yield()</code></td><td>Schedule a task / yield to the scheduler.</td></tr>
+<tr><td><code>sleep(ms)</code> / <code>race([...])</code></td><td>Park / first completed future.</td></tr>
+</tbody></table>
+
+<h3>Modules and tests</h3>
+<table><thead><tr><th>Form</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>import std.math;</code></td><td>Qualified: <code>std.math.abs</code>.</td></tr>
+<tr><td><code>import std.math.*;</code></td><td>Unqualified names.</td></tr>
+<tr><td><code>import std.math as m;</code></td><td>Alias: <code>m.abs</code>.</td></tr>
+<tr><td><code>import { abs } from std.math;</code></td><td>Selective.</td></tr>
+<tr><td><code>@Test fn adds(): void { ... }</code></td><td>One process per test under <code>oskelp test</code>.</td></tr>
+<tr><td><code>assertEq(expected, actual)</code></td><td>Fails the test with both values.</td></tr>
+</tbody></table>
+
+<h3>Command line</h3>
+<table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>oskel file.oskl</code></td><td>Run on the VM.</td></tr>
+<tr><td><code>oskel -c file.oskl</code></td><td>Check without running; <code>--json</code> for machines.</td></tr>
+<tr><td><code>oskel build file.oskl</code></td><td>AOT-compile to a native image.</td></tr>
+<tr><td><code>oskel fmt -w .</code></td><td>Format in place; <code>--check</code> in CI.</td></tr>
+<tr><td><code>oskelint .</code></td><td>Lint; <code>--fix</code> for safe fixes.</td></tr>
+<tr><td><code>oskeldoc module.oskl</code></td><td>Render documentation comments.</td></tr>
+<tr><td><code>oskelp test</code></td><td>Run every <code>@Test</code>.</td></tr>
+<tr><td><code>oskelp build</code></td><td>Build through the cached compiler.</td></tr>
+</tbody></table>
+</div>
 </section>
 </main>
 
 <footer class="footer">
-  <p><strong>Oskel by Feature</strong> — a practical tutorial for Oskel 0.7.0. Every runnable example
+  <p><strong>Oskel by Feature</strong> — a practical tutorial for Oskel 0.7.0, in 28 chapters and four appendices. Every runnable example
   was executed against the reference engine and its output embedded verbatim; snippets that are
   deliberately fragments are shown as code only.</p>
   <p>Continue with the <a href="language.md">language reference</a>, the
   <a href="tutorial-cli.md">native CLI tutorial</a>, the architecture notes in
   <a href="../DEVELOPMENT.md">DEVELOPMENT.md</a>, and the guides for
-  <a href="oskelp.md">oskelp</a>, <a href="oskelint.md">oskelint</a>, <a href="ui.md">std.ui</a>,
+  <a href="oskelp.md">oskelp</a>, <a href="oskelint.md">oskelint</a>, <a href="oskeldoc.md">oskeldoc</a>, <a href="ui.md">std.ui</a>,
   <a href="bindgen.md">bindgen</a>, <a href="cxxbind.md">cxxbind</a> and
   <a href="library.md">library builds</a>. The <code>examples/</code> directory has complete programs,
   and <code>tests/</code> shows every feature under test.</p>
@@ -2124,7 +2798,7 @@ implementation details; import the public module that owns them.</p>
 (function(){
   var KEYWORDS=new Set("async await break case catch class const continue default defer do else enum extern extends false fn for if implements import in interface let native nil return spawn struct super switch trait try true var while yield export as from".split(" "));
   var TYPES=new Set("any array bool cstring double error float function int int8 int16 int32 int64 map nil ptr range size_t string uint uint8 uint16 uint32 uint64 void Future".split(" "));
-  var BUILTINS=new Set("print write eprint input type str repr int float double bool len chr ord range args readFile writeFile fileExists assert assertEq panic pcall error isError exit random seed clock time platform arch memSize floor ceil round sqrt pow sin cos tan log exp cstring cstr cstrAt buffer bufferPtrAt byteLen loadByte storeByte intToPtr ptrToInt doubleBits bitsDouble floatBits bitsFloat free cErrno cSetErrno arenaMark arenaRelease".split(" "));
+  var BUILTINS=new Set("print write eprint input type str repr int float double bool len chr ord range args readFile writeFile fileExists assert assertEq panic pcall error isError exit random seed clock time platform arch memSize floor ceil round sqrt pow sin cos tan log exp cstring cstr cstrAt buffer bufferPtrAt byteLen loadByte storeByte intToPtr ptrToInt doubleBits bitsDouble floatBits bitsFloat free cErrno cSetErrno arenaMark arenaRelease sleep cancel joinAll allFutures race awaitReady".split(" "));
   var OPS=["??=","..=","**=","<<=",">>=","&&=","||=","==","!=","<=",">=","&&","||","??","?.","!!","++","--","+=","-=","*=","/=","%=","&=","|=","^=","<<",">>","**","..","=>"];
   function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
   function span(c,s){return '<span class="tok-'+c+'">'+esc(s)+'</span>';}
