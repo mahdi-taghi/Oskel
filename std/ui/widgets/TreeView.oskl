@@ -14,10 +14,10 @@ import std.ui.widgets.internal as internal;
  * branch and Left collapses it. `onSelect` receives the selected node map.
  * Selected and hovered rows paint a background rectangle, and the rows are text
  * commands, so a tree works inside a `Scroll` without a backend change. Inside
- * a `Scroll` only the rows in the visible range are painted, so a large tree
- * keeps a display list bounded by the viewport (its nodes are still flattened).
- * `withDraggable` moves a node onto a branch or after a leaf; `withRenamable`
- * edits the selected label in place.
+ * a `Scroll` only the rows in the visible range are built and painted, so a
+ * large tree keeps both its display list and its row allocations bounded by
+ * the viewport. `withDraggable` moves a node onto a branch or after a leaf;
+ * `withRenamable` edits the selected label in place.
  */
 class TreeView extends Component implements contracts.Interactive {
   nodes: array;
@@ -149,10 +149,64 @@ class TreeView extends Component implements contracts.Interactive {
     return self;
   }
 
-  fn _visible(): array {
+  // Counts the rows an expanded tree would show without materializing them.
+  fn _countVisible(nodes: array): int {
+    var count = 0;
+    for node in nodes {
+      count = count + 1;
+      let children = node["children"];
+      if (self._hasChildren(node) && node["expanded"] == true &&
+      children != nil) {
+        count = count + self._countVisible(children);
+      }
+    }
+    return count;
+  }
+
+  // Appends the rows in `[first, last)` to `out`. `state[0]` is the index of
+  // the next visible row, so a deep row is reached without building the rows
+  // before it.
+  fn _collectRange(nodes: array, depth: int, first: int, last: int,
+  out: array, state: array) {
+    for node in nodes {
+      if (state[0] >= last) {
+        return;
+      }
+      let index = state[0];
+      let children = node["children"];
+      let hasChildren = self._hasChildren(node);
+      let expanded = node["expanded"] == true;
+      if (index >= first) {
+        out[len(out)] = {
+          node: node,
+          depth: depth,
+          hasChildren: hasChildren,
+          expanded: expanded,
+          label: str(node["label"]),
+        };
+      }
+      state[0] = index + 1;
+      if (hasChildren && expanded && children != nil) {
+        self._collectRange(children, depth + 1, first, last, out, state);
+      }
+    }
+  }
+
+  fn _visibleRange(first: int, last: int): array {
     let out = [];
-    self._flatten(self.nodes, 0, out);
+    if (first < 0 || last <= first) {
+      return out;
+    }
+    self._collectRange(self.nodes, 0, first, last, out, [0]);
     return out;
+  }
+
+  fn _rowAtVisible(index: int): any {
+    let rows = self._visibleRange(index, index + 1);
+    if (len(rows) == 0) {
+      return nil;
+    }
+    return rows[0];
   }
 
   fn _hasChildren(node: any): bool {
@@ -170,26 +224,8 @@ class TreeView extends Component implements contracts.Interactive {
     }
   }
 
-  fn _flatten(nodes: array, depth: int, out: array) {
-    for node in nodes {
-      let children = node["children"];
-      let hasChildren = self._hasChildren(node);
-      let expanded = node["expanded"] == true;
-      out[len(out)] = {
-        node: node,
-        depth: depth,
-        hasChildren: hasChildren,
-        expanded: expanded,
-        label: str(node["label"]),
-      };
-      if (hasChildren && expanded) {
-        self._flatten(children, depth + 1, out);
-      }
-    }
-  }
-
   fn _rowCount(): int {
-    return len(self._visible());
+    return self._countVisible(self.nodes);
   }
 
   /** Returns the number of visible items. */
@@ -199,11 +235,11 @@ class TreeView extends Component implements contracts.Interactive {
 
   /** Returns the selected node, or `nil`. */
   fn selectedNode(): any {
-    let rows = self._visible();
-    if (self.selected < 0 || self.selected >= len(rows)) {
+    let row = self._rowAtVisible(self.selected);
+    if (row == nil) {
       return nil;
     }
-    return rows[self.selected].node;
+    return row.node;
   }
 
   /** Measures the widget within `maxWidth` using `measure` for text. */
@@ -221,10 +257,8 @@ class TreeView extends Component implements contracts.Interactive {
     let background = self.disabled ? self.disabledBackground : self.background;
     internal.pushRound(out, "rect", self.x, self.y, self.w, self.h, background,
     "", 0, self.radius);
-    let rows = self._visible();
-    let total = len(rows);
     var first = 0;
-    var last = total;
+    var last = 0;
     if (self.visibleH < 0) {
       last = 0;
     } else if (self.visibleH > 0 && self.rowHeight > 0) {
@@ -234,17 +268,16 @@ class TreeView extends Component implements contracts.Interactive {
       if (first < 0) {
         first = 0;
       }
-      if (last > total) {
-        last = total;
+      if (last < first) {
+        last = first;
       }
-      if (first > last) {
-        first = last;
-      }
+    } else {
+      last = self._rowCount();
     }
+    let rows = self._visibleRange(first, last);
     var rowY = self.y + self.padding + first * self.rowHeight;
     var index = first;
-    while (index < last) {
-      let row = rows[index];
+    for row in rows {
       if (!self.disabled) {
         if (self.dragging && index == self.dragTarget) {
           internal.push(out, "rect", self.x, rowY, self.w, self.rowHeight,
@@ -349,8 +382,10 @@ class TreeView extends Component implements contracts.Interactive {
       self.pressed = true;
       changed = true;
     }
-    let rows = self._visible();
-    let entry = rows[row];
+    let entry = self._rowAtVisible(row);
+    if (entry == nil) {
+      return changed;
+    }
     if (entry.hasChildren && self._arrowAt(entry, x)) {
       if (self._toggle(row)) {
         changed = true;
@@ -435,14 +470,14 @@ class TreeView extends Component implements contracts.Interactive {
       self.dragTarget = -1;
       return false;
     }
-    let rows = self._visible();
-    if (self.dragTarget < 0 || self.dragTarget >= len(rows)) {
+    let targetRow = self._rowAtVisible(self.dragTarget);
+    if (targetRow == nil) {
       self.dragging = false;
       self.dragNode = nil;
       self.dragTarget = -1;
       return false;
     }
-    let target = rows[self.dragTarget].node;
+    let target = targetRow.node;
     if (target == self.dragNode || self._isDescendant(self.dragNode, target)) {
       self.dragging = false;
       self.dragNode = nil;
@@ -493,11 +528,10 @@ class TreeView extends Component implements contracts.Interactive {
   }
 
   fn _toggle(row: int): bool {
-    let rows = self._visible();
-    if (row < 0 || row >= len(rows)) {
+    let entry = self._rowAtVisible(row);
+    if (entry == nil) {
       return false;
     }
-    let entry = rows[row];
     if (!entry.hasChildren) {
       return false;
     }
@@ -564,24 +598,28 @@ class TreeView extends Component implements contracts.Interactive {
 
   /** Selects item `index`; true when it changed. */
   fn select(index: int): bool {
-    let rows = self._visible();
-    if (self.disabled || len(rows) == 0) {
+    let count = self._rowCount();
+    if (self.disabled || count == 0) {
       return false;
     }
     var next = index;
     if (next < 0) {
       next = 0;
     }
-    if (next >= len(rows)) {
-      next = len(rows) - 1;
+    if (next >= count) {
+      next = count - 1;
     }
     if (next == self.selected) {
+      return false;
+    }
+    let entry = self._rowAtVisible(next);
+    if (entry == nil) {
       return false;
     }
     self.editing = false;
     self.selected = next;
     if (self.onSelect != nil) {
-      self.onSelect(rows[next].node);
+      self.onSelect(entry.node);
     }
     return true;
   }
@@ -591,11 +629,10 @@ class TreeView extends Component implements contracts.Interactive {
     if (self.disabled) {
       return false;
     }
-    let rows = self._visible();
-    if (self.selected < 0 || self.selected >= len(rows)) {
+    let entry = self._rowAtVisible(self.selected);
+    if (entry == nil) {
       return false;
     }
-    let entry = rows[self.selected];
     if (!entry.hasChildren || entry.expanded) {
       return false;
     }
@@ -609,11 +646,10 @@ class TreeView extends Component implements contracts.Interactive {
     if (self.disabled) {
       return false;
     }
-    let rows = self._visible();
-    if (self.selected < 0 || self.selected >= len(rows)) {
+    let entry = self._rowAtVisible(self.selected);
+    if (entry == nil) {
       return false;
     }
-    let entry = rows[self.selected];
     if (!entry.hasChildren || !entry.expanded) {
       return false;
     }
@@ -641,12 +677,14 @@ class TreeView extends Component implements contracts.Interactive {
 
   /** Starts renaming the focused item; true when it started. */
   fn beginRename(): bool {
-    let rows = self._visible();
-    if (!self.renamable || self.disabled || self.selected < 0 ||
-    self.selected >= len(rows)) {
+    if (!self.renamable || self.disabled) {
       return false;
     }
-    self.editNode = rows[self.selected].node;
+    let entry = self._rowAtVisible(self.selected);
+    if (entry == nil) {
+      return false;
+    }
+    self.editNode = entry.node;
     self.editValue = str(self.editNode["label"]);
     self.editCaret = len(self.editValue);
     self.editing = true;
@@ -736,13 +774,15 @@ class TreeView extends Component implements contracts.Interactive {
 
   /** Returns the editor's `[x, y, width, height]` text area. */
   fn editArea(): array {
-    let rows = self._visible();
-    if (!self.editing || self.selected < 0 || self.selected >= len(rows)) {
+    if (!self.editing) {
+      return [];
+    }
+    let entry = self._rowAtVisible(self.selected);
+    if (entry == nil) {
       return [];
     }
     let rowY = self.y + self.padding + self.selected * self.rowHeight;
-    let textX = self.x + self.padding + rows[self.selected].depth * self.indent +
-    self.indent;
+    let textX = self.x + self.padding + entry.depth * self.indent + self.indent;
     return [textX, rowY, self.w - (textX - self.x) - self.padding,
     self.rowHeight, self.editCaret * int(self.size * 0.6)];
   }
@@ -759,7 +799,7 @@ class TreeView extends Component implements contracts.Interactive {
       return -1;
     }
     let row = int((y - top) / self.rowHeight);
-    if (row < 0 || row >= self._rowCount()) {
+    if (row < 0 || self._rowAtVisible(row) == nil) {
       return -1;
     }
     return row;

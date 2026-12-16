@@ -70,6 +70,9 @@ EXAMPLES = [
     ("input_scroll", ROOT / "examples/ui/input_scroll.oskl",
      "Oskel Input scroll",
      ROOT / "examples/ui/screenshots/input_scroll.png"),
+    ("virtual_tree", ROOT / "examples/ui/virtual_tree.oskl",
+     "Oskel virtual tree",
+     ROOT / "examples/ui/screenshots/virtual_tree.png"),
     ("widgets_batch1", ROOT / "examples/ui/widgets_batch1.oskl",
      "Oskel widget batch 1",
      ROOT / "examples/ui/screenshots/widgets_batch1.png"),
@@ -162,6 +165,11 @@ GIFS = {
         ROOT / "examples/ui/input_scroll.oskl",
         ROOT / "examples/ui/screenshots/input_scroll.gif",
         tuple(range(0, 161, 8)) + tuple(range(152, -1, -8)),
+    ),
+    "virtual_tree": (
+        ROOT / "examples/ui/virtual_tree.oskl",
+        ROOT / "examples/ui/screenshots/virtual_tree.gif",
+        (0, 400, 1200, 4000, 8000, 4000, 0),
     ),
     "menu_typeahead": (
         ROOT / "examples/ui/menu_typeahead.oskl",

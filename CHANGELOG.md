@@ -40,6 +40,12 @@ may change between minor versions.
   be empty`, `split() expects between 0 and 1 arguments, got 2`) match the VM
   word for word. `arm64_runtime_test` carries the VM's own output as the
   expectation and runs it on an Apple Silicon host.
+- **`std.ui`: `TreeView` builds only the visible rows.** The tree used to
+  flatten every expanded node into a row list before painting; it now walks the
+  hierarchy to the viewport's row range, so a 100 000-node tree allocates only
+  the rows it paints. Selection, expansion, lazy loading, drag and rename keep
+  reading a row by index without materializing the rows above it. Fixture:
+  `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM).
 
 ### Fixed
 - **`bindgen --cxx` no longer ends the generated module with a blank line.**

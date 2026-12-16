@@ -27,11 +27,6 @@
 #include "native/target.h"
 #include "native/value.h"
 
-#if defined(__linux__) && defined(__x86_64__)
-#define LOWER_EXEC_TESTS 1
-#include <sys/mman.h>
-#include <unistd.h>
-
 // The snippets in this suite predate the strict signature rule (BACKLOG item
 // 43), so they compile loose; the rule itself is covered by `compiler_test`
 // (`testStrictIsTheDefault`) and by `oskelc.strict_types`.
@@ -41,6 +36,10 @@ Bytecode compileLoose(const StmtPtr& program) {
   return compiler.compile(program);
 }
 
+#if defined(__linux__) && defined(__x86_64__)
+#define LOWER_EXEC_TESTS 1
+#include <sys/mman.h>
+#include <unistd.h>
 #endif
 
 static int g_failures = 0;
