@@ -4638,7 +4638,7 @@ if(BUILD_TESTING)
       103_lambda_inference native_build_concat_chain 105_language_features 106_labeled_loops
       109_annotations_import 110_union_narrowing union_member_common 147_module_public 149_match 150_match_expr
       151_imported_struct 154_unicode_whitespace 158_std_collection_advanced 159_override
-      160_std_collection_containers 161_std_collection_aliases statement_terminator native_build_memsize
+      160_std_collection_containers 161_std_collection_aliases member_builtin_surface statement_terminator native_build_memsize
       native_build_arm64
     )
     if(NOT WIN32)

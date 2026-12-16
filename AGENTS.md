@@ -3692,6 +3692,57 @@ overrides any default agent commit convention.
 
 ---
 
+## Delivery order: the AOT backend first, the VM second
+
+`oskel` (the VM) is the engine you develop against, and its output is the
+reference every parity fixture compares with -- but it is **not** where a
+feature starts. A new feature is written in the **AOT backend first**, and only
+then in the VM. Never the other way round.
+
+- The AOT backend is what a user ships and the destination with the hard
+  constraints: no host, no collector, a bump arena, no C library in freestanding
+  mode, and byte-for-byte parity with the VM. A design that survives there is
+  expressible in the value model; a design that only works in the VM has not
+  met the constraints that matter.
+- Writing it there first is also what keeps the lowered half from becoming an
+  afterthought. "The VM already works, port it later" is exactly how a feature
+  reaches `main` with its AOT half missing, refused at build time, or
+  mis-compiled for the shapes the corpus does not cover.
+- The VM still lands **in the same change**, and it is the reference for
+  observable behaviour: the parity fixtures run both engines over one source
+  (`tests/build_binary.cmake`), so the VM's output is what says the feature is
+  correct. "AOT first" orders the work; it does not make the VM optional.
+
+Concretely:
+
+1. Design against the lowering first: which opcodes, which runtime helpers, what
+   the arena does, which runtime-error text (the VM's, from
+   `include/native/messages.h`), and how the shape is refused when the backend
+   cannot express it -- exit 65 with a dedicated message, never a mis-compiled
+   image.
+2. Write the AOT half and its fixture (a `tests/native_build_*.oskl` on the
+   `oskel_aot_parity_fixtures` list).
+3. Write the VM half and compare the two outputs byte for byte. A VM that
+   disagrees with the image is the bug to fix, not the acceptance criterion to
+   relax.
+4. WebAssembly, the arm64 lowering and the JIT come after, in the order the
+   feature reaches them.
+
+A feature that is genuinely VM-only -- the cycle collector, the JIT, an FFI
+trampoline, behaviour only `pcall` can observe with no image equivalent -- is
+the exception, and the checklist below says so and `docs/BACKLOG.md` §6 records
+the gap. A feature that exists only in the VM without that entry is unfinished;
+one that exists only in the AOT is a bug.
+
+Do not prototype in the VM and plan to port. Do not write the AOT half by
+copying what the VM happened to do either: the VM is allowed shortcuts (the
+collector, exceptions, C library calls) that the image does not have.
+
+PHASE 14.15 through 14.17 are the reference for this order: each one changed
+the AOT lowering first, left the VM implementation untouched because the
+observable behaviour did not change, and proved the result with the parity
+fixtures and the VM's own output.
+
 ## Mandatory checklist for every new feature
 
 Before writing **a single line of code**, the agent must answer and show the
@@ -3705,7 +3756,8 @@ user:
 - Do I need new logic in the VM? → which one
 - Do I need new logic in the compiler? → which one
 - Does the feature need AOT support, or is it VM-only? → the AOT backend
-  (PHASE 7) is a first-class target, not an afterthought
+  (PHASE 7) is a first-class target and it comes **first**: write the lowering
+  before the VM (`Delivery order`, above). A VM-only feature names its reason.
 - Which platforms and backends does this touch? → Linux, Windows and macOS;
   the VM, the AOT backend and WebAssembly where they apply; the VS Code
   grammar and snippets for syntax; every packaging format. A feature that
@@ -3718,7 +3770,9 @@ Without this checklist complete and approved, **do not proceed to code**.
 Every new feature lands in the **VM and the AOT backend in the same change**.
 The development engine (`oskel`) and a compiled binary (`oskel build`) are two
 front ends of one language; a feature that works only in the VM is unfinished,
-and a feature that works only in AOT is a bug. Concretely:
+and a feature that works only in AOT is a bug. Within that change the lowering
+is written **first** and the VM second (`Delivery order`, above): the VM is the
+reference for behaviour, not the starting point. Concretely:
 
 - A new opcode, builtin or standard-library entry is lowered by the AOT backend
   in the same commit (or, when the backend genuinely cannot support it yet, it

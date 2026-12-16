@@ -1108,6 +1108,49 @@ void testNothingIsCapturedFromTheOutermostFunction() {
   assert(bc.children[0]->upvalues.empty());
 }
 
+// `memberTypeOf` is the one place that decides whether a receiver answers a
+// member, and it is what both the union rule and the builtin-surface rule read.
+// A builtin owner is closed, a `map`, a class, a struct and an unknown type are
+// open, and `length`/`byteLength` are properties rather than catalogue methods.
+void testBuiltinMemberSurface() {
+  // The closed builtin surface: a name outside it is a compile error, at the
+  // read and at the call, because the runtime would raise on the same line.
+  expectCompileErrorContaining("let s: string = \"x\";\nlet t = s.uppr();\n",
+                               "type 'string' has no member 'uppr'", "a string typo");
+  expectCompileErrorContaining("let xs: array = [1];\nxs.pussh(2);\n",
+                               "type 'array' has no member 'pussh'", "an array typo");
+  expectCompileErrorContaining("let e: error = error(\"x\");\nlet m = e.msg;\n",
+                               "type 'error' has no member 'msg'", "an error typo");
+  expectCompileErrorContaining("let n: int = 1;\nlet l = n.length;\n",
+                               "type 'int' has no member 'length'", "a scalar member");
+  expectCompileErrorContaining("let r: range = 1..2;\nlet a = r.toArrayy();\n",
+                               "type 'range' has no member 'toArrayy'", "a range typo");
+  // `?.` answers nil instead of reading, so the name is still checked against
+  // the type it carries.
+  expectCompileErrorContaining("let s: string? = nil;\nlet t = s?.uppr();\n",
+                               "type 'string' has no member 'uppr'", "a safe-access typo");
+
+  // The real surface compiles: the catalogue, the properties and the operators
+  // every engine binds.
+  expectCompiles(
+      "let s: string = \"x\";\nlet a = s.upper();\nlet b = s.length;\n"
+      "let c = s.byteLength;\nlet d = s.substr;\n");
+  expectCompiles("let xs: array = [1];\nxs.push(2);\nlet n = xs.length;\n");
+  expectCompiles("let r: range = 1..2;\nlet n = r.length;\nlet a = r.toArray();\n");
+  expectCompiles("let e: error = error(\"x\");\nlet m = e.message;\nlet c = e.code;\n");
+  expectCompiles("let s: string? = \"x\";\nlet t = s?.upper();\n");
+
+  // An open receiver is not guessed at: a map stores any key, a class instance
+  // answers an undeclared read with nil, and a type this module cannot see into
+  // (or `any`) stays dynamic.
+  expectCompiles("let m: map = {};\nlet v = m.anything;\n");
+  expectCompiles(
+      "class B { n: int; fn init(v: int) { self.n = v; } }\n"
+      "let b = B(1);\nlet v = b.undeclared;\n");
+  expectCompiles("let a: any = 1;\nlet v = a.whatever;\n");
+  expectCompiles("struct P { x: int; }\nlet p = P { x: 1 };\nlet v = p.x;\n");
+}
+
 void testUnsupportedConstructs() {
   // Every expression and statement form of the language now has a bytecode
   // encoding; the only remaining compile-time rejection is `return` outside a
@@ -1129,7 +1172,9 @@ void testPhase6ConstructsCompile() {
   expectCompiles("for (var i = 0; i < 2; i += 1) { print(i); }\n");
   expectCompiles("let x = 1 in 2;\n");
   expectCompiles("let a = 1;\nlet x = a[0];\n");
-  expectCompiles("let m = 1;\nlet x = m.a;\n");
+  // A member read needs an open receiver: a builtin owner's surface is closed
+  // (`testBuiltinMemberSurface`), so the read goes through `any`.
+  expectCompiles("let m: any = 1;\nlet x = m.a;\n");
   expectCompiles("switch (1) { case 1: {} default: {} }\n");
 }
 
@@ -2779,6 +2824,7 @@ int main() {
   testMultiArgumentPrint();
   testUnsupportedConstructs();
   testPhase6ConstructsCompile();
+  testBuiltinMemberSurface();
   testNestedFunctionDeclarationsAreSupported();
   testTypeAnnotationsAreErased();
   testTypeAnnotationsAccepted();

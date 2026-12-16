@@ -82,8 +82,11 @@ expectExact(() => fsRename("a", 2),
 expectExact(() => { let x = 1; return x[0]; }, "cannot index a value of type 'int'");
 expectExact(() => { let x = 1; x[0] = 2; return 0; },
             "cannot assign to an index of a value of type 'int'");
-expectExact(() => { let x = 1; return x.foo; }, "type 'int' has no member 'foo'");
-expectExact(() => { let x = 1; x.foo = 2; return 0; },
+// The member cases reach the runtime through `any`: a statically typed int is
+// rejected by the compiler now, so only an open receiver can observe the
+// runtime wording.
+expectExact(() => { let x: any = 1; return x.foo; }, "type 'int' has no member 'foo'");
+expectExact(() => { let x: any = 1; x.foo = 2; return 0; },
             "cannot set a field on a value of type 'int'");
 expectExact(() => { let x = 1; return x(); }, "cannot call a value of type 'int'");
 

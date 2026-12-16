@@ -25,6 +25,17 @@ may change between minor versions.
   `arm64_runtime_test` pins the values and the failure texts on an Apple
   Silicon host, and `tests/native_build_arm64.oskl` (on the x86-64 parity
   list) carries the same shapes.
+- **A builtin owner's members are checked.** `string`, `array`, `range` and
+  `error` answer a fixed set of names, so a member read, call or write outside
+  it is now a compile error (`type 'string' has no member 'uppr'`, exit 65)
+  instead of a runtime failure -- or, in a native build, a build-time one. The
+  collection names are the shared `native::methods::kEntries` table, so a name
+  the VM accepts and a backend lacks cannot slip through; a nullable receiver is
+  checked against the type its name carries, so `s?.uppr()` on a `string?` is
+  rejected too. A `map`, a class, a struct and `any` stay open: a `map` stores
+  any key and a class instance answers an undeclared read with `nil`, so the
+  checker does not guess. Fixture: `tests/member_builtin_surface.oskl` (VM/AOT
+  parity); refusals in `tests/errors/member_unknown_*.oskl`.
 - **`std.collections` gains the Java-style `Map` update surface and conventional
   collection spellings.** `HashMap` and `LinkedHashMap` add `getOrDefault`,
   `computeIfAbsent`, `computeIfPresent`, `compute`, `merge`, `replaceAll`,
