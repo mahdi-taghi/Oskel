@@ -164,6 +164,16 @@ may change between minor versions.
   leaves the display list of a table that does not use it unchanged. Fixture:
   `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM); example:
   `examples/ui/table_sticky.oskl`.
+- **`std.ui`: a virtualized `Table` sorts and edits.** `withRowBuilder` no
+  longer disables `withSortable` or `withEditable`. Sorting reads each row once,
+  keeps one column key per row and a stable source-index order, so the table
+  never materializes its 100 000 row arrays; the painted order follows that
+  index without touching the builder's backing store. Editing a virtual row
+  reports its **source** index to `onEdit(row, column, value)`, so the owner
+  updates the builder and the next paint shows the new value; the order stays
+  until the next sort. `withRowBuilder` resets the order and the sort state. Fixture:
+  `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM); example:
+  `examples/ui/table_virtual_sort.oskl`.
 
 - **The VM's bound-method vocabulary is the shared catalogue.** `bindArray`,
   `bindString`, `bindMap` and `bindRange` answer a name only when

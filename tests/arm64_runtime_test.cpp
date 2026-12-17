@@ -313,6 +313,34 @@ static void testExecution() {
            "[[[[[[[[[...]]]]]]]]]\n"
            "[\"a\", \"b\", \"\", \"c\"]\n",
            "the container image matches the VM");
+
+  // A range: construction (`..`, `..=`, `range`), the rendering, `len`/`length`,
+  // the structural equality and iteration in both directions, inclusive or not,
+  // all as the VM answers them.
+  const arm64::Arm64Image rangeImage = arm64::lowerArm64Program(compileSource(kRangeSource));
+  runImage(linkProgram(rangeImage),
+           "1..3 1..=3 5..1\n"
+           "3 2 3\n"
+           "0..3 2..5\n"
+           "true false 2..=4 range\n"
+           "10\n"
+           "0\n1\n2\n3\n"
+           "5\n4\n3\n2\n1\n"
+           "3\n2\n1\n0\n",
+           "the range image matches the VM");
+
+  // The failure paths: `panic` renders its argument (a string's bytes, an
+  // error value's message), `assert` names its own message, and `!!` reports
+  // the VM's sentence -- each through `oskel_fail` with exit 70.
+  runImageFailure(linkProgram(arm64::lowerArm64Program(compileSource(kPanicSource))), 70, "boom",
+                  "panic reports its argument");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(compileSource(kPanicErrorSource))), 70,
+                  "deep", "panic reports an error value's message");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(compileSource(kAssertSource))), 70, "nope",
+                  "assert reports its message");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(compileSource(kNonNullSource))), 70,
+                  "unexpected nil (non-null assertion '!!' failed)",
+                  "the non-null assertion reports the VM's sentence");
 }
 #endif
 
@@ -352,6 +380,27 @@ static const char* const kContainerSource =
     "print([\"q\\\"uote\", \"tab\\there\"]);\n"
     "print([[[[[[[[[[1]]]]]]]]]]);\n"
     "print(\"a,b,,c\".split(\",\"));\n";
+
+// The failure fixtures: each program raises on its first statement, so the
+// expected text is the one `oskel_fail` writes.
+static const char* const kPanicSource = "panic(\"boom\");\n";
+static const char* const kPanicErrorSource = "panic(error(\"deep\", 7));\n";
+static const char* const kAssertSource = "assert(false, \"nope\");\n";
+static const char* const kNonNullSource = "let x = nil;\nprint(x!!);\n";
+
+// The range fixture: construction, rendering, `len`/`length`, the structural
+// equality and iteration in both directions.
+static const char* const kRangeSource =
+    "print(1..3, 1..=3, 5..1);\n"
+    "print(len(1..=3), len(1..3), (1..=3).length);\n"
+    "print(range(3), range(2, 5));\n"
+    "print(1..3 == 1..3, 1..3 == 1..=3, str(2..=4), type(1..2));\n"
+    "var total = 0;\n"
+    "for i in 0..5 { total = total + i; }\n"
+    "print(total);\n"
+    "for i in 0..=3 { print(i); }\n"
+    "for i in 5..0 { print(i); }\n"
+    "for i in 3..=0 { print(i); }\n";
 
 static std::string cStringAt(const std::vector<std::uint8_t>& b, std::size_t off) {
   std::string s;
@@ -777,6 +826,44 @@ static void testProgram() {
       "print(str(f));\n");
   const arm64::Arm64Image toStringImage = arm64::lowerArm64Program(toString);
   const std::vector<std::uint8_t> toStringExecutable = linkProgram(toStringImage);
+  // `int`/`float` follow the VM's own parse: the base comes from the literal
+  // prefix (`0x`/`0b`/`0o`, never `strtoll`'s octal guess for "010"), the text
+  // is trimmed, and a non-finite text is kept only when it is spelled out.
+  const Bytecode conversions = compileSource(
+      "print(bool(0));\n"
+      "print(bool(nil));\n"
+      "print(bool(false));\n"
+      "print(bool(\"\"));\n"
+      "print(isError(1));\n"
+      "print(int(2.9));\n"
+      "print(int(-2.9));\n"
+      "print(int(true));\n"
+      "print(int(\"42\"));\n"
+      "print(int(\"  -7 \"));\n"
+      "print(int(\"0x1f\"));\n"
+      "print(int(\"0b101\"));\n"
+      "print(int(\"0o17\"));\n"
+      "print(int(\"010\"));\n"
+      "print(int(\"+9\"));\n"
+      "print(int(1.5f));\n"
+      "print(int(\"9223372036854775807\"));\n"
+      "print(float(2) == 2.0);\n"
+      "print(float(true) == 1.0);\n"
+      "print(float(\"1.5\") == 1.5);\n"
+      "print(float(\"INFINITY\") > 1e308);\n"
+      "print(float(\"NaN\") != float(\"NaN\"));\n"
+      "print(float(2.5f) == 2.5);\n");
+  const arm64::Arm64Image conversionsImage = arm64::lowerArm64Program(conversions);
+  const std::vector<std::uint8_t> conversionsExecutable = linkProgram(conversionsImage);
+  check(read32(conversionsExecutable, 12) == 2u, "the conversions image is MH_EXECUTE");
+  const Bytecode conversionTypeError = compileSource("print(int(nil));\n");
+  const arm64::Arm64Image conversionTypeErrorImage = arm64::lowerArm64Program(conversionTypeError);
+  const std::vector<std::uint8_t> conversionTypeErrorExecutable =
+      linkProgram(conversionTypeErrorImage);
+  const Bytecode conversionTextError = compileSource("print(float(\"1e300\"));\n");
+  const arm64::Arm64Image conversionTextErrorImage = arm64::lowerArm64Program(conversionTextError);
+  const std::vector<std::uint8_t> conversionTextErrorExecutable =
+      linkProgram(conversionTextErrorImage);
   check(read32(toStringExecutable, 12) == 2u, "the str image is MH_EXECUTE");
   const Bytecode slices = compileSource(
       "let a = [10, 20, 30, 40, 50];\n"
@@ -1091,6 +1178,15 @@ static void testProgram() {
            "string concat, length, indexing, iteration and comparison match the VM");
   runImage(toStringExecutable, "42\n-7\n1.5\n2\n0.1\ntrue\nnil\nhi\nx3\nn=3\n<fn f>\n",
            "str() over int, float, bool, nil, string, function and interpolation match the VM");
+  runImage(conversionsExecutable,
+           "true\nfalse\nfalse\ntrue\nfalse\n2\n-2\n1\n42\n-7\n31\n5\n15\n10\n9\n1\n"
+           "9223372036854775807\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n",
+           "int/float/bool/isError match the VM, prefixes and trimming included");
+  runImageFailure(conversionTypeErrorExecutable, 70, "cannot convert 'nil' to int",
+                  "a conversion reports the VM's own type message");
+  runImageFailure(conversionTextErrorExecutable, 70,
+                  "cannot convert '1e300' to float (out of range)",
+                  "a finite text that narrows to an infinity is out of range");
   runImage(stringCasesExecutable,
            "HELLO, WORLD\n"
            "hello, world\n"

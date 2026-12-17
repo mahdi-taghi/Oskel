@@ -2026,7 +2026,21 @@ corpus are clean.
   thunk does not implement yet. The compiler's eight-value cap
   (`kMaxExternArgs`) coincides with x0-x7/v0-v7, so the outgoing-stack path the
   emitter carries is unreachable from Oskel source today; it exists so a
-  widened bound stays correct. The numeric half of `std.math` is bound too:
+  widened bound stays correct. `int`, `float`, `bool` and `isError` are
+  lowered too, and they are the first builtins whose answer depends on the
+  *text* of a string: `int` picks the base from the literal prefix (`0x`/`0b`/
+  `0o`, decimal otherwise -- never `strtoll`'s base-0 guess, which reads `010`
+  as octal and rejects `0o`), `float` lowercases its copy and keeps a
+  non-finite result only when the text spells `inf`/`infinity`/`nan` (`1e400`
+  is `cannot convert ... to float (use inf, -inf or nan)`, and a finite value
+  that narrows to an infinity is `out of range`), and both trim, copy into a
+  NUL-terminated stack block and parse with `strtoll`/`strtod` so the answer
+  matches the VM's own parse; a number is truncated only after the VM's two
+  checks, because a non-finite value and an out-of-range one report different
+  messages. The failure texts are the VM's word for word (`cannot convert
+  '<text>' to int`, `float is out of the integer range`, `cannot convert an
+  empty string to float`), pinned by `arm64_runtime_test`'s
+  `runImageFailure`. The numeric half of `std.math` is bound too:
   `sqrt` (`fsqrt`), `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, an
   `int` argument answered unchanged), the six libSystem calls (`pow`, `log`,
   `exp`, `sin`, `cos`, `tan`), `double()` over
@@ -2038,20 +2052,14 @@ corpus are clean.
   stack buffer and requires the whole trimmed text to be consumed (`strtod`'s
   end pointer must land on the terminator); `inf`/`infinity`/`nan` are accepted
   in any case and with a sign, and an infinity the text did not spell is the
-  VM's `(use inf, -inf or nan)` error. The value and error half is bound as
-  well: `bool()` with the VM's truthiness, `isError`/`$isError`, `$nonNull`
-  (`!!`), the range literal and `range([start,] end)`, `len()` over a range,
-  `error(message[, code])`, `assert(cond[, message])`, and a `for-in` cursor
-  that walks a range inline in either direction; a key/value loop over anything
-  but a map raises the VM's `key/value iteration ... requires a map, got
-  '<type>'` instead of iterating with a nil value, which is what the array and
-  string branches used to do. What is still missing is the rest of the `Core`
-  builtin catalogue (`int`/`double`/`float` as conversions, `repr` and
-  `pcall`), the collection methods, non-string map keys, the source-position
-  tracking the x86-64 image carries, the struct/callback/variadic half of the
-  extern thunk and the `-r` relocatable merge; the fixture is
-  `tests/native_build_arm64.oskl`, also on the x86-64 parity list so its
-  expectations are checked on every runner, and `arm64_runtime_test`'s
+  VM's `(use inf, -inf or nan)` error. What is still missing is the rest of the
+  `Core` builtin catalogue (`repr`, `error`/`assert`, `$range`, `$nonNull`),
+  `len()` over a range (dead work until `$range` lands: no arm64 program can
+  build a range value today, so the branch would have no fixture), non-string
+  map keys, the source-position tracking the x86-64 image carries, a
+  struct/callback/variadic extern thunk and the `-r` relocatable merge; the
+  fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
+  its expectations are checked on every runner, and `arm64_runtime_test`'s
   execution half pins the builtins, the extern thunks and the container
   rendering (values and failure texts) on an Apple Silicon host.
   `print`/`str` of an array or a map answers the whole text as one

@@ -6,7 +6,10 @@ arm64 slice has the encoder, the Mach-O container, the scalar lowering
 which composes a whole image; `arm64_runtime_test` runs a hello, an arithmetic,
 a loop and a bool/nil/branch fixture on an arm64 macOS host, and the string
 methods `contains`, `startsWith`, `endsWith`, `indexOf`, `repeat`, `reversed`
-and `length` are lowered. What still refuses, each with its own message, is a
+and `length` are lowered, and so are ranges (`..`, `..=`, `range(n)`,
+`range(a, b)`) and the error surface (`error`, `isError`/`$isError`, `$nonNull`,
+`assert`, `panic`, `repr`), so the acceptance fixture covers the whole portable
+surface this slice needs. What still refuses, each with its own message, is a
 non-scalar `LOADK` (a string constant needs a data section), a boxed upvalue and
 the opcodes that need the program runtime. The CLI does not route the target
 yet: `oskel build` names `aarch64-macos-aapcs64` and refuses it with exit 65, so
@@ -77,8 +80,11 @@ model and standard library are unchanged.
   through `ITER` and `length`), maps (`NEWTABLE` literal, string-keyed
   `GETTABLE`/`SETTABLE`, `for` key/value and `length`) and the string
   core (concatenation, ordering, `length`/`byteLength`, indexing and
-  `for c in s`) and `str()`/interpolation are done; slicing and the string
-  methods remain.
+  `for c in s`), `str()`/interpolation, slicing and the string methods are
+  done, and so are `int`/`float`/`bool`/`isError`: the conversions follow the
+  VM's own parse, so `int` takes its base from the literal prefix and `float`
+  keeps a non-finite text only when it is spelled `inf`/`infinity`/`nan`, both
+  parsing a trimmed, NUL-terminated copy with `strtoll`/`strtod`.
 - The executable half is done structurally: `linkMachOExecutable` accepts
   `aarch64-macos-aapcs64`, writes `CPU_TYPE_ARM64`, a 12-byte
   `adrp`/`ldr`/`br` stub per import, and applies `BRANCH26`/`UNSIGNED`
@@ -186,6 +192,17 @@ model and standard library are unchanged.
    key type the lowering accepts (a string). With this the acceptance fixture
    `tests/native_build_arm64.oskl` runs end to end on an arm64 image.
 8. Re-enable execution on the arm64 runner.
+9. (done) Ranges and the error surface: `..`/`..=` build the 16-byte
+   `AotRange` (`oskel_range_new`/`oskel_range_fn`), `len`/`length` answer the
+   saturated distance, `==` compares the bounds (a fresh header per `..` makes
+   identity useless) and `str`/`print` render `a..b`/`a..=b` through
+   `oskel_range_str`. `error(message[, code])` builds the 16-byte `AotError`,
+   `isError`/`$isError` read its tag, `$nonNull` (`a!!`) answers its argument
+   or raises the VM's sentence, `.message`/`.code` are the two members,
+   `str`/`print` render the message bare and `repr` renders `error("x")` /
+   `error("x", 3)`, `assert` reports its string argument (or `assertion
+   failed`) and `panic` reports `str(value)` -- an error's message included --
+   through `oskel_fail` with exit 70, the VM's wording.
 
 ## Invariants
 
