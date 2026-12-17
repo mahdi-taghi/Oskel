@@ -10,6 +10,20 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections` gains skip lists and the remaining blocking queues.**
+  `SkipListSet` and `SkipListMap` keep comparator order in a skip list, so
+  search, insertion and removal are `O(log n)` on average; the node level comes
+  from an insertion counter, not a random source, so the structure is
+  reproducible. `std.collections.concurrent` adds `LinkedBlockingQueue` (linked
+  nodes, optional capacity), `PriorityBlockingQueue` (unbounded, comparator
+  ordered), `SynchronousQueue` (zero-capacity rendezvous) and `DelayQueue`
+  (per-element deadlines; `time()` is the portable wall clock, so a delay is
+  rounded up to the next whole second). All are plain Oskel over `std.thread`,
+  so the blocking classes run on the VM and a hosted AOT image and a
+  freestanding/WebAssembly destination refuses them with the thread module's
+  error. `tests/163_std_skip_list.oskl` is the portable VM/AOT parity fixture;
+  `tests/native_build_blocking_collections.oskl` covers the blocking classes on
+  both engines.
 - **`std.collections.concurrent` gains copy-on-write and linked queues.**
   `CopyOnWriteArrayList` and `CopyOnWriteArraySet` publish a fresh snapshot on
   every mutation under one mutex, so a reader that took `snapshot()` never sees
@@ -1473,6 +1487,21 @@ may change between minor versions.
   2 000 000 iterations, the compiler rebuilt with only this change swapped);
   the equivalent `while` is 0.7, unmoved, so what is left is the slot traffic,
   not the dispatch. Fixture: `tests/native_build_range_iter.oskl`.
+- **A range loop normalizes its header on the first turn.** 14.19 still
+  re-read the iterable's tag, its three header words and the inclusive flag on
+  every turn, about thirty-five instructions where the equivalent `while` pays
+  six. `slotTypes` now proves `Range` -- a range literal is a `CALL` of the
+  `$range` builtin, recognized exactly by the last write to the callee register
+  before the call -- and the first turn stores the normalized header (the step
+  and the last value the loop must visit) in the loop's own flag slot, which the
+  fast path then jumps over: no iterable read, no tag check, no header load, no
+  flag test. 5.05 -> 4.32 ns per turn for a loop that reads its variable and
+  4.37 -> 3.67 for one that does not (median of eleven, 2 000 000 turns). The
+  gain is smaller than the instruction count because the loop is now
+  latency-bound on the cursor's store-to-load round trip; keeping it in a
+  register is the promoted-loop path and the next step. A range whose last
+  value is the end of the `int` range still never terminates, in either engine
+  (BACKLOG §6 item 64). Fixture: `tests/native_build_range_iter.oskl`.
 - **A construction reads the shared method table instead of calling for it.**
   The constructor fusion (14.17) removed the field-builder and `$setClass`
   calls and left `$class$methods$Name(self)` standing, a cache hit after the

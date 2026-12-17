@@ -58,6 +58,30 @@ let
 
 A bounded or unbounded blocking double-ended queue.
 
+### `LinkedBlockingQueue`
+
+let
+
+A linked FIFO queue with an optional capacity.
+
+### `PriorityBlockingQueue`
+
+let
+
+An unbounded blocking priority queue.
+
+### `SynchronousQueue`
+
+let
+
+A zero-capacity rendezvous queue.
+
+### `DelayQueue`
+
+let
+
+A blocking queue whose elements become available after a delay.
+
 ### `CopyOnWriteArrayList`
 
 let

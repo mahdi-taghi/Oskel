@@ -905,11 +905,11 @@ exit-65 refusal rather than an incomplete image.
   a range -- `abs`, `min` and `max` are `std.math` functions, not builtins, so
   they follow once those land), non-string map keys, the source-position
   tracking the x86-64 image carries, the AAPCS64 extern thunk (callbacks and
-  struct-by-value) and the `-r` relocatable merge. A shape the lowering cannot handle throws instead of
-  emitting a wrong image; an argument of the wrong type now quotes the VM's
-  wording, and the type-name table is emitted only when a program reaches it
-  (`type()`/`len()`/`ord()`/`chr()` or a string method that checks its
-  argument).
+  struct-by-value) and the `-r` relocatable merge. A shape the lowering cannot
+  handle throws instead of emitting a wrong image; an argument of the wrong
+  type now quotes the VM's wording, and the type-name table is emitted only
+  when a program reaches it (`type()`/`len()`/`ord()`/`chr()` or a string
+  method that checks its argument).
 
 The plan is [`phase10-arm64-design.md`](phase10-arm64-design.md); the live gap
 list is the ARM64 paragraph of [`BACKLOG.md`](BACKLOG.md) §6 item 30, with the

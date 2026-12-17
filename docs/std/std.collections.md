@@ -31,10 +31,12 @@ imported directly and binds the class itself (docs/language.md §18.6):
   import std.collections.LinkedList;
   import std.collections.SortedSet;
   import std.collections.TreeSet;
+  import std.collections.SkipListSet;
   import std.collections.HashMap;
   import std.collections.LinkedHashMap;
   import std.collections.SortedMap;
   import std.collections.TreeMap;
+  import std.collections.SkipListMap;
   import std.collections.SortedBag;
   import std.collections.TreeBag;
   import std.collections.MultiMap;
@@ -312,6 +314,10 @@ let
 
 let
 
+### `SkipListSet`
+
+let
+
 ### `HashMap`
 
 let
@@ -325,6 +331,10 @@ let
 let
 
 ### `TreeMap`
+
+let
+
+### `SkipListMap`
 
 let
 

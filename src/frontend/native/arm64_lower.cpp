@@ -143,6 +143,10 @@ struct Runtime {
   Encoder::Label typeNameOf;  // (tag, payload) -> AotString*
   Encoder::Label cstringBox;  // AotValue oskel_cstring_box(const char* text)
   Encoder::Label voidPtrBox;  // AotValue oskel_void_ptr_box(void* address)
+  Encoder::Label repr;        // AotString* oskel_repr(long tag, long payload, long depth)
+  Encoder::Label intStr;      // AotString* oskel_int_str(long value)
+  Encoder::Label quoteStr;    // AotString* oskel_quote(AotString* text)
+  Encoder::Label strFromBuf;  // AotString* oskel_str_from_buf(const char* bytes, long n)
   Encoder::Label formatDouble;
   Encoder::Label packRest;
   Encoder::Label arrayNew;    // AotArray* oskel_array_new(long capacity)
@@ -906,6 +910,7 @@ void emitPrint(Encoder& e, const Runtime& rt, const Message& space, const Messag
   Encoder::Label printFuncPlain = e.newLabel();
   Encoder::Label printPtr = e.newLabel();
   Encoder::Label printPlainPtr = e.newLabel();
+  Encoder::Label printContainer = e.newLabel();
   Encoder::Label printNumber = e.newLabel();
   Encoder::Label printFalse = e.newLabel();
   Encoder::Label printLiteral = e.newLabel();
@@ -951,6 +956,10 @@ void emitPrint(Encoder& e, const Runtime& rt, const Message& space, const Messag
   e.bCond(Encoder::Eq, printFunc);
   e.cmpImm(0, static_cast<std::uint32_t>(kTagPtr));
   e.bCond(Encoder::Eq, printPtr);
+  e.cmpImm(0, static_cast<std::uint32_t>(kTagArray));
+  e.bCond(Encoder::Eq, printContainer);
+  e.cmpImm(0, static_cast<std::uint32_t>(kTagMap));
+  e.bCond(Encoder::Eq, printContainer);
   e.cmpImm(0, static_cast<std::uint32_t>(kTagFloat));
   e.bCond(Encoder::Eq, printNumber);
   e.cmpImm(0, static_cast<std::uint32_t>(kTagDouble));
@@ -997,6 +1006,18 @@ void emitPrint(Encoder& e, const Runtime& rt, const Message& space, const Messag
   e.movz(0, 1);
   e.adr(1, ptrText.label);
   e.movImm64(2, ptrText.text.size());
+  e.bl(rt.write);
+  e.b(next);
+
+  // An array or a map renders through `oskel_repr`, which answers the whole
+  // text as one `AotString`.
+  e.bind(printContainer);
+  e.movz(2, 0);
+  e.bl(rt.repr);
+  e.movReg(9, 0);
+  e.ldrUoff(2, 9, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.addImm(1, 9, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.movz(0, 1);
   e.bl(rt.write);
   e.b(next);
   e.bind(printInt);
@@ -1101,6 +1122,7 @@ std::size_t emitToStr(Encoder& e, const Runtime& rt, const Message& trueText,
   Encoder::Label funcPlain = e.newLabel();
   Encoder::Label isPtr = e.newLabel();
   Encoder::Label plainPtr = e.newLabel();
+  Encoder::Label isContainer = e.newLabel();
   Encoder::Label build = e.newLabel();
   Encoder::Label copyLoop = e.newLabel();
   Encoder::Label copyDone = e.newLabel();
@@ -1135,6 +1157,10 @@ std::size_t emitToStr(Encoder& e, const Runtime& rt, const Message& trueText,
   e.bCond(Encoder::Eq, isFunc);
   e.cmpImm(20, static_cast<std::uint32_t>(kTagPtr));
   e.bCond(Encoder::Eq, isPtr);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagArray));
+  e.bCond(Encoder::Eq, isContainer);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagMap));
+  e.bCond(Encoder::Eq, isContainer);
   e.cmpImm(20, static_cast<std::uint32_t>(kTagFloat));
   e.bCond(Encoder::Eq, isFloat);
   e.cmpImm(20, static_cast<std::uint32_t>(kTagDouble));
@@ -1225,6 +1251,16 @@ std::size_t emitToStr(Encoder& e, const Runtime& rt, const Message& trueText,
   e.adr(1, ptrText.label);
   e.movImm64(2, ptrText.text.size());
   e.b(build);
+
+  // A container is already rendered as one `AotString`, so it is shared.
+  e.bind(isContainer);
+  e.movReg(0, 20);
+  e.movReg(1, 21);
+  e.movz(2, 0);
+  e.bl(rt.repr);
+  e.movReg(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.b(finish);
 
   // Copy `(x1, x2)` into a fresh `AotString` and answer `(Str, string)`.
   e.bind(build);
@@ -7134,6 +7170,468 @@ ExternEmit emitExternThunk(Encoder& e, const ExternThunk& thunk, const Runtime& 
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Container rendering (`print`/`str` of an array or a map)
+// ---------------------------------------------------------------------------
+
+// The static text the renderer brackets a value with. Every one of these is an
+// `AotString` blob, because `oskel_repr` answers a string rather than a
+// `(pointer, length)` pair.
+struct ReprTexts {
+  Encoder::Label open;       // "["
+  Encoder::Label close;      // "]"
+  Encoder::Label mapOpen;    // "{"
+  Encoder::Label mapClose;   // "}"
+  Encoder::Label separator;  // ", "
+  Encoder::Label colon;      // ": "
+  Encoder::Label ellipsis;   // "..."
+  Encoder::Label ptr;        // "<ptr>"
+  Encoder::Label trueText;   // "true"
+  Encoder::Label falseText;  // "false"
+  Encoder::Label nilText;    // "nil"
+  Encoder::Label fnText;     // "<fn>"
+};
+
+// `AotString* oskel_str_from_buf(const char* bytes, long length)`: the copy
+// every renderer path ends in.
+std::size_t emitStrFromBuf(Encoder& e, Encoder::Label label) {
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.movReg(19, 0);  // the bytes
+  e.movReg(20, 1);  // their length
+  e.addImm(0, 20, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  const std::size_t mallocCall = e.blExternal();
+  e.movReg(21, 0);
+  e.strUoff(20, 21, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.movz(22, 0);
+  e.bind(loop);
+  e.cmpReg(22, 20);
+  e.bCond(Encoder::Ge, done);
+  e.addReg(9, 19, 22);
+  e.ldrb(10, 9, 0);
+  e.addReg(11, 21, 22);
+  e.strb(10, 11, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.addImm(22, 22, 1);
+  e.b(loop);
+  e.bind(done);
+  e.movReg(0, 21);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
+// `AotString* oskel_int_str(long value)`: the decimal text of an int, the same
+// digits `print` writes. The digits are built backwards in a frame buffer and
+// copied once, so a negative value costs no special case beyond the sign.
+std::size_t emitIntStr(Encoder& e, Encoder::Label label, Encoder::Label strFromBuf) {
+  Encoder::Label positive = e.newLabel();
+  Encoder::Label digits = e.newLabel();
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label noSign = e.newLabel();
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.subImm(31, 31, 64);  // the digit buffer
+  e.addImm(10, 31, 64);  // its end
+  e.movReg(11, 10);      // the cursor
+  e.movReg(12, 0);       // the value
+  e.cmpImm(12, 0);
+  e.bCond(Encoder::Ge, positive);
+  e.movz(13, 1);
+  e.neg(12, 12);
+  e.b(digits);
+  e.bind(positive);
+  e.movz(13, 0);
+  e.bind(digits);
+  e.movz(14, 10);
+  e.bind(loop);
+  e.udiv(15, 12, 14);
+  e.msub(16, 15, 14, 12);
+  e.addImm(16, 16, 48);
+  e.subImm(11, 11, 1);
+  e.strb(16, 11, 0);
+  e.movReg(12, 15);
+  e.cbnz(12, loop);
+  e.cbz(13, noSign);
+  e.subImm(11, 11, 1);
+  e.movz(16, 45);  // '-'
+  e.strb(16, 11, 0);
+  e.bind(noSign);
+  e.movReg(0, 11);
+  e.subReg(1, 10, 11);
+  e.bl(strFromBuf);
+  e.addImm(31, 31, 64);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return 0;
+}
+
+// `AotString* oskel_quote(AotString* text)`: the `repr` form of a string, with
+// the escapes the VM's `quoteString` writes (`"`, `\`, the three whitespace
+// controls, and `\xNN` below 0x20). The allocation is the worst case -- four
+// bytes per input byte plus the two quotes -- and the length is stored once the
+// real text is known.
+std::size_t emitQuoteStr(Encoder& e, Encoder::Label label, Encoder::Label hexDigits) {
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label next = e.newLabel();
+  Encoder::Label quoteCase = e.newLabel();
+  Encoder::Label backslashCase = e.newLabel();
+  Encoder::Label newlineCase = e.newLabel();
+  Encoder::Label tabCase = e.newLabel();
+  Encoder::Label returnCase = e.newLabel();
+  Encoder::Label hexCase = e.newLabel();
+  Encoder::Label plain = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);  // x19: the text, x20: its length
+  e.stpPre(21, 22, 31, -2);  // x21: the index, x22: the result
+  e.stpPre(23, 24, 31, -2);  // x23: the cursor, x24: the hex digits
+  e.stpPre(25, 26, 31, -2);  // x25: the result length, x26: the 15 mask
+  e.movReg(19, 0);
+  e.ldrUoff(20, 19, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.lslImm(9, 20, 2);
+  e.addImm(9, 9, 2);
+  e.addImm(0, 9, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  const std::size_t mallocCall = e.blExternal();
+  e.movReg(22, 0);
+  e.addImm(23, 22, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  e.adr(24, hexDigits);
+  e.movz(26, 15);
+  e.movz(25, 0);
+  e.movz(9, 34);  // the opening quote
+  e.strb(9, 23, 0);
+  e.addImm(23, 23, 1);
+  e.addImm(25, 25, 1);
+  e.movz(21, 0);
+  e.bind(loop);
+  e.cmpReg(21, 20);
+  e.bCond(Encoder::Ge, done);
+  e.addReg(9, 19, 21);
+  e.ldrb(10, 9, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.cmpImm(10, 34);
+  e.bCond(Encoder::Eq, quoteCase);
+  e.cmpImm(10, 92);
+  e.bCond(Encoder::Eq, backslashCase);
+  e.cmpImm(10, 10);
+  e.bCond(Encoder::Eq, newlineCase);
+  e.cmpImm(10, 9);
+  e.bCond(Encoder::Eq, tabCase);
+  e.cmpImm(10, 13);
+  e.bCond(Encoder::Eq, returnCase);
+  e.cmpImm(10, 32);
+  e.bCond(Encoder::Lt, hexCase);
+  e.bind(plain);
+  e.strb(10, 23, 0);
+  e.addImm(23, 23, 1);
+  e.addImm(25, 25, 1);
+  e.b(next);
+
+  const auto escaped = [&](std::uint16_t letter) {
+    e.movz(11, 92);  // '\'
+    e.strb(11, 23, 0);
+    e.movz(11, letter);
+    e.strb(11, 23, 1);
+    e.addImm(23, 23, 2);
+    e.addImm(25, 25, 2);
+    e.b(next);
+  };
+  e.bind(quoteCase);
+  escaped(34);
+  e.bind(backslashCase);
+  escaped(92);
+  e.bind(newlineCase);
+  escaped(110);  // 'n'
+  e.bind(tabCase);
+  escaped(116);  // 't'
+  e.bind(returnCase);
+  escaped(114);  // 'r'
+
+  // `\xNN`: the two nibbles index the table, which is lowercase hex.
+  e.bind(hexCase);
+  e.movz(11, 92);
+  e.strb(11, 23, 0);
+  e.movz(11, 120);  // 'x'
+  e.strb(11, 23, 1);
+  e.lsrImm(12, 10, 4);
+  e.andReg(12, 12, 26);
+  e.addReg(13, 24, 12);
+  e.ldrb(14, 13, 0);
+  e.strb(14, 23, 2);
+  e.lslImm(15, 10, 60);
+  e.lsrImm(15, 15, 60);
+  e.addReg(13, 24, 15);
+  e.ldrb(14, 13, 0);
+  e.strb(14, 23, 3);
+  e.addImm(23, 23, 4);
+  e.addImm(25, 25, 4);
+  e.b(next);
+
+  e.bind(next);
+  e.addImm(21, 21, 1);
+  e.b(loop);
+  e.bind(done);
+  e.movz(9, 34);  // the closing quote
+  e.strb(9, 23, 0);
+  e.addImm(25, 25, 1);
+  e.strUoff(25, 22, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.movReg(0, 22);
+  e.ldpPost(25, 26, 31, 2);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
+// `AotString* oskel_repr(long tag, long payload, long depth)`: the text `print`
+// and `str` show for a value, with the VM's rules -- a string is quoted, a
+// container recurses at `depth + 1`, and past depth 8 every value renders
+// `...`, which is what keeps a cycle finite.
+std::size_t emitRepr(Encoder& e, const Runtime& rt, const ReprTexts& texts) {
+  Encoder::Label depthLimit = e.newLabel();
+  Encoder::Label isStr = e.newLabel();
+  Encoder::Label isInt = e.newLabel();
+  Encoder::Label isBool = e.newLabel();
+  Encoder::Label boolFalse = e.newLabel();
+  Encoder::Label isNil = e.newLabel();
+  Encoder::Label isNumber = e.newLabel();
+  Encoder::Label isFunc = e.newLabel();
+  Encoder::Label funcPlain = e.newLabel();
+  Encoder::Label isPtr = e.newLabel();
+  Encoder::Label plainPtr = e.newLabel();
+  Encoder::Label isArray = e.newLabel();
+  Encoder::Label isMap = e.newLabel();
+  Encoder::Label arrayLoop = e.newLabel();
+  Encoder::Label arrayFirst = e.newLabel();
+  Encoder::Label arrayJoin = e.newLabel();
+  Encoder::Label mapLoop = e.newLabel();
+  Encoder::Label mapFirst = e.newLabel();
+  Encoder::Label mapJoin = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  Encoder::Label bad = e.newLabel();
+
+  e.bind(rt.repr);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);  // x19: the tag, x20: the payload
+  e.stpPre(21, 22, 31, -2);  // x21: the depth, x22: the accumulator
+  e.stpPre(23, 24, 31, -2);  // x23: the items/entries, x24: the length
+  e.stpPre(25, 26, 31, -2);  // x25: the index, x26: the entry stride
+  e.subImm(31, 31, 64);      // the number buffer
+  e.movReg(19, 0);
+  e.movReg(20, 1);
+  e.movReg(21, 2);
+  e.cmpImm(21, 8);
+  e.bCond(Encoder::Gt, depthLimit);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagStr));
+  e.bCond(Encoder::Eq, isStr);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Eq, isInt);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagBool));
+  e.bCond(Encoder::Eq, isBool);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagNil));
+  e.bCond(Encoder::Eq, isNil);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagFloat));
+  e.bCond(Encoder::Eq, isNumber);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagDouble));
+  e.bCond(Encoder::Eq, isNumber);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagFunc));
+  e.bCond(Encoder::Eq, isFunc);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagPtr));
+  e.bCond(Encoder::Eq, isPtr);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagArray));
+  e.bCond(Encoder::Eq, isArray);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagMap));
+  e.bCond(Encoder::Eq, isMap);
+  e.b(bad);
+
+  e.bind(depthLimit);
+  e.adr(0, texts.ellipsis);
+  e.b(done);
+
+  e.bind(isStr);
+  e.movReg(0, 20);
+  e.bl(rt.quoteStr);
+  e.b(done);
+
+  e.bind(isInt);
+  e.movReg(0, 20);
+  e.bl(rt.intStr);
+  e.b(done);
+
+  e.bind(isBool);
+  e.cbz(20, boolFalse);
+  e.adr(0, texts.trueText);
+  e.b(done);
+  e.bind(boolFalse);
+  e.adr(0, texts.falseText);
+  e.b(done);
+
+  e.bind(isNil);
+  e.adr(0, texts.nilText);
+  e.b(done);
+
+  e.bind(isNumber);
+  e.addImm(2, 31, 0);
+  e.movReg(0, 19);
+  e.movReg(1, 20);
+  e.bl(rt.formatDouble);
+  e.movReg(1, 0);
+  e.addImm(0, 31, 0);
+  e.bl(rt.strFromBuf);
+  e.b(done);
+
+  // A closure carries its display text at `+24`; one built without it is `<fn>`.
+  e.bind(isFunc);
+  e.ldrUoff(9, 20, 24);
+  e.cbz(9, funcPlain);
+  e.movReg(0, 9);
+  e.b(done);
+  e.bind(funcPlain);
+  e.adr(0, texts.fnText);
+  e.b(done);
+
+  // A `cstring` is quoted like a string; any other handle is the `<ptr>`
+  // literal, exactly as `print` writes one.
+  e.bind(isPtr);
+  e.ldrUoff(9, 20, static_cast<std::uint32_t>(kAotPtrKindOffset));
+  e.cmpImm(9, static_cast<std::uint32_t>(AotPtrKind::CString));
+  e.bCond(Encoder::Ne, plainPtr);
+  e.ldrUoff(1, 20, static_cast<std::uint32_t>(kAotPtrLengthOffset));
+  e.subImm(1, 1, 1);  // the terminator is not part of the text
+  e.ldrUoff(0, 20, static_cast<std::uint32_t>(kAotPtrDataOffset));
+  e.bl(rt.strFromBuf);
+  e.bl(rt.quoteStr);
+  e.b(done);
+  e.bind(plainPtr);
+  e.adr(0, texts.ptr);
+  e.b(done);
+
+  // An array renders `[a, b]`: each item recurses one level deeper and the
+  // pieces are joined with `concat`, the string helper the runtime already has.
+  e.bind(isArray);
+  e.adr(22, texts.open);
+  e.ldrUoff(23, 20, static_cast<std::uint32_t>(kAotArrayItemsOffset));
+  e.ldrUoff(24, 20, static_cast<std::uint32_t>(kAotArrayLengthOffset));
+  e.movz(25, 0);
+  e.bind(arrayLoop);
+  e.cmpReg(25, 24);
+  e.bCond(Encoder::Ge, arrayJoin);
+  e.cbz(25, arrayFirst);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.adr(3, texts.separator);
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.bind(arrayFirst);
+  e.lslImm(9, 25, 4);
+  e.addReg(9, 23, 9);
+  e.ldrUoff(0, 9, 0);
+  e.ldrUoff(1, 9, 8);
+  e.addImm(2, 21, 1);
+  e.bl(rt.repr);
+  e.movReg(3, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.addImm(25, 25, 1);
+  e.b(arrayLoop);
+  e.bind(arrayJoin);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.adr(3, texts.close);
+  e.bl(rt.concat);
+  e.movReg(0, 1);
+  e.b(done);
+
+  // A map renders `{k: v}` over the entries in insertion order, with the key the
+  // program wrote rather than the canonical form a lookup uses.
+  e.bind(isMap);
+  e.adr(22, texts.mapOpen);
+  e.ldrUoff(23, 20, static_cast<std::uint32_t>(kAotMapEntriesOffset));
+  e.ldrUoff(24, 20, static_cast<std::uint32_t>(kAotMapLengthOffset));
+  e.movImm64(26, kAotMapEntrySize);
+  e.movz(25, 0);
+  e.bind(mapLoop);
+  e.cmpReg(25, 24);
+  e.bCond(Encoder::Ge, mapJoin);
+  e.cbz(25, mapFirst);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.adr(3, texts.separator);
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.bind(mapFirst);
+  e.mul(9, 25, 26);
+  e.addReg(9, 23, 9);
+  e.movReg(27, 9);  // the entry, kept across the two renders
+  // The arm64 map stores the canonical key only, and a string key's canonical
+  // form is the text itself, so the entry's key *is* the string to quote.
+  e.ldrUoff(0, 27, static_cast<std::uint32_t>(kAotMapEntryKeyOffset));
+  e.bl(rt.quoteStr);
+  e.movReg(3, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.adr(3, texts.colon);
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.ldrUoff(0, 27, static_cast<std::uint32_t>(kAotMapEntryValueOffset));
+  e.ldrUoff(1, 27, static_cast<std::uint32_t>(kAotMapEntryValuePayloadOffset));
+  e.addImm(2, 21, 1);
+  e.bl(rt.repr);
+  e.movReg(3, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.addImm(25, 25, 1);
+  e.b(mapLoop);
+  e.bind(mapJoin);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.adr(3, texts.mapClose);
+  e.bl(rt.concat);
+  e.movReg(0, 1);
+
+  e.bind(done);
+  e.addImm(31, 31, 64);
+  e.ldpPost(25, 26, 31, 2);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+
+  e.bind(bad);
+  emitFailCall(e, rt.fail, rt.printBad);
+  return 0;
+}
+
 void collectGlobalsWalk(const Bytecode& proto, GlobalPlan& plan) {
   const auto slotFor = [&](const std::string& name) {
     const auto it = plan.slot.find(name);
@@ -7501,6 +7999,10 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.mapSet = e.newLabel();
   rt.strEq = e.newLabel();
   rt.concat = e.newLabel();
+  rt.repr = e.newLabel();
+  rt.intStr = e.newLabel();
+  rt.quoteStr = e.newLabel();
+  rt.strFromBuf = e.newLabel();
   rt.utf8Length = e.newLabel();
   rt.stringIndex = e.newLabel();
   rt.stringStep = e.newLabel();
@@ -7663,6 +8165,29 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   emitStringLines(e, rt, rt.strLines);
   emitStringSplit(e, rt, rt.strSplit);
 
+  // Container rendering: `print` and `str` of an array or a map answer the
+  // whole text as one `AotString`, so both share `oskel_repr`. A string inside
+  // a container is quoted, which is what separates the display form `print`
+  // writes for a bare string from the `repr` form a container shows.
+  ReprTexts reprTexts;
+  reprTexts.open = addString(e, blobs, "[");
+  reprTexts.close = addString(e, blobs, "]");
+  reprTexts.mapOpen = addString(e, blobs, "{");
+  reprTexts.mapClose = addString(e, blobs, "}");
+  reprTexts.separator = addString(e, blobs, ", ");
+  reprTexts.colon = addString(e, blobs, ": ");
+  reprTexts.ellipsis = addString(e, blobs, "...");
+  reprTexts.ptr = addString(e, blobs, "<ptr>");
+  reprTexts.trueText = addString(e, blobs, "true");
+  reprTexts.falseText = addString(e, blobs, "false");
+  reprTexts.nilText = addString(e, blobs, "nil");
+  reprTexts.fnText = addString(e, blobs, "<fn>");
+  const Encoder::Label hexDigits = addString(e, blobs, "0123456789abcdef");
+  const std::size_t strFromBufMalloc = emitStrFromBuf(e, rt.strFromBuf);
+  emitIntStr(e, rt.intStr, rt.strFromBuf);
+  const std::size_t quoteMalloc = emitQuoteStr(e, rt.quoteStr, hexDigits);
+  emitRepr(e, rt, reprTexts);
+
   // `type()`, `len()`, `ord()` and `chr()`: the `Core` builtins a standard
   // module needs before anything else. The type-name table is interned here
   // because `type()` answers the same strings the VM's `typeName()` does. A
@@ -7762,6 +8287,8 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
       ExternalRef{replaceFirstMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{padStartMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{padEndMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{strFromBufMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{quoteMalloc, "malloc", true, RelocKind::Branch26},
   };
   if (usesUpper) externals.push_back(ExternalRef{upperMalloc, "malloc", true, RelocKind::Branch26});
   if (usesLower) externals.push_back(ExternalRef{lowerMalloc, "malloc", true, RelocKind::Branch26});

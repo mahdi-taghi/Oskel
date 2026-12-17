@@ -3224,7 +3224,7 @@ void emitPromotedLoop(CodeGen& cg, const Bytecode& proto, const PromotedLoop& lo
 // reference for this rule: the source is typed, but the backend still proves
 // the value rather than trusting an annotation (`any`, a union and a `nil`
 // initialiser all reach the same slot).
-enum class SlotTy : std::uint8_t { Unknown, Int, Other };
+enum class SlotTy : std::uint8_t { Unknown, Int, Range, Other };
 
 SlotTy joinTy(SlotTy a, SlotTy b) {
   if (a == b) return a;
@@ -3328,6 +3328,33 @@ std::vector<std::vector<SlotTy>> slotTypes(const Bytecode& proto,
           proven = name.isStr() && intGlobals.proven->count(name.asStr()) != 0;
         }
         if (in.a >= 0 && in.a < regs) at(out, in.a) = proven ? SlotTy::Int : SlotTy::Other;
+        break;
+      }
+      case OpCode::CALL: {
+        // A range literal is a call of the `$range` builtin (`compileRange`),
+        // and a `for-in` over one is the shape whose header the backend can
+        // normalize once. The callee is the last write to `R[a]` before the
+        // call, so the recognition is exact as long as the scan stops at a
+        // block boundary: a branch or a return in between leaves the callee
+        // unknown rather than guessing.
+        bool isRange = false;
+        if (in.a >= 0 && in.a < regs) {
+          for (std::size_t k = i; k-- > 0;) {
+            const Instruction& prev = proto.code[k];
+            if (prev.op == OpCode::JMP || prev.op == OpCode::JMP_IF_FALSE ||
+                prev.op == OpCode::JMP_IF_TRUE || prev.op == OpCode::RETURN ||
+                prev.op == OpCode::HALT) {
+              break;
+            }
+            if (!instrWritesReg(prev, in.a)) continue;
+            isRange = prev.op == OpCode::GETGLOBAL && prev.a == in.a && prev.b >= 0 &&
+                      prev.b < static_cast<int>(proto.constants.size()) &&
+                      proto.constants[static_cast<std::size_t>(prev.b)].isStr() &&
+                      proto.constants[static_cast<std::size_t>(prev.b)].asStr() == "$range";
+            break;
+          }
+        }
+        if (in.a >= 0 && in.a < regs) at(out, in.a) = isRange ? SlotTy::Range : SlotTy::Other;
         break;
       }
       default: {
@@ -4286,6 +4313,56 @@ FoldedOperand foldedOperand(const FoldedOperand& folded, int reg) {
 // emission leaves the pair alone (`keepsCarryPair`) and does not rewrite the
 // slot, and a jump target ignores it, because control can reach that address
 // with anything in the registers.
+
+// PHASE 14.20: a range `for-in` normalizes its header once, into the flag slot
+// the loop's own `JMP_IF_TRUE` would read. The tag word holds
+// `kRangeModeBase + step` -- 100 or 102, above every `AotTag`, which is how a
+// normalized loop is told from one that has not run its first turn -- and the
+// payload the last value the loop must visit. The flag itself is then never
+// written on the fast path, because that path jumps over the branch that reads
+// it: `e` is a compiler temporary, and `iterFlagBranch` is what proves it.
+constexpr std::int32_t kRangeModeBase = 101;
+constexpr std::int32_t kRangeModeFloor = 14;  // above every `AotTag`
+
+constexpr std::size_t kNoIterFlag = static_cast<std::size_t>(-1);
+
+// `instrWritesReg` leaves `ITER` to its default because no analysis needed its
+// three outputs; the range fast path does, and a nested `for-in` that reuses
+// the flag slot is exactly what it must not miss.
+bool iterWritesFlag(const Instruction& in, int flag) {
+  if (in.op == OpCode::ITER) return in.a == flag || in.c == flag || in.e == flag;
+  return instrWritesReg(in, flag);
+}
+
+// The `JMP_IF_TRUE` that tests an `ITER`'s flag, when the loop is the plain
+// shape the range fast path can jump over: the branch is the next instruction,
+// it tests this `ITER`'s flag, the loop's back edge returns to this `ITER`, and
+// nothing between the two reads or rewrites the flag slot. Returns the branch's
+// index, or `kNoIterFlag` for any other shape -- which keeps the code the
+// lowering emitted before this phase.
+std::size_t iterFlagBranch(const Bytecode& proto, std::size_t index) {
+  if (index + 2 >= proto.code.size()) return kNoIterFlag;
+  const Instruction& iter = proto.code[index];
+  if (iter.e < 0 || iter.d >= 0) return kNoIterFlag;
+  const Instruction& branch = proto.code[index + 1];
+  if (branch.op != OpCode::JMP_IF_TRUE || branch.a != iter.e || branch.jump < 0) {
+    return kNoIterFlag;
+  }
+  std::size_t end = kNoIterFlag;
+  for (std::size_t k = index + 1; k < proto.code.size(); ++k) {
+    if (proto.code[k].op == OpCode::JMP && proto.code[k].jump == static_cast<int>(index)) {
+      end = k;
+      break;
+    }
+  }
+  if (end == kNoIterFlag) return kNoIterFlag;
+  for (std::size_t k = index + 1; k <= end; ++k) {
+    if (k != index + 1 && instrReadsReg(proto.code[k], iter.e)) return kNoIterFlag;
+    if (iterWritesFlag(proto.code[k], iter.e)) return kNoIterFlag;
+  }
+  return index + 1;
+}
+
 void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecode& proto,
                       CodeGen& cg, const std::vector<CodeGen::Label>& labels,
                       const AotRuntimeHandles& rt, const GlobalSlots& globals,
@@ -5110,6 +5187,54 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
       // value (rsi:rdx, the second `AotValue`) and the value slot's address
       // (rcx, or null when the loop has no value variable); it returns the item
       // in rax:rdx, the flag in r8 and writes the value straight into the slot.
+      // PHASE 14.20: when the iterable's static type is a `Range` and the loop
+      // is the plain shape, the header is normalized on the first turn into the
+      // flag slot and the hot turns neither re-read the iterable nor re-check
+      // its tag: they compare the cursor against the last value the loop visits
+      // and jump straight to the body, or to the exit label of the
+      // `JMP_IF_TRUE` they replace. `slotTypes` proves the `Range` through the
+      // `$range` call a range literal compiles to, and a loop whose iterable is
+      // not proven keeps the code below byte for byte.
+      const bool rangeTyped = index < types.size() && instr.b >= 0 &&
+                              static_cast<std::size_t>(instr.b) < types[index].size() &&
+                              types[index][static_cast<std::size_t>(instr.b)] == SlotTy::Range;
+      const std::size_t flagBranch = rangeTyped ? iterFlagBranch(proto, index) : kNoIterFlag;
+      const bool rangeLoop = flagBranch != kNoIterFlag;
+      CodeGen::Label header = cg.newLabel();
+      if (rangeLoop) {
+        const CodeGen::Label exit = labels[static_cast<std::size_t>(proto.code[flagBranch].jump)];
+        CodeGen::Label hotDescending = cg.newLabel();
+        CodeGen::Label hotStore = cg.newLabel();
+        loadValue(cg, instr.c, X64Reg::R8, X64Reg::R9);
+        cg.cmpImm32(X64Reg::R8, static_cast<std::int32_t>(AotTag::Nil));
+        cg.jcc(Jcc::Eq, header);  // first turn, or a re-entry that reset the cursor
+        cg.cmpImm32(X64Reg::R8, static_cast<std::int32_t>(AotTag::Int));
+        cg.jcc(Jcc::Ne, header);
+        cg.movFromMem(X64Reg::R10, kFileBase, slotOffset(instr.e));
+        cg.cmpImm32(X64Reg::R10, kRangeModeFloor);
+        cg.jcc(Jcc::Lt, header);  // the slot still holds the flag, not a header
+        cg.movFromMem(X64Reg::R11, kFileBase, slotOffset(instr.e) + kSlotPayload);
+        cg.subRegImm32(X64Reg::R10, kRangeModeBase);  // the step, +1 or -1
+        cg.testReg(X64Reg::R10);
+        cg.jcc(Jcc::Lt, hotDescending);
+        cg.cmpReg(X64Reg::R9, X64Reg::R11);
+        cg.jcc(Jcc::Gt, exit);  // ascending: past the last value
+        cg.movReg(X64Reg::R11, X64Reg::R9);
+        cg.addImm32(X64Reg::R11, 1);
+        cg.jmp(hotStore);
+        cg.bind(hotDescending);
+        cg.cmpReg(X64Reg::R9, X64Reg::R11);
+        cg.jcc(Jcc::Lt, exit);  // descending: past the last value
+        cg.movReg(X64Reg::R11, X64Reg::R9);
+        cg.subRegImm32(X64Reg::R11, 1);
+        cg.bind(hotStore);
+        cg.movImm(kTmpTag, static_cast<std::int64_t>(AotTag::Int));
+        storeValue(cg, instr.a, kTmpTag, X64Reg::R9);
+        cg.movImm(kTmpTag, static_cast<std::int64_t>(AotTag::Int));
+        storeValue(cg, instr.c, kTmpTag, X64Reg::R11);
+        cg.jmp(labels[index + 2]);
+        cg.bind(header);
+      }
       loadValue(cg, instr.b, X64Reg::Rsi, X64Reg::Rdx);
       // PHASE 14.7: a `for-in` over an array walks it by index inline. The tag
       // check is one compare per turn and removes the helper call; anything
@@ -5174,7 +5299,53 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
         cg.cmpImm32(X64Reg::Rsi, static_cast<std::int32_t>(AotTag::Range));
         cg.jcc(Jcc::Ne, generic);
         if (instr.d >= 0) cg.jmp(generic);  // a value variable is never a range
-        {
+        if (rangeLoop) {
+          // PHASE 14.20: the first turn normalizes the header and runs the hot
+          // step. The cursor is nil here on a first turn and on every re-entry
+          // (the loop's prologue resets it), so a stale mode word can never be
+          // paired with a cursor from another run. `limit` is the last value
+          // the loop must visit: the bound itself for an inclusive range, and
+          // `end - step` for an exclusive one -- which cannot overflow, because
+          // the exclusive direction always leaves room on the `end` side.
+          CodeGen::Label coldStart = cg.newLabel();
+          CodeGen::Label coldDescending = cg.newLabel();
+          CodeGen::Label coldStep = cg.newLabel();
+          CodeGen::Label coldLimit = cg.newLabel();
+          const CodeGen::Label exit = labels[static_cast<std::size_t>(proto.code[flagBranch].jump)];
+          loadValue(cg, instr.c, X64Reg::R8, X64Reg::R9);
+          cg.cmpImm32(X64Reg::R8, static_cast<std::int32_t>(AotTag::Nil));
+          cg.jcc(Jcc::Eq, coldStart);
+          cg.jmp(generic);  // an int cursor with no normalized header
+          cg.bind(coldStart);
+          cg.movFromMem(X64Reg::R10, X64Reg::Rdx, static_cast<std::int64_t>(kAotRangeStartOffset));
+          cg.movFromMem(X64Reg::R11, X64Reg::Rdx, static_cast<std::int64_t>(kAotRangeEndOffset));
+          cg.movFromMem(X64Reg::R8, X64Reg::Rdx,
+                        static_cast<std::int64_t>(kAotRangeInclusiveOffset));
+          cg.cmpReg(X64Reg::R10, X64Reg::R11);
+          cg.jcc(Jcc::Gt, coldDescending);
+          cg.movImm(X64Reg::R9, 1);
+          cg.jmp(coldStep);
+          cg.bind(coldDescending);
+          cg.movImm(X64Reg::R9, -1);
+          cg.bind(coldStep);
+          cg.testReg(X64Reg::R8);
+          cg.jcc(Jcc::Ne, coldLimit);
+          cg.cmpReg(X64Reg::R10, X64Reg::R11);
+          cg.jcc(Jcc::Eq, exit);  // exclusive and empty: not one turn
+          cg.subReg(X64Reg::R11, X64Reg::R9);
+          cg.bind(coldLimit);
+          cg.movImm(X64Reg::R8, kRangeModeBase);
+          cg.addReg(X64Reg::R8, X64Reg::R9);
+          cg.movToMem(kFileBase, slotOffset(instr.e), X64Reg::R8);
+          cg.movToMem(kFileBase, slotOffset(instr.e) + kSlotPayload, X64Reg::R11);
+          cg.movReg(X64Reg::R11, X64Reg::R10);
+          cg.addReg(X64Reg::R11, X64Reg::R9);
+          cg.movImm(kTmpTag, static_cast<std::int64_t>(AotTag::Int));
+          storeValue(cg, instr.a, kTmpTag, X64Reg::R10);
+          cg.movImm(kTmpTag, static_cast<std::int64_t>(AotTag::Int));
+          storeValue(cg, instr.c, kTmpTag, X64Reg::R11);
+          cg.jmp(labels[index + 2]);
+        } else {
           CodeGen::Label rangeStart = cg.newLabel();
           CodeGen::Label rangeHave = cg.newLabel();
           CodeGen::Label rangeDescending = cg.newLabel();
