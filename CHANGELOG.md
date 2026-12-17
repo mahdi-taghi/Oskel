@@ -1796,8 +1796,8 @@ may change between minor versions.
   `CHANGELOG.md` keeps its historical references. `tools/backlog_numbers.py`
   and CTest `backlog_numbers` now fail on a number both files answer, on a
   number repeated inside one section, and on a `§N #M` reference naming an item
-  neither file has -- which found two dangling `§12 #3` references and one
-  wrong-section reference on the way.
+  neither file has -- which found two dangling `§12 #3` references and three
+  references pointing at the wrong item on the way.
 
 ## [0.7.0] - 2026-12-09
 
