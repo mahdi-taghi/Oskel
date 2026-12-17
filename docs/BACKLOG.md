@@ -323,26 +323,30 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     still rejects the arm64 object. `oskelc.parity_arm64` and
     `oskel.build_rejects_arm64_freestanding` run on every host;
     `oskel.build_arm64` and `oskel.build_arm64_own` execute the image on an
-    arm64 macOS runner, over `tests/native_build_arm64.oskl`. Still open: the
-    rest of the `Core` builtin catalogue (the runtime seeds `print`, `str`,
-    `$str`, `$slice`, `type`, `len`, `ord`, `chr` and the string methods --
-    `abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
-    `$range` and `$nonNull` are still missing), `len()` over a range, the
-    source-position tracking the x86-64 image carries, and the AAPCS64
-    `extern "C"` thunk. That last one is a subsystem, not a switch:
-    `collectExternThunks` classifies for System V (6 GPR / 8 SSE) and Win64
-    (4/4, by argument position), while AAPCS64 needs 8 GPR and 8 SIMD, the HFA
-    rule (1-4 floats travel in v0-v3), a 16-byte-or-smaller non-HFA struct in
-    x0/x1 and a larger one through memory or a hidden x8 `sret`; a callback
-    needs executable memory at run time, which on arm64 macOS is
-    `mmap(MAP_JIT)` plus `pthread_jit_write_protect_np` (W^X), and
-    `lowerArm64Program` must seed each used symbol's global slot with the
-    thunk's closure the way it seeds the builtins. Until it lands a used
-    `extern "C"` symbol keeps its clean failure (`undefined variable 'X'`),
-    never a mis-compiled call. Unblocked by: an AAPCS64 classification in (or
-    beside) `collectExternThunks`, `emitArm64ExternThunk`, the JIT page helper,
-    and a fixture whose scalar shapes run on the emulator while the callback
-    and struct shapes run on the arm64 runner.
+    arm64 macOS runner, over `tests/native_build_arm64.oskl`. Ranges landed: the
+    runtime seeds `$range` and `range()`, `for-in` walks one in either
+    direction, `len()`/`length` answer the saturated distance and
+    `print`/`str`/`repr` render `1..3`/`1..=3` through one helper, with `==`
+    structural. The AAPCS64 `extern "C"` thunk landed too (`emitArm64ExternThunk`):
+    the integer and pointer parameters take x0-x7 in declaration order, the
+    floating ones v0-v7, every argument is staged into the frame before the ABI
+    registers are loaded, and the result is boxed per return class, with a
+    struct by value, a callback and a C variadic refused *by name* when the
+    program reads the declaration. The error surface landed as well:
+    `error(message[, code])` (the 16-byte `AotError`), `isError`/`$isError`,
+    `$nonNull` (`a!!`), `assert`, `panic` (exit 70, the VM's text), `repr`, and
+    `print`/`str`/`repr` rendering plus the `.message`/`.code` members. Still
+    open: the rest of the `Core` builtin catalogue (the runtime seeds `print`,
+    `str`, `$str`, `$slice`, `type`, `len`, `ord`, `chr`, `range`, `repr`,
+    `error`, `isError`, `assert`, `panic` and the string methods; the numeric
+    conversions `int`/`double`/`float`/`bool` and the bit casts are still
+    missing), non-string map keys, the source-position tracking the x86-64
+    image carries, and the callback / struct-by-value / C-variadic half of the
+    extern thunk. A callback needs executable memory at run time, which on
+    arm64 macOS is `mmap(MAP_JIT)` plus `pthread_jit_write_protect_np` (W^X).
+    Until those land a used name keeps its clean failure (exit 65, or
+    `undefined variable 'X'` for an unseeded builtin), never a mis-compiled
+    call.
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
