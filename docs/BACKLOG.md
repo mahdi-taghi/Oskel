@@ -323,26 +323,33 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     still rejects the arm64 object. `oskelc.parity_arm64` and
     `oskel.build_rejects_arm64_freestanding` run on every host;
     `oskel.build_arm64` and `oskel.build_arm64_own` execute the image on an
-    arm64 macOS runner, over `tests/native_build_arm64.oskl`.
-    The `extern "C"` thunk is AAPCS64: the integer and pointer parameters take
-    x0-x7 in declaration order, the floating ones v0-v7, and the call is one
-    `bl` to the symbol. Every argument is staged into the frame first and the
-    ABI registers are loaded last, because marshalling a string argument calls
-    `malloc` and a copy that clobbered a register already loaded would be a
-    mis-compile. The result is boxed per return class -- `int`/`bool`
-    normalized to their declared width, `double`/`float` as
-    binary64/binary32, `cstring` as an `AotPtr` of kind `CString` that owns its
-    bytes and their terminator (NULL is `nil`), `ptr` as a `Void` handle -- so
-    `type()` reports `cstring`/`ptr`, `print`/`str` render the text and `==`
-    compares identity, which is what the VM answers. A struct by value, a
-    callback and a C variadic are refused *by name* when the program reads the
-    declaration; an unused one stays harmless.
-    The numeric half of `std.math` is bound too: `sqrt` (`fsqrt`),
+    arm64 macOS runner, over `tests/native_build_arm64.oskl`. Ranges landed: the
+    runtime seeds `$range` and `range()`, `for-in` walks one in either
+    direction, `len()`/`length` answer the saturated distance and
+    `print`/`str`/`repr` render `1..3`/`1..=3` through one helper, with `==`
+    structural. The error surface landed too: `error(message[, code])` (the
+    16-byte `AotError`), `isError`/`$isError`, `$nonNull` (`a!!`), `assert`,
+    `panic` (exit 70, the VM's text), `repr`, and the `.message`/`.code`
+    members. The AAPCS64 `extern "C"` thunk landed as well
+    (`emitArm64ExternThunk`): the integer and pointer parameters take x0-x7 in
+    declaration order, the floating ones v0-v7, and the call is one `bl` to the
+    symbol. Every argument is staged into the frame first and the ABI registers
+    are loaded last, because marshalling a string argument calls `malloc` and a
+    copy that clobbered a register already loaded would be a mis-compile. The
+    result is boxed per return class -- `int`/`bool` normalized to their
+    declared width, `double`/`float` as binary64/binary32, `cstring` as an
+    `AotPtr` of kind `CString` that owns its bytes and their terminator (NULL is
+    `nil`), `ptr` as a `Void` handle -- so `type()` reports `cstring`/`ptr`,
+    `print`/`str` render the text and `==` compares identity, which is what the
+    VM answers. A struct by value, a callback and a C variadic are refused *by
+    name* when the program reads the declaration; an unused one stays harmless.
+    The numeric conversions are lowered (`int`, `float`, `bool`, `isError`), and
+    `int`/`float` follow the VM's own parse of a string rather than the C
+    library's. The numeric half of `std.math` is bound too: `sqrt` (`fsqrt`),
     `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, an `int` argument
     answered unchanged), the six libSystem calls (`pow`, `log`, `exp`, `sin`,
-    `cos`, `tan`), `double()` over `int`/`bool`/`float`/`double`/`string` and
-    `panic()`/`panic(value)`, so `abs`, `min`, `max`, `clamp`, `sign`, `log2`,
-    `log10`, `hypot`, `lerp`, `approxEqual`, `isNaN`, `isFinite`,
+    `cos`, `tan`) and `double()`, so `abs`, `min`, `max`, `clamp`, `sign`,
+    `log2`, `log10`, `hypot`, `lerp`, `approxEqual`, `isNaN`, `isFinite`,
     `isInfinite`, `roundTo`, `gcd` and `lcm` -- ordinary functions in
     `std/math.oskl` over those names -- now run in an arm64 image.
     `double(string)` trims the text into a dynamically sized stack buffer and
@@ -350,19 +357,15 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     land on the terminator); `inf`/`infinity`/`nan` are accepted in any case
     and with a sign, and an infinity the text did not spell is the VM's
     `(use inf, -inf or nan)` error.
-    `print`/`str` of an array or a map answers the whole text as one
-    `AotString` from `oskel_repr`, shared by the two: a string is quoted inside
-    a container and bare at the top level, and a value past depth 8 renders
-    `...`. The pieces are joined with `oskel_concat`, so a large container is
-    quadratic until the backend grows a string builder -- do not point a
-    `join`-shaped workload at an arm64 image yet.
-    Still open: the rest of the `Core` builtin catalogue (`int`/`double`/
-    `float`/`bool` as conversions, `repr`, `isError`, `error`/`assert` and
-    `$nonNull`), `len()` and iteration over a range (its `$range` literal
-    helper and the `range` constructor are bound, so `type(1..3)` answers
-    `range`, but nothing consumes the value yet), non-string map keys (item
-    50), the bound-method surface beyond the inlined string fast path (item
-    56), the source-position tracking the x86-64 image carries, the
+    `print`/`str` of an array or a map answers the whole text as one `AotString`
+    from `oskel_repr`, shared by the two: a string is quoted inside a container
+    and bare at the top level, and a value past depth 8 renders `...`. The
+    pieces are joined with `oskel_concat`, so a large container is quadratic
+    until the backend grows a string builder -- do not point a `join`-shaped
+    workload at an arm64 image yet. Still open: the bit-cast builtins
+    (`doubleBits`/`bitsDouble`/`floatBits`/`bitsFloat`), non-string map keys
+    (item 50), the bound-method surface beyond the inlined string fast path
+    (item 56), the source-position tracking the x86-64 image carries, the
     struct/callback/variadic half of the extern thunk (HFA, a small non-HFA
     struct in x0/x1, a larger one through memory or a hidden x8 `sret`, and
     `mmap(MAP_JIT)` plus `pthread_jit_write_protect_np` for a callback's
@@ -1199,8 +1202,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    a descendant has focus); image fitting (`fill`, `contain`, `cover`) and the
    dirty-region redraw are done. See `docs/sdl.md` and `docs/ui.md`.
 
-   What is left, named rather than assumed: a `Table`'s sorting and editing
-   read `rows` directly so they need the array form, `Select`'s search is a
+   What is left, named rather than assumed: `Select`'s search is a
    case-insensitive substring with no fuzzy or regular-expression form, and
    `Slider` is integer-only (`DoubleSlider` is the floating-point widget).
    `TreeView` is no longer on this list: it counts the expanded rows and
