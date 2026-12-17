@@ -313,6 +313,34 @@ static void testExecution() {
            "[[[[[[[[[...]]]]]]]]]\n"
            "[\"a\", \"b\", \"\", \"c\"]\n",
            "the container image matches the VM");
+
+  // A range: construction (`..`, `..=`, `range`), the rendering, `len`/`length`,
+  // the structural equality and iteration in both directions, inclusive or not,
+  // all as the VM answers them.
+  const arm64::Arm64Image rangeImage = arm64::lowerArm64Program(compileSource(kRangeSource));
+  runImage(linkProgram(rangeImage),
+           "1..3 1..=3 5..1\n"
+           "3 2 3\n"
+           "0..3 2..5\n"
+           "true false 2..=4 range\n"
+           "10\n"
+           "0\n1\n2\n3\n"
+           "5\n4\n3\n2\n1\n"
+           "3\n2\n1\n0\n",
+           "the range image matches the VM");
+
+  // The failure paths: `panic` renders its argument (a string's bytes, an
+  // error value's message), `assert` names its own message, and `!!` reports
+  // the VM's sentence -- each through `oskel_fail` with exit 70.
+  runImageFailure(linkProgram(arm64::lowerArm64Program(compileSource(kPanicSource))), 70, "boom",
+                  "panic reports its argument");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(compileSource(kPanicErrorSource))), 70,
+                  "deep", "panic reports an error value's message");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(compileSource(kAssertSource))), 70, "nope",
+                  "assert reports its message");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(compileSource(kNonNullSource))), 70,
+                  "unexpected nil (non-null assertion '!!' failed)",
+                  "the non-null assertion reports the VM's sentence");
 }
 #endif
 
@@ -352,6 +380,27 @@ static const char* const kContainerSource =
     "print([\"q\\\"uote\", \"tab\\there\"]);\n"
     "print([[[[[[[[[[1]]]]]]]]]]);\n"
     "print(\"a,b,,c\".split(\",\"));\n";
+
+// The failure fixtures: each program raises on its first statement, so the
+// expected text is the one `oskel_fail` writes.
+static const char* const kPanicSource = "panic(\"boom\");\n";
+static const char* const kPanicErrorSource = "panic(error(\"deep\", 7));\n";
+static const char* const kAssertSource = "assert(false, \"nope\");\n";
+static const char* const kNonNullSource = "let x = nil;\nprint(x!!);\n";
+
+// The range fixture: construction, rendering, `len`/`length`, the structural
+// equality and iteration in both directions.
+static const char* const kRangeSource =
+    "print(1..3, 1..=3, 5..1);\n"
+    "print(len(1..=3), len(1..3), (1..=3).length);\n"
+    "print(range(3), range(2, 5));\n"
+    "print(1..3 == 1..3, 1..3 == 1..=3, str(2..=4), type(1..2));\n"
+    "var total = 0;\n"
+    "for i in 0..5 { total = total + i; }\n"
+    "print(total);\n"
+    "for i in 0..=3 { print(i); }\n"
+    "for i in 5..0 { print(i); }\n"
+    "for i in 3..=0 { print(i); }\n";
 
 static std::string cStringAt(const std::vector<std::uint8_t>& b, std::size_t off) {
   std::string s;
