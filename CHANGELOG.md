@@ -1800,6 +1800,23 @@ may change between minor versions.
   binary and `"map"` on the VM. The clone now drops both, which is what makes
   `tests/native_build_field_ic.oskl`'s clone case agree with the VM.
 
+### Changed
+- **The backlog's `§N #M` numbering is unambiguous.** `docs/BACKLOG.md` still
+  answers 27, 28, 42, 43, 50 and 51 and the closed index used the same six for
+  the stored callback, the callback struct return, the register file, the
+  thread-handle value, `std.zstd` and the PostgreSQL driver, so a reference was
+  ambiguous; §20 collided on 19 and carried two items numbered 18 and two
+  numbered 32. The closed side moved to §6 57-63 and §20 51-53 (56 went to an
+  active item that landed while the sweep was in review), every reference
+  that meant a closed item was repointed (`AGENTS.md`, `DEVELOPMENT.md`,
+  `docs/`, the source comments and the fixtures) and the hundred-odd
+  `BACKLOG item 43` markers, which mean the signature rule, were left alone.
+  `CHANGELOG.md` keeps its historical references. `tools/backlog_numbers.py`
+  and CTest `backlog_numbers` now fail on a number both files answer, on a
+  number repeated inside one section, and on a `§N #M` reference naming an item
+  neither file has -- which found two dangling `§12 #3` references and three
+  references pointing at the wrong item on the way.
+
 ## [0.7.0] - 2026-12-09
 
 ### Fixed
