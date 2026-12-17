@@ -876,6 +876,17 @@ exit-65 refusal rather than an incomplete image.
   class name there too. `type()` reads the same table (the compare/branch chain
   must jump over each entry, or every tag answers the first name), `len()`
   names the value's type, and `ord()`/`chr()` carry the same tail.
+- The numeric half of `std.math` is bound: `sqrt` (`fsqrt`, exactly rounded),
+  `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, with an `int` argument
+  answered unchanged rather than converted), the six libSystem calls (`pow`,
+  `log`, `exp`, `sin`, `cos`, `tan`), `double()` over `int`, `bool`, `float`,
+  `double` and `string`, and `panic()`/`panic(value)`. `double(string)` trims
+  the text into a dynamically sized stack buffer, calls `strtod` and requires
+  the whole trimmed text to be consumed; `inf`/`infinity`/`nan` are accepted in
+  any case and with a sign, and an infinity the text did not spell is the VM's
+  `(use inf, -inf or nan)` error. The buffer's `add sp, sp, xN` is the
+  extended-register form of `add`: in the shifted form register 31 is `XZR`,
+  never `sp`.
 - Every lowered function is recorded (`Arm64Image::functions`) and becomes a
   local `__text` symbol plus a `__LD,__compact_unwind` entry, so the executable
   carries `LC_FUNCTION_STARTS` and `__TEXT,__unwind_info`. The prologue is the
@@ -898,18 +909,20 @@ exit-65 refusal rather than an incomplete image.
   `strtoll`/`strtod`. The failure texts are the VM's word for word
   (`cannot convert '<text>' to int`, `float is out of the integer range`,
   `cannot convert '1e300' to float (out of range)`), which
-  `arm64_runtime_test` pins through `runImageFailure`.
+  `arm64_runtime_test` pins through `runImageFailure`. The numeric half of
+  `std.math` is bound too (`sqrt`, `floor`/`ceil`/`round`, the six libSystem
+  transcendentals, `double()` and `panic()`), so the module's ordinary
+  functions -- `abs`, `min`, `max` and the rest -- run in an arm64 image.
 - **Still missing:** the rest of the `Core` builtin catalogue the runtime seeds
-  (`double`, the transcendentals and `floor`/`ceil`/`round` that `std.math`
-  calls, `repr`, `panic`/`error`/`assert`, `$range`, `$nonNull`, `len()` over
-  a range -- `abs`, `min` and `max` are `std.math` functions, not builtins, so
-  they follow once those land), non-string map keys, the source-position
-  tracking the x86-64 image carries, the AAPCS64 extern thunk (callbacks and
-  struct-by-value) and the `-r` relocatable merge. A shape the lowering cannot
-  handle throws instead of emitting a wrong image; an argument of the wrong
-  type now quotes the VM's wording, and the type-name table is emitted only
-  when a program reaches it (`type()`/`len()`/`ord()`/`chr()` or a string
-  method that checks its argument).
+  (`repr`, `error`/`assert`, `$range`, `$nonNull`, `len()` over a range, which
+  is dead work until `$range` lands because no arm64 program can build a range
+  value today), non-string map keys, the source-position tracking the x86-64
+  image carries, the struct/callback/variadic half of the AAPCS64 extern thunk
+  and the `-r` relocatable merge. A shape the lowering cannot handle throws
+  instead of emitting a wrong image; an argument of the wrong type now quotes
+  the VM's wording, and the type-name table is emitted only when a program
+  reaches it (`type()`/`len()`/`ord()`/`chr()` or a string method that checks
+  its argument).
 
 The plan is [`phase10-arm64-design.md`](phase10-arm64-design.md); the live gap
 list is the ARM64 paragraph of [`BACKLOG.md`](BACKLOG.md) §6 item 30, with the

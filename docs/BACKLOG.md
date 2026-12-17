@@ -337,24 +337,35 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     compares identity, which is what the VM answers. A struct by value, a
     callback and a C variadic are refused *by name* when the program reads the
     declaration; an unused one stays harmless.
+    The numeric half of `std.math` is bound too: `sqrt` (`fsqrt`),
+    `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, an `int` argument
+    answered unchanged), the six libSystem calls (`pow`, `log`, `exp`, `sin`,
+    `cos`, `tan`), `double()` over `int`/`bool`/`float`/`double`/`string` and
+    `panic()`/`panic(value)`, so `abs`, `min`, `max`, `clamp`, `sign`, `log2`,
+    `log10`, `hypot`, `lerp`, `approxEqual`, `isNaN`, `isFinite`,
+    `isInfinite`, `roundTo`, `gcd` and `lcm` -- ordinary functions in
+    `std/math.oskl` over those names -- now run in an arm64 image.
+    `double(string)` trims the text into a dynamically sized stack buffer and
+    requires the whole trimmed text to be consumed (`strtod`'s end pointer must
+    land on the terminator); `inf`/`infinity`/`nan` are accepted in any case
+    and with a sign, and an infinity the text did not spell is the VM's
+    `(use inf, -inf or nan)` error.
     `print`/`str` of an array or a map answers the whole text as one
     `AotString` from `oskel_repr`, shared by the two: a string is quoted inside
     a container and bare at the top level, and a value past depth 8 renders
     `...`. The pieces are joined with `oskel_concat`, so a large container is
     quadratic until the backend grows a string builder -- do not point a
     `join`-shaped workload at an arm64 image yet.
-    Still open: the rest of the `Core` builtin catalogue (`int`, `double`,
-    `float`, `bool`, the transcendentals and `floor`/`ceil`/`round` that
-    `std.math` calls, `repr`, `isError`, `panic`/`error`/`assert`, `$range` and
-    `$nonNull`; `abs`, `min` and `max` are ordinary functions in
-    `std/math.oskl`, so they start working when the builtins they call do),
-    `len()` over a range, non-string map keys (item 50), the bound-method
-    surface beyond the inlined string fast path (item 56), the source-position
-    tracking the x86-64 image carries, the struct/callback/variadic half of the
-    extern thunk (HFA, a small non-HFA struct in x0/x1, a larger one through
-    memory or a hidden x8 `sret`, and `mmap(MAP_JIT)` plus
-    `pthread_jit_write_protect_np` for a callback's executable page), and the
-    `-r` relocatable merge with the arm64 library block (item 28).
+    Still open: the rest of the `Core` builtin catalogue (`int`/`double`/
+    `float`/`bool` as conversions, `repr`, `isError`, `error`/`assert`,
+    `$range` and `$nonNull`), `len()` over a range, non-string map keys
+    (item 50), the bound-method surface beyond the inlined string fast path
+    (item 56), the source-position tracking the x86-64 image carries, the
+    struct/callback/variadic half of the extern thunk (HFA, a small non-HFA
+    struct in x0/x1, a larger one through memory or a hidden x8 `sret`, and
+    `mmap(MAP_JIT)` plus `pthread_jit_write_protect_np` for a callback's
+    executable page), and the `-r` relocatable merge with the arm64 library
+    block (item 28).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`

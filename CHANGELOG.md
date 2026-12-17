@@ -10,6 +10,23 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections` gains `TreeMultiMap`.** `TreeMultiMap(less)` stores one
+  value array per key in a `TreeMap`, so its distinct keys stay in comparator
+  order while values under one key keep insertion order. It implements
+  `NavigableMap`, so `floorKey`/`ceilingKey`, `floorEntry`, `rangeEntries` and
+  the `poll*` forms work on the keys; `entries()` follows the map shape
+  (`[key, values]`) and `pairs()` returns the flattened `[key, value]` pairs.
+  `tests/165_std_tree_multimap.oskl` pins the VM, native and WebAssembly
+  output, including a descending comparator.
+- **`std.collections` gains navigation contracts.** `std.collections.contracts`
+  declares the compile-time `NavigableSet` and `NavigableMap` interfaces, and
+  `SortedSet`, `TreeSet`, `SkipListSet`, `SortedMap`, `TreeMap` and
+  `SkipListMap` implement them. The contracts add `floor`, `ceiling`, `lower`,
+  `higher`, `pollFirst`/`pollLast` and the inclusive `range` for sets, plus the
+  key/entry forms and `rangeEntries` for maps; an interface emits no runtime
+  table entry, so the concrete class still owns `type(instance)` and the
+  add/put surface. `tests/164_std_navigable.oskl` pins the VM, native and
+  WebAssembly output, including a descending comparator.
 - **`std.collections` gains skip lists and the remaining blocking queues.**
   `SkipListSet` and `SkipListMap` keep comparator order in a skip list, so
   search, insertion and removal are `O(log n)` on average; the node level comes
@@ -63,6 +80,24 @@ may change between minor versions.
   `arm64_runtime_test` pins the values and the failure texts on an Apple
   Silicon host, and `tests/native_build_arm64.oskl` (on the x86-64 parity
   list) carries the same shapes.
+- **The arm64 backend lowers `std.math`.** `sqrt` is `fsqrt` (exactly
+  rounded), `floor`/`ceil`/`round` are `frintm`/`frintp`/`frinta` with an `int`
+  argument answered unchanged rather than converted, and `pow`, `log`, `exp`,
+  `sin`, `cos` and `tan` resolve from libSystem. `double()` converts an `int`,
+  a `bool`, a `float` or a `double`, and parses a string by trimming it into a
+  dynamically sized stack buffer, calling `strtod` and requiring the whole
+  trimmed text to be consumed -- `inf`/`infinity`/`nan` in any case and with a
+  sign, and the VM's `(use inf, -inf or nan)` error for an infinity the text
+  did not spell. `panic()`/`panic(value)` raise the value's text, or the word
+  `panic`, over the existing fail helper. With them the Oskel layer in
+  `std/math.oskl` -- `abs`, `min`, `max`, `clamp`, `sign`, `log2`, `log10`,
+  `hypot`, `lerp`, `approxEqual`, `isNaN`, `isFinite`, `isInfinite`, `roundTo`,
+  `gcd`, `lcm` -- runs in an arm64 image, and every failure quotes the VM's
+  wording. The dynamic buffer needed `add sp, sp, xN`, which is the
+  *extended*-register form: the shifted form reads register 31 as `XZR`, so the
+  stack pointer was never reserved until `addSpReg`/`subSpReg`/`addSpToReg`
+  encoded the option field. `arm64_runtime_test` pins the values, the imports
+  and the failure texts.
 - **A builtin owner's members are checked.** `string`, `array`, `range` and
   `error` answer a fixed set of names, so a member read, call or write outside
   it is now a compile error (`type 'string' has no member 'uppr'`, exit 65)
