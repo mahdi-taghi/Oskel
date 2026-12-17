@@ -1,7 +1,7 @@
 // `str`/`repr` render a container in one allocation, so the cost is linear in
 // the rendered size. The module used to append with `concat` per item, which
 // re-copied the whole accumulator every time: 20 000 integers took 7.7 s and
-// 40 000 ran it out of memory (BACKLOG §6 item 50).
+// 40 000 ran it out of memory (BACKLOG §6 item 62).
 //
 // A quadratic renderer fails here by running out of memory, not by being slow,
 // so the sizes are the largest the three engines handle quickly.
