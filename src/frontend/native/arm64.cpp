@@ -168,6 +168,13 @@ void Encoder::addReg(int rd, int rn, int rm) {
        (static_cast<std::uint32_t>(rn) << 5) | static_cast<std::uint32_t>(rd));
 }
 
+void Encoder::addSpReg(int rm) {
+  requireReg(rm);
+  // `add sp, sp, x<rm>`: the extended-register form (option 011), the only one
+  // that names SP, with Rd = Rn = 31.
+  emit(0x8B206000u | (static_cast<std::uint32_t>(rm) << 16) | (31u << 5) | 31u);
+}
+
 void Encoder::subReg(int rd, int rn, int rm) {
   requireReg(rd);
   requireReg(rn);

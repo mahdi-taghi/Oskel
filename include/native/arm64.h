@@ -69,6 +69,7 @@ class Encoder {
   void addImm(int rd, int rn, std::uint32_t imm, bool shift12 = false);
   void subImm(int rd, int rn, std::uint32_t imm, bool shift12 = false);
   void addReg(int rd, int rn, int rm);
+  void addSpReg(int rm);  // add sp, sp, x<rm>
   void subReg(int rd, int rn, int rm);
   void andReg(int rd, int rn, int rm);
   void orrReg(int rd, int rn, int rm);

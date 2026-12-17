@@ -888,14 +888,24 @@ exit-65 refusal rather than an incomplete image.
   the host C compiler (`-arch arm64`) or `--linker own`. The mode is
   hosted-only, and an `export fn` is refused with the freestanding wording
   until the wrapper exists.
+- The conversions are lowered: `int`, `float`, `bool` and `isError`. The first
+  two are the only builtins whose answer depends on the *text* of a string, so
+  they follow the VM's own parse rather than the C library's: `int` picks the
+  base from the literal prefix (`0x`/`0b`/`0o`, decimal otherwise, never
+  `strtoll`'s base-0 guess), `float` lowercases its copy and keeps a
+  non-finite result only when the text spells `inf`/`infinity`/`nan`, and both
+  trim, copy into a NUL-terminated stack block and parse with
+  `strtoll`/`strtod`. The failure texts are the VM's word for word
+  (`cannot convert '<text>' to int`, `float is out of the integer range`,
+  `cannot convert '1e300' to float (out of range)`), which
+  `arm64_runtime_test` pins through `runImageFailure`.
 - **Still missing:** the rest of the `Core` builtin catalogue the runtime seeds
-  (`int`/`double`/`float`/`bool`, the transcendentals and `floor`/`ceil`/
-  `round` that `std.math` calls, `repr`, `isError`, `panic`/`error`/`assert`,
-  `$range`, `$nonNull`, `len()` over a range -- `abs`, `min` and `max` are
-  `std.math` functions, not builtins, so they follow once those land),
-  non-string map keys, the source-position tracking the x86-64 image carries,
-  the AAPCS64 extern thunk (callbacks and struct-by-value) and the `-r`
-  relocatable merge. A shape the lowering cannot handle throws instead of
+  (`double`, the transcendentals and `floor`/`ceil`/`round` that `std.math`
+  calls, `repr`, `panic`/`error`/`assert`, `$range`, `$nonNull`, `len()` over
+  a range -- `abs`, `min` and `max` are `std.math` functions, not builtins, so
+  they follow once those land), non-string map keys, the source-position
+  tracking the x86-64 image carries, the AAPCS64 extern thunk (callbacks and
+  struct-by-value) and the `-r` relocatable merge. A shape the lowering cannot handle throws instead of
   emitting a wrong image; an argument of the wrong type now quotes the VM's
   wording, and the type-name table is emitted only when a program reaches it
   (`type()`/`len()`/`ord()`/`chr()` or a string method that checks its

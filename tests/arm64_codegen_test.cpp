@@ -62,6 +62,7 @@ static void testInstructions() {
              [](arm64::Encoder& e) { e.addReg(0, 1, 2); });
   expectWord("sub x0, x1, x2", 0xCB020020u,
              [](arm64::Encoder& e) { e.subReg(0, 1, 2); });
+  expectWord("add sp, sp, x9", 0x8B2963FFu, [](arm64::Encoder& e) { e.addSpReg(9); });
   expectWord("and x0, x1, x2", 0x8A020020u,
              [](arm64::Encoder& e) { e.andReg(0, 1, 2); });
   expectWord("orr x0, x1, x2", 0xAA020020u,
