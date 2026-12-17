@@ -4755,17 +4755,29 @@ import std.collections.HashMap;
 import std.collections.LinkedHashMap;
 import std.collections.SortedSet;
 import std.collections.TreeSet;
+import std.collections.SkipListSet;
 import std.collections.SortedMap;
 import std.collections.TreeMap;
+import std.collections.SkipListMap;
 import std.collections.SortedBag;
 import std.collections.TreeBag;
 import std.collections.MultiMap;
+import std.collections.TreeMultiMap;
 import std.collections.Trie;
 import std.collections.UnionFind;
 import std.collections.BitSet;
 import std.collections.Graph;
 import std.collections.Digraph;
 ```
+
+The ordered classes implement the compile-time contracts in
+`std.collections.contracts`: `NavigableSet` for `SortedSet`/`TreeSet`/
+`SkipListSet` and `NavigableMap` for `SortedMap`/`TreeMap`/`SkipListMap` and
+`TreeMultiMap`. The
+contracts carry `floor`/`ceiling`/`lower`/`higher`, the `poll*` forms and the
+inclusive `range`/`rangeEntries` methods; import the module selectively to
+name the contract in an annotation. An interface adds no runtime value, so
+`type(instance)` still reports the concrete class.
 
 `import std.collections;` exposes `std.collections.Stack(...)`,
 `import std.collections.*;` exposes `Stack(...)`, and a selective import
@@ -4799,15 +4811,18 @@ or WebAssembly program must not import the concurrent facade.
 | `LinkedList()` | doubly linked list | `pushFront`, `pushBack`, `popFront`, `popBack`, `popFrontOr`, `popBackOr`, `peekFront`, `peekBack`, `peekFrontOr`, `peekBackOr`, `insertAt`, `removeAt`, `remove`, `indexOf`, `contains`, `size`, `isEmpty`, `clear`, `toArray`, `each` |
 | `HashMap()` | hash map | `put`, `putIfAbsent`, `replace`, `putAll`, `get`, `getOr`/`getOrDefault`, `has`, `containsKey`, `containsValue`, `remove`, `computeIfAbsent`, `computeIfPresent`, `compute`, `merge`, `replaceAll`, `keys`, `values`, `entries`/`entrySet`, `keySet`, `size`, `isEmpty`, `clear`, `each`/`forEach` |
 | `LinkedHashMap()` | insertion-ordered hash map | the `HashMap` surface |
-| `SortedSet(less)` | comparator-ordered set | `add`, `addAll`, `remove`, `contains`, `first`, `firstOr`, `last`, `lastOr`, `between`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `size`, `isEmpty`, `clear`, `toArray`, `each`, `height` |
-| `SortedMap(less)` | comparator-ordered map | `put`, `get`, `getOr`, `has`, `remove`, `firstKey`, `lastKey`, `firstEntry`, `lastEntry`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each`, `height` |
+| `SortedSet(less)` | comparator-ordered set | `add`, `addAll`, `remove`, `contains`, `first`, `firstOr`, `last`, `lastOr`, `between`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `size`, `isEmpty`, `clear`, `toArray`, `each`, `height`, plus the `NavigableSet` surface (`floor`, `ceiling`, `lower`, `higher`, `pollFirst`, `pollLast`, `range`) |
+| `SortedMap(less)` | comparator-ordered map | `put`, `get`, `getOr`, `has`, `remove`, `firstKey`, `lastKey`, `firstEntry`, `lastEntry`, `keys`, `values`, `entries`, `size`, `isEmpty`, `clear`, `each`, `height`, plus the `NavigableMap` surface (`floorKey`, `ceilingKey`, `lowerKey`, `higherKey`, `floorEntry`, `ceilingEntry`, `lowerEntry`, `higherEntry`, `pollFirstEntry`, `pollLastEntry`, `rangeEntries`) |
 | `TreeSet(less)` | AVL-ordered set | the `SortedSet` surface plus `height`; insertion, removal and lookup are `O(log n)` |
 | `TreeMap(less)` | AVL-ordered map | the `SortedMap` surface plus `height`; insertion, removal and lookup are `O(log n)` |
+| `SkipListSet(less)` | skip-list-ordered set | the `SortedSet` surface plus `height`; search, insertion and removal are `O(log n)` on average |
+| `SkipListMap(less)` | skip-list-ordered map | the `SortedMap` surface plus `height`; search, insertion and removal are `O(log n)` on average |
 | `SortedBag(less)` | ordered multiset | `add`, `addN`, `count`, `contains`, `remove`, `removeAll`, `first`, `firstOr`, `last`, `lastOr`, `size`, `uniqueSize`, `isEmpty`, `clear`, `toArray`, `unique`, `toMap`, `each` |
 | `TreeBag(less)` | AVL-ordered multiset | the `SortedBag` surface |
 | `Graph()` | undirected weighted graph | `addVertex`, `addEdge`, `addWeightedEdge`, `hasVertex`, `hasEdge`, `weight`, `removeVertex`, `removeEdge`, `vertices`, `neighbors`, `degree`, `bfs`, `dfs`, `hasPath`, `components`, `shortestDistance`, `shortestPath`, `size`, `edgeCount`, `isEmpty`, `clear` |
 | `Digraph()` | directed weighted graph | the `Graph` surface plus `inNeighbors`, `inDegree` and `topologicalSort`; `components` is weak |
 | `MultiMap()` | key to many values | `put`/`add`, `get`, `getOr`, `containsKey`, `containsEntry`, `remove`, `removeValue`, `keys`, `values`, `entries`, `size`, `keyCount`, `isEmpty`, `clear`, `each` |
+| `TreeMultiMap(less)` | comparator-ordered key to many values | `put`/`add`, `get`, `getOr`, `containsKey`, `containsEntry`, `remove`, `removeValue`, `keys`, `values`, `entries` (`[key, values]`), `pairs` (`[key, value]`), `firstKey`, `lastKey`, `firstEntry`, `lastEntry`, `size`, `keyCount`, `isEmpty`, `height`, `clear`, `each`, plus the `NavigableMap` key/entry and range forms |
 | `Trie()` | string prefix tree | `insert`, `contains`, `startsWith`, `remove`, `words`/`keys`, `size`, `isEmpty`, `clear`, `each` |
 | `UnionFind()` | disjoint sets | `add`, `find`, `union`, `connected`, `componentSize`, `componentCount`, `size`, `groups`, `clear` |
 | `BitSet()` | integer bit set | `add`, `addAll`, `remove`, `toggle`, `has`, `count`/`size`, `isEmpty`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `clear`, `toArray`, `each` |
