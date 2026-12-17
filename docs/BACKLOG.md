@@ -1186,8 +1186,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    a descendant has focus); image fitting (`fill`, `contain`, `cover`) and the
    dirty-region redraw are done. See `docs/sdl.md` and `docs/ui.md`.
 
-   What is left, named rather than assumed: a `Table`'s sorting and editing
-   read `rows` directly so they need the array form, `Select`'s search is a
+   What is left, named rather than assumed: `Select`'s search is a
    case-insensitive substring with no fuzzy or regular-expression form, and
    `Slider` is integer-only (`DoubleSlider` is the floating-point widget).
    `TreeView` is no longer on this list: it counts the expanded rows and
