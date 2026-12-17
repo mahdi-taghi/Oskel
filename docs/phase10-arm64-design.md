@@ -172,7 +172,16 @@ model and standard library are unchanged.
    `__compact_unwind` entry (`UNWIND_ARM64_MODE_FRAME`), which `oskelld` and
    `ld64` close into `__TEXT,__unwind_info`. `arm64_object_test` and
    `link_macho_arm64_test` pin the entries, the encodings and the start table.
-7. Re-enable execution on the arm64 runner.
+7. (in progress) Container rendering: `oskel_repr` answers the whole text of an
+   array or a map as one `AotString`, and `print`/`str` both call it. A string
+   inside a container is quoted (the VM's `repr` form) while a bare `print` of
+   one is not, and a value past depth 8 renders `...`, which is the VM's rule
+   for a nest too deep to walk. The pieces are joined with `oskel_concat`, so a
+   large container is quadratic until the backend grows a string builder; the
+   map key is the entry's canonical key, which is the text itself for the only
+   key type the lowering accepts (a string). With this the acceptance fixture
+   `tests/native_build_arm64.oskl` runs end to end on an arm64 image.
+8. Re-enable execution on the arm64 runner.
 
 ## Invariants
 

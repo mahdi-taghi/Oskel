@@ -2023,13 +2023,22 @@ corpus are clean.
   widened bound stays correct. What is still missing is the rest of the `Core`
   builtin catalogue (`abs`, `min`/`max`, the numeric conversions,
   `panic`/`error`/`assert`, `$range`, `$nonNull`), `len()` over a range,
-  non-string map keys, `print`/`str` of a collection (a fixture that prints a
-  `split` result stops there), the source-position tracking the x86-64 image
-  carries, a struct/callback/variadic extern thunk and the `-r` relocatable
-  merge; the fixture is `tests/native_build_arm64.oskl`, also on the x86-64
-  parity list so its expectations are checked on every runner, and
-  `arm64_runtime_test`'s execution half pins the builtins and the extern thunks
-  (values and failure texts) on an Apple Silicon host.
+  non-string map keys, the source-position tracking the x86-64 image carries, a
+  struct/callback/variadic extern thunk and the `-r` relocatable merge; the
+  fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
+  its expectations are checked on every runner, and `arm64_runtime_test`'s
+  execution half pins the builtins, the extern thunks and the container
+  rendering (values and failure texts) on an Apple Silicon host.
+  `print`/`str` of an array or a map answers the whole text as one `AotString`
+  from `oskel_repr`, so the two share it: a string is *quoted* inside a
+  container (the VM's `repr` form) and bare at the top level (`print`'s display
+  form), and a value past depth 8 renders `...`, which is what keeps a nest
+  finite without a collector-aware cycle check. The pieces are joined with
+  `oskel_concat`, so a large container is quadratic -- acceptable while the
+  backend has no string builder, and the reason a `join`-shaped workload must
+  not be pointed at an arm64 image yet. The map key is the entry's *canonical*
+  key: the arm64 map stores no second copy of the original, and a string key's
+  canonical form is the text itself.
 - The multi-object e2e helper is an `OBJECT` library compiled with
   `-fno-sanitize=all` when the build is sanitized: the object is linked into a
   plain emitted binary that does not carry the ASan runtime. The archive test

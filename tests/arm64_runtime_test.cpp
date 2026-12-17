@@ -298,6 +298,21 @@ static void testExecution() {
   const arm64::Arm64Image externImage = arm64::lowerArm64Program(compileSource(kExternSource));
   runImage(linkProgram(externImage), "7 7\n5 0\ncstring\ntrue\ntrue\n",
            "the extern thunk image matches the VM");
+
+  // `print`/`str` of a container: the brackets, the quoted strings, the nested
+  // shapes, the empty ones and the depth-8 ellipsis, all as the VM writes them.
+  const arm64::Arm64Image containerImage =
+      arm64::lowerArm64Program(compileSource(kContainerSource));
+  runImage(linkProgram(containerImage),
+           "[1, \"a\", nil, true, 1.5]\n"
+           "{\"a\": [1, 2], \"b\": nil}\n"
+           "[]\n"
+           "{}\n"
+           "[1, 2]\n"
+           "[\"q\\\"uote\", \"tab\\there\"]\n"
+           "[[[[[[[[[...]]]]]]]]]\n"
+           "[\"a\", \"b\", \"\", \"c\"]\n",
+           "the container image matches the VM");
 }
 #endif
 
@@ -325,6 +340,18 @@ static const char* const kExternSource =
     "print(type(getenv(\"PATH\")));\n"
     "print(getenv(\"OSKEL_NO_SUCH_VARIABLE\") == nil);\n"
     "print(sqrt(2.0) > 1.41);\n";
+
+// The container fixture: the shapes `print`/`str` bracket, including the
+// escapes and the ellipsis a cycle-less nest reaches at depth 8.
+static const char* const kContainerSource =
+    "print([1, \"a\", nil, true, 1.5]);\n"
+    "print({\"a\": [1, 2], \"b\": nil});\n"
+    "print([]);\n"
+    "print({});\n"
+    "print(str([1, 2]));\n"
+    "print([\"q\\\"uote\", \"tab\\there\"]);\n"
+    "print([[[[[[[[[[1]]]]]]]]]]);\n"
+    "print(\"a,b,,c\".split(\",\"));\n";
 
 static std::string cStringAt(const std::vector<std::uint8_t>& b, std::size_t off) {
   std::string s;
@@ -435,8 +462,18 @@ static void testProgram() {
   }
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
-  check(helloImage.externals.size() == 29,
-        "the hello program imports twenty-nine libSystem symbols");
+  // The *set* of libSystem symbols, not the number of relocation entries: a
+  // helper that calls `malloc` twice adds an entry without adding a dependency,
+  // and a new name is what would change the image's portability.
+  {
+    std::vector<std::string> imported;
+    for (const ExternalRef& ref : helloImage.externals) imported.push_back(ref.symbol);
+    std::sort(imported.begin(), imported.end());
+    imported.erase(std::unique(imported.begin(), imported.end()), imported.end());
+    const std::vector<std::string> expected = {"exit",   "fmod",   "malloc", "snprintf",
+                                               "strtod", "strtof", "write"};
+    check(imported == expected, "the hello program imports only the libSystem symbols it needs");
+  }
   bool hasWrite = false;
   bool hasExit = false;
   bool hasMalloc = false;

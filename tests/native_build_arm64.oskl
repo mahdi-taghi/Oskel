@@ -132,3 +132,15 @@ print(str(42));
 print(str(true));
 print(str(1.5));
 print("n=${xs.length}");
+
+// Container rendering: `print` and `str` bracket an array or a map, quote the
+// strings inside one, and render `...` at depth 8. The depth-8 case is a
+// literal nest rather than a cycle, because `push` is not lowered yet.
+print([1, "a", nil, true, 1.5]);
+print({"a": [1, 2], "b": nil});
+print([]);
+print({});
+print(str([1, 2]));
+print(["q\"uote", "tab\there"]);
+print([[[[[[[[[[1]]]]]]]]]]);
+print("a,b,,c".split(","));
