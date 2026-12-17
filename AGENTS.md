@@ -11,7 +11,13 @@ Read it before changing the engine; `DEVELOPMENT.md` is the phase plan.
 Open backlog items are in `docs/BACKLOG.md`; a finished one moves to
 `docs/BACKLOG_CLOSED.md`, which keeps its full text and an index of every closed
 item. Item numbers are stable and never reused, so a `§N #M` reference that is
-not in `docs/BACKLOG.md` resolves in `docs/BACKLOG_CLOSED.md`.
+not in `docs/BACKLOG.md` resolves in `docs/BACKLOG_CLOSED.md`. The closed
+index therefore never reuses a number the active list still answers: a
+closed item that would collide moves to the next free number (a sweep, not a
+rename, with every reference that meant it repointed in the same change),
+and `tools/backlog_numbers.py` -- CTest `backlog_numbers` -- fails the suite on
+a collision, on a number repeated inside one section, or on a reference that
+names an item neither file has.
 
 ## Delivery
 
@@ -825,7 +831,7 @@ what is not true rather than reporting it as a caveat:
   `pcall` handler that recovers would leave the channel locked forever. A handle's
   numeric value is **not** comparable across engines: the VM numbers threads,
   mutexes and channels from one `nextId_` counter while the image keeps one table
-  per surface (BACKLOG §6 item 43), so a fixture must never print a handle and
+  per surface (BACKLOG §6 item 60), so a fixture must never print a handle and
   an error that names one is only comparable by its tail. Fixture:
   `tests/native_build_thread_channel.oskl` -- an unbounded FIFO of mixed types,
   a channel bounded at two with a producer and a consumer (a lost wake-up hangs
@@ -948,7 +954,7 @@ what is not true rather than reporting it as a caveat:
   `rdi:rsi` (dropping the carry there cost `x + 1 + 2` a reload per chained
   operation). Measured over the 196 AOT fixtures: 373 804 instructions and
   1 376 856 bytes of `.text` fewer, with no image larger. The timings (`fib`,
-  `arith`, `classes`) stay inside the placement noise §6 item 42 documents, so
+  `arith`, `classes`) stay inside the placement noise §6 item 59 documents, so
   the counts are the metric of record here.
   `tests/native_build_int_const_operand.oskl` pins both operand positions, the
   imm32 and register forms, the refusals, the slow path and the carry.
@@ -965,7 +971,7 @@ what is not true rather than reporting it as a caveat:
   is what caught a `memberSet` branch that skipped the `LOADK` without
   consuming it. Fixture: `tests/native_build_typed_constants.oskl`.
 - The loop register promotion covers an `int` **global**, not only a local
-  (BACKLOG §14 item 42): the body keeps the value in a register and
+  (BACKLOG §6 item 42): the body keeps the value in a register and
   `emitPromotedPublish` writes the global table once, at the exit label, so the
   loop condition, a `break` and the loop ending all leave it consistent --
   `promotedOpcode`'s ban on `CALL` is what makes nothing else able to observe it
@@ -995,7 +1001,7 @@ what is not true rather than reporting it as a caveat:
   consumer, and a jump target always drops the carry. `oskelc` images shrink by
   the instructions removed, but the suite's timings do not move: they are
   placement-bound, a 12-byte shift of the image is worth 2x on `arith`
-  (BACKLOG §6 item 42).
+  (BACKLOG §6 item 59).
 
 - The AOT arena is a bump allocator, and three layers hand it back: the frame
   rewind (14.1), the implicit loop mark and the explicit `mem.scoped` pair, and
@@ -1084,7 +1090,7 @@ what is not true rather than reporting it as a caveat:
   `tests/native_build_arena_release.oskl` (VM/AOT parity plus the 48 MiB
   ceiling, 258.8 MB -> 5.2 MB on the same loop) and
   `tests/native_build_wasm_arena_release.oskl` (the module, same shapes and
-  sizes; its render became linear with BACKLOG §6 item 50).
+  sizes; its render became linear with BACKLOG §6 item 62).
 - A builtin whose argument window the AOT backend walks by hand has to read
   `args[i]` **downward**: `slotOffset` is `-16 * (index + 1)`, so `args[1]` sits
   16 bytes *below* `args[0]` (`-16` tag, `-8` payload), not at `+16`/`+24`. A
@@ -1218,7 +1224,7 @@ what is not true rather than reporting it as a caveat:
   shifts the declared parameters one integer register along. The VM and the AOT
   backend both keep a callback alive past the extern call now: `Runtime`
   retains the `CallbackObj` and the CLI's `VM` is process-lifetime, because an
-  `atexit` handler runs after the chunk returns (BACKLOG §6 item 27). A struct
+  `atexit` handler runs after the chunk returns (BACKLOG §6 item 57). A struct
   parameter is supported too (PHASE 7f.13): a register-class struct is rebuilt
   from its eightbytes in the C register file and a class-MEMORY struct from the
   incoming stack area, then boxed into the same map shape a struct return uses.
@@ -1681,7 +1687,7 @@ corpus are clean.
   `tests/native_build_concat_chain.oskl` covers both sides. On
   `benchmarks/memory.oskl` it is 24.62 -> 19.12 MiB and 59.7 -> 48.9 ms.
 - The WASM `str`/`repr` of an array or a map had the same defect (BACKLOG §6
-  item 50, 40 000 elements ran the module out of memory) and now share one
+  item 61, 40 000 elements ran the module out of memory) and now share one
   emitter with `join`: `Runtime::emitAssembleParts` totals the parts in a table
   the caller fills, then allocates the result exactly once. Its last three
   parameters are **local indices**, not constants -- a pool address passed as a
@@ -2003,18 +2009,54 @@ corpus are clean.
   now the *methods*' wording only. A builtin's body is emitted only for a
   program that reads its name, so an image without it keeps its imports
   (`hello` still imports the same twenty-nine libSystem symbols) and its
-  bytes. What is still missing is the rest of the `Core` builtin catalogue
-  (`int`/`double`/`float`/`bool`, the transcendentals and `floor`/`ceil`/
-  `round` that `std.math` calls, `repr`, `isError`, `panic`/`error`/`assert`,
-  `$range`, `$nonNull`), `len()` over a range, non-string map keys, the
-  source-position tracking the x86-64 image carries, the AAPCS64 extern thunk and the `-r` relocatable
-  merge; the
-  fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
-  its expectations are checked on every runner, and `arm64_runtime_test`'s
-  execution half pins the builtins (values and failure texts) on an Apple
-  Silicon host. `abs`, `min` and `max` are not builtins: they are ordinary
-  functions in `std/math.oskl`, so they start working when the builtins that
-  module calls do.
+  bytes. An `extern "C"` declaration is a thunk too (AAPCS64): the integer and
+  pointer parameters take x0-x7 in declaration order, the floating ones v0-v7,
+  and the call is one `bl` to the symbol; every argument is *staged* into the
+  frame first and the ABI registers are loaded last, because marshalling a
+  string argument calls `malloc` and a copy that would clobber a register
+  already loaded is a mis-compile. The result is boxed per return class --
+  `int`/`bool` normalized to their declared width, `double`/`float` as
+  binary64/binary32, `cstring` as an `AotPtr` of kind `CString` that owns the
+  bytes and their terminator (`length` counts both, as `cstring(text)` does,
+  and NULL is `nil`), and `ptr` as a `Void` handle -- so `type()` reports
+  `cstring`/`ptr`, `print`/`str` render the text and `==` compares identity,
+  which is what the VM answers. A struct by value, a callback and a C variadic
+  are refused *by name* when the program reads the declaration (an unused one
+  stays harmless), because AAPCS64 marshals them through x8/HFA rules this
+  thunk does not implement yet. The compiler's eight-value cap
+  (`kMaxExternArgs`) coincides with x0-x7/v0-v7, so the outgoing-stack path the
+  emitter carries is unreachable from Oskel source today; it exists so a
+  widened bound stays correct. The numeric half of `std.math` is bound too:
+  `sqrt` (`fsqrt`), `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, an
+  `int` argument answered unchanged), the six libSystem calls (`pow`, `log`,
+  `exp`, `sin`, `cos`, `tan`), `double()` over
+  `int`/`bool`/`float`/`double`/`string` and `panic()`/`panic(value)`, so
+  `abs`, `min`, `max`, `clamp`, `sign`, `log2`, `log10`, `hypot`, `lerp`,
+  `approxEqual`, `isNaN`, `isFinite`, `isInfinite`, `roundTo`, `gcd` and
+  `lcm` -- ordinary functions in `std/math.oskl` over those names -- now run in
+  an arm64 image. `double(string)` trims the text into a dynamically sized
+  stack buffer and requires the whole trimmed text to be consumed (`strtod`'s
+  end pointer must land on the terminator); `inf`/`infinity`/`nan` are accepted
+  in any case and with a sign, and an infinity the text did not spell is the
+  VM's `(use inf, -inf or nan)` error. What is still missing is the rest of the
+  `Core` builtin catalogue (`int`/`double`/`float`/`bool` as conversions,
+  `repr`, `isError`, `error`/`assert`, `$range`, `$nonNull`), `len()` over a
+  range, non-string map keys, the source-position tracking the x86-64 image
+  carries, a struct/callback/variadic extern thunk and the `-r` relocatable
+  merge; the fixture is `tests/native_build_arm64.oskl`, also on the x86-64
+  parity list so its expectations are checked on every runner, and
+  `arm64_runtime_test`'s execution half pins the builtins, the extern thunks
+  and the container rendering (values and failure texts) on an Apple Silicon
+  host. `print`/`str` of an array or a map answers the whole text as one
+  `AotString` from `oskel_repr`, so the two share it: a string is *quoted*
+  inside a container (the VM's `repr` form) and bare at the top level
+  (`print`'s display form), and a value past depth 8 renders `...`, which is
+  what keeps a nest finite without a collector-aware cycle check. The pieces
+  are joined with `oskel_concat`, so a large container is quadratic --
+  acceptable while the backend has no string builder, and the reason a
+  `join`-shaped workload must not be pointed at an arm64 image yet. The map key
+  is the entry's *canonical* key: the arm64 map stores no second copy of the
+  original, and a string key's canonical form is the text itself.
 - The multi-object e2e helper is an `OBJECT` library compiled with
   `-fno-sanitize=all` when the build is sanitized: the object is linked into a
   plain emitted binary that does not carry the ASan runtime. The archive test

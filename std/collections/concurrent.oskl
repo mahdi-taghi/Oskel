@@ -22,6 +22,10 @@ import std.collections.ConcurrentLinkedQueue as _ConcurrentLinkedQueue;
 import std.collections.CopyOnWriteArrayList as _CopyOnWriteArrayList;
 import std.collections.CopyOnWriteArraySet as _CopyOnWriteArraySet;
 import std.collections.LinkedBlockingDeque as _LinkedBlockingDeque;
+import std.collections.LinkedBlockingQueue as _LinkedBlockingQueue;
+import std.collections.PriorityBlockingQueue as _PriorityBlockingQueue;
+import std.collections.SynchronousQueue as _SynchronousQueue;
+import std.collections.DelayQueue as _DelayQueue;
 
 /** A mutex-protected map. */
 let ConcurrentMap = _ConcurrentMap;
@@ -43,6 +47,18 @@ let ConcurrentLinkedDeque = _ConcurrentLinkedDeque;
 
 /** A bounded or unbounded blocking double-ended queue. */
 let LinkedBlockingDeque = _LinkedBlockingDeque;
+
+/** A linked FIFO queue with an optional capacity. */
+let LinkedBlockingQueue = _LinkedBlockingQueue;
+
+/** An unbounded blocking priority queue. */
+let PriorityBlockingQueue = _PriorityBlockingQueue;
+
+/** A zero-capacity rendezvous queue. */
+let SynchronousQueue = _SynchronousQueue;
+
+/** A blocking queue whose elements become available after a delay. */
+let DelayQueue = _DelayQueue;
 
 /** A thread-safe list with copy-on-write snapshots. */
 let CopyOnWriteArrayList = _CopyOnWriteArrayList;

@@ -2,7 +2,9 @@
 
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
+#include <array>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -76,6 +78,76 @@ struct Message {
   std::string text;
 };
 
+// The `std.math` numeric builtins (PHASE 10.3f.4). `std/math.oskl` is plain
+// Oskel over ten `native fn`s -- nine unary and `pow` -- plus the `double` and
+// `panic` builtins, so seeding them is what makes the module build for this
+// target; `abs`, `min`, `max` and `clamp` are ordinary functions there and
+// follow for free.
+//
+// The unary nine differ only in the instruction or the libSystem symbol that
+// computes them, so one emitter builds all of them from a descriptor. Four are
+// exact ISA instructions (`fsqrt`, `frintm`, `frintp`, `frinta`); the other
+// five are one host call, because WASM's host and the x86-64 image take the
+// same values from libm and a hand-rolled series would diverge in the last bit.
+enum class MathShape { Sqrt, Floor, Ceil, Round, Log, Exp, Sin, Cos, Tan };
+
+struct MathBuiltin {
+  const char* name;
+  MathShape shape;
+  const char* host;  // libSystem symbol, or null when the shape is an instruction
+  Encoder::Label body;
+  Message arity;         // "<name>() expects 1 argument"
+  Message typePrefix;    // "<name>() expects a number argument, got '"
+  std::size_t call = 0;  // the `bl` offset of `host`, for the ExternalRef
+};
+
+// The unary names, in the order `std/math.oskl` declares them.
+constexpr const char* kMathNames[] = {"sqrt", "floor", "ceil", "round", "log",
+                                      "exp",  "sin",   "cos",  "tan"};
+constexpr std::size_t kMathNameCount = sizeof(kMathNames) / sizeof(kMathNames[0]);
+
+MathShape mathShapeOf(const std::string& name) {
+  if (name == "sqrt") return MathShape::Sqrt;
+  if (name == "floor") return MathShape::Floor;
+  if (name == "ceil") return MathShape::Ceil;
+  if (name == "round") return MathShape::Round;
+  if (name == "log") return MathShape::Log;
+  if (name == "exp") return MathShape::Exp;
+  if (name == "sin") return MathShape::Sin;
+  if (name == "cos") return MathShape::Cos;
+  return MathShape::Tan;
+}
+// One `extern "C"` parameter classified for AAPCS64. The integer and pointer
+// parameters take x0..x7 in declaration order, the floating ones v0..v7, and
+// whatever does not fit travels on the stack in the same order, at the bottom
+// of the thunk's frame where the callee reads it.
+struct ExternParam {
+  std::string type;
+  ffi::ParamClass cls = ffi::ParamClass::Int;
+  int gpr = -1;
+  int sse = -1;
+  std::int64_t stackOffset = -1;
+};
+
+// One `extern "C"` declaration the program can marshal, with the global slot
+// its name was assigned and the message its arity guard raises.
+struct ExternThunk {
+  std::string symbol;
+  std::vector<ExternParam> params;
+  ffi::ReturnClass returns = ffi::ReturnClass::Int;
+  std::string returnType;
+  Encoder::Label body;
+  Message arity;
+  int globalSlot = -1;
+};
+
+constexpr std::uint32_t kExternGprCount = 8;
+constexpr std::uint32_t kExternSseCount = 8;
+// The staging area an extern thunk fills before it loads the ABI registers: one
+// 8-byte slot per integer register and one per SIMD register. Staging keeps a
+// later argument's `malloc`/copy from clobbering a register already loaded.
+constexpr std::uint32_t kExternStageBytes = 8 * (kExternGprCount + kExternSseCount);
+
 // The runtime helpers a lowered program calls. Every label is bound by
 // `lowerArm64Program`; `lowerArm64Chunk` leaves `Plan::rt` null and rejects the
 // opcodes that need one.
@@ -108,7 +180,35 @@ struct Runtime {
   Encoder::Label typeBody;
   Encoder::Label ordBody;
   Encoder::Label chrBody;
+  // `std.math`: one body per unary name the program reads, plus `pow` and the
+  // `double()` conversion.
+  std::vector<MathBuiltin> math;
+  Encoder::Label powBody;
+  Encoder::Label doubleBody;
+  Message powArity;
+  Message powTypePrefix;
+  Message doubleArity;
+  Message doubleTypePrefix;     // "cannot convert '"
+  Message doubleTail;           // "' to double"
+  Message doubleNonFiniteTail;  // "' to double (use inf, -inf or nan)"
+  Message doubleEmpty;
+  Message sqrtNegative;
+  Message logNonPositive;
+  Encoder::Label infText;       // "inf", for the accepted non-finite spellings
+  Encoder::Label infinityText;  // "infinity"
+  Encoder::Label nanText;       // "nan"
+  Encoder::Label panicBody;
+  Message panicArity;
+  Message panicWord;
+  std::size_t powCall = 0;
+  std::size_t parseCall = 0;  // `strtod` for `double(string)`
   Encoder::Label typeNameOf;  // (tag, payload) -> AotString*
+  Encoder::Label cstringBox;  // AotValue oskel_cstring_box(const char* text)
+  Encoder::Label voidPtrBox;  // AotValue oskel_void_ptr_box(void* address)
+  Encoder::Label repr;        // AotString* oskel_repr(long tag, long payload, long depth)
+  Encoder::Label intStr;      // AotString* oskel_int_str(long value)
+  Encoder::Label quoteStr;    // AotString* oskel_quote(AotString* text)
+  Encoder::Label strFromBuf;  // AotString* oskel_str_from_buf(const char* bytes, long n)
   Encoder::Label formatDouble;
   Encoder::Label packRest;
   Encoder::Label arrayNew;    // AotArray* oskel_array_new(long capacity)
@@ -198,6 +298,8 @@ struct Runtime {
   Message ordSingleChar;
   Message chrOutOfRange;
   Message chrSurrogate;
+  Message msgExternType;
+  Message msgOom;
 };
 
 struct Plan {
@@ -271,6 +373,7 @@ Frame frameFor(const Bytecode& proto, bool isRoot, const std::vector<Encoder::La
 
 struct GlobalPlan {
   std::unordered_map<std::string, int> slot;
+  std::vector<ExternThunk> externs;
   int count = 0;
   int printSlot = -1;
   int strSlot = -1;
@@ -280,6 +383,12 @@ struct GlobalPlan {
   int typeSlot = -1;
   int ordSlot = -1;
   int chrSlot = -1;
+  std::array<int, kMathNameCount> mathSlots;
+  int powSlot = -1;
+  int doubleSlot = -1;
+  int panicSlot = -1;
+
+  GlobalPlan() { mathSlots.fill(-1); }
 };
 
 const std::string& nameOf(const Bytecode& proto, int index) {
@@ -634,6 +743,8 @@ void emitEquality(Encoder& e, Encoder::Label label, const Runtime& rt, Encoder::
   e.bCond(Encoder::Eq, valueCase);
   e.cmpImm(0, static_cast<std::uint32_t>(kTagFunc));
   e.bCond(Encoder::Eq, valueCase);
+  e.cmpImm(0, static_cast<std::uint32_t>(kTagPtr));
+  e.bCond(Encoder::Eq, valueCase);
   e.cmpImm(0, static_cast<std::uint32_t>(kTagNil));
   e.bCond(Encoder::Eq, nilCase);
   e.cmpImm(0, static_cast<std::uint32_t>(kTagStr));
@@ -702,6 +813,8 @@ void emitEquality(Encoder& e, Encoder::Label label, const Runtime& rt, Encoder::
   e.bCond(Encoder::Eq, scalarPair);
   e.cmpImm(0, static_cast<std::uint32_t>(kTagStr));
   e.bCond(Encoder::Eq, scalarPair);
+  e.cmpImm(0, static_cast<std::uint32_t>(kTagPtr));
+  e.bCond(Encoder::Eq, scalarPair);
   e.b(unsupported);
   e.bind(leftNumber);
   e.cmpImm(2, static_cast<std::uint32_t>(kTagInt));
@@ -725,6 +838,8 @@ void emitEquality(Encoder& e, Encoder::Label label, const Runtime& rt, Encoder::
   e.cmpImm(2, static_cast<std::uint32_t>(kTagFloat));
   e.bCond(Encoder::Eq, notEqual);
   e.cmpImm(2, static_cast<std::uint32_t>(kTagDouble));
+  e.bCond(Encoder::Eq, notEqual);
+  e.cmpImm(2, static_cast<std::uint32_t>(kTagPtr));
   e.bCond(Encoder::Eq, notEqual);
   e.b(unsupported);
 
@@ -829,7 +944,7 @@ void emitCall(Encoder& e, const Runtime& rt) {
 // exactly like the VM's builtin.
 void emitPrint(Encoder& e, const Runtime& rt, const Message& space, const Message& newline,
                const Message& trueText, const Message& falseText, const Message& nilText,
-               const Message& fnText) {
+               const Message& fnText, const Message& ptrText) {
   Encoder::Label loop = e.newLabel();
   Encoder::Label done = e.newLabel();
   Encoder::Label noSpace = e.newLabel();
@@ -839,6 +954,9 @@ void emitPrint(Encoder& e, const Runtime& rt, const Message& space, const Messag
   Encoder::Label printNil = e.newLabel();
   Encoder::Label printFunc = e.newLabel();
   Encoder::Label printFuncPlain = e.newLabel();
+  Encoder::Label printPtr = e.newLabel();
+  Encoder::Label printPlainPtr = e.newLabel();
+  Encoder::Label printContainer = e.newLabel();
   Encoder::Label printNumber = e.newLabel();
   Encoder::Label printFalse = e.newLabel();
   Encoder::Label printLiteral = e.newLabel();
@@ -882,6 +1000,12 @@ void emitPrint(Encoder& e, const Runtime& rt, const Message& space, const Messag
   e.bCond(Encoder::Eq, printNil);
   e.cmpImm(0, static_cast<std::uint32_t>(kTagFunc));
   e.bCond(Encoder::Eq, printFunc);
+  e.cmpImm(0, static_cast<std::uint32_t>(kTagPtr));
+  e.bCond(Encoder::Eq, printPtr);
+  e.cmpImm(0, static_cast<std::uint32_t>(kTagArray));
+  e.bCond(Encoder::Eq, printContainer);
+  e.cmpImm(0, static_cast<std::uint32_t>(kTagMap));
+  e.bCond(Encoder::Eq, printContainer);
   e.cmpImm(0, static_cast<std::uint32_t>(kTagFloat));
   e.bCond(Encoder::Eq, printNumber);
   e.cmpImm(0, static_cast<std::uint32_t>(kTagDouble));
@@ -912,6 +1036,36 @@ void emitPrint(Encoder& e, const Runtime& rt, const Message& space, const Messag
   e.bl(rt.write);
   e.b(next);
 
+  // A `cstring` handle renders its text; any other handle is the opaque `<ptr>`
+  // literal, exactly as the hosted engine prints one.
+  e.bind(printPtr);
+  e.ldrUoff(9, 1, static_cast<std::uint32_t>(kAotPtrKindOffset));
+  e.cmpImm(9, static_cast<std::uint32_t>(AotPtrKind::CString));
+  e.bCond(Encoder::Ne, printPlainPtr);
+  e.ldrUoff(2, 1, static_cast<std::uint32_t>(kAotPtrLengthOffset));
+  e.subImm(2, 2, 1);  // the terminator is not part of the text
+  e.ldrUoff(1, 1, static_cast<std::uint32_t>(kAotPtrDataOffset));
+  e.movz(0, 1);
+  e.bl(rt.write);
+  e.b(next);
+  e.bind(printPlainPtr);
+  e.movz(0, 1);
+  e.adr(1, ptrText.label);
+  e.movImm64(2, ptrText.text.size());
+  e.bl(rt.write);
+  e.b(next);
+
+  // An array or a map renders through `oskel_repr`, which answers the whole
+  // text as one `AotString`.
+  e.bind(printContainer);
+  e.movz(2, 0);
+  e.bl(rt.repr);
+  e.movReg(9, 0);
+  e.ldrUoff(2, 9, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.addImm(1, 9, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.movz(0, 1);
+  e.bl(rt.write);
+  e.b(next);
   e.bind(printInt);
   e.addImm(10, 31, 64);  // end of the buffer
   e.movReg(11, 10);      // cursor
@@ -1003,7 +1157,7 @@ void emitPrint(Encoder& e, const Runtime& rt, const Message& space, const Messag
 // fresh `AotString`) and answers `(Str, AotString*)`.
 std::size_t emitToStr(Encoder& e, const Runtime& rt, const Message& trueText,
                       const Message& falseText, const Message& nilText, const Message& fnText,
-                      const Message& arity) {
+                      const Message& ptrText, const Message& arity) {
   Encoder::Label isStr = e.newLabel();
   Encoder::Label isInt = e.newLabel();
   Encoder::Label isFloat = e.newLabel();
@@ -1012,6 +1166,9 @@ std::size_t emitToStr(Encoder& e, const Runtime& rt, const Message& trueText,
   Encoder::Label isNil = e.newLabel();
   Encoder::Label isFunc = e.newLabel();
   Encoder::Label funcPlain = e.newLabel();
+  Encoder::Label isPtr = e.newLabel();
+  Encoder::Label plainPtr = e.newLabel();
+  Encoder::Label isContainer = e.newLabel();
   Encoder::Label build = e.newLabel();
   Encoder::Label copyLoop = e.newLabel();
   Encoder::Label copyDone = e.newLabel();
@@ -1044,6 +1201,12 @@ std::size_t emitToStr(Encoder& e, const Runtime& rt, const Message& trueText,
   e.bCond(Encoder::Eq, isNil);
   e.cmpImm(20, static_cast<std::uint32_t>(kTagFunc));
   e.bCond(Encoder::Eq, isFunc);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagPtr));
+  e.bCond(Encoder::Eq, isPtr);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagArray));
+  e.bCond(Encoder::Eq, isContainer);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagMap));
+  e.bCond(Encoder::Eq, isContainer);
   e.cmpImm(20, static_cast<std::uint32_t>(kTagFloat));
   e.bCond(Encoder::Eq, isFloat);
   e.cmpImm(20, static_cast<std::uint32_t>(kTagDouble));
@@ -1120,6 +1283,30 @@ std::size_t emitToStr(Encoder& e, const Runtime& rt, const Message& trueText,
   e.adr(1, fnText.label);
   e.movImm64(2, fnText.text.size());
   e.b(build);
+
+  // A `cstring` handle answers its text; every other handle is `<ptr>`.
+  e.bind(isPtr);
+  e.ldrUoff(9, 21, static_cast<std::uint32_t>(kAotPtrKindOffset));
+  e.cmpImm(9, static_cast<std::uint32_t>(AotPtrKind::CString));
+  e.bCond(Encoder::Ne, plainPtr);
+  e.ldrUoff(1, 21, static_cast<std::uint32_t>(kAotPtrDataOffset));
+  e.ldrUoff(2, 21, static_cast<std::uint32_t>(kAotPtrLengthOffset));
+  e.subImm(2, 2, 1);  // the terminator is not part of the text
+  e.b(build);
+  e.bind(plainPtr);
+  e.adr(1, ptrText.label);
+  e.movImm64(2, ptrText.text.size());
+  e.b(build);
+
+  // A container is already rendered as one `AotString`, so it is shared.
+  e.bind(isContainer);
+  e.movReg(0, 20);
+  e.movReg(1, 21);
+  e.movz(2, 0);
+  e.bl(rt.repr);
+  e.movReg(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.b(finish);
 
   // Copy `(x1, x2)` into a fresh `AotString` and answer `(Str, string)`.
   e.bind(build);
@@ -2020,6 +2207,10 @@ struct TypeNames {
   std::vector<std::pair<std::uint64_t, Encoder::Label>> table;  // tag -> AotString*
   Encoder::Label mapName;
   Encoder::Label unknownName;
+  // A pointer handle reports `cstring` when it owns text and `ptr` otherwise,
+  // exactly like the hosted engine.
+  Encoder::Label cstringName;
+  Encoder::Label ptrName;
 };
 
 // `AotString* oskel_type_name(long tag, long payload)`. The payload is needed
@@ -2027,8 +2218,11 @@ struct TypeNames {
 void emitTypeNameOf(Encoder& e, Encoder::Label label, const TypeNames& names) {
   e.bind(label);
   Encoder::Label mapPath = e.newLabel();
+  Encoder::Label ptrPath = e.newLabel();
   e.cmpImm(0, static_cast<std::uint32_t>(kTagMap));
   e.bCond(Encoder::Eq, mapPath);
+  e.cmpImm(0, static_cast<std::uint32_t>(kTagPtr));
+  e.bCond(Encoder::Eq, ptrPath);
   for (const auto& entry : names.table) {
     Encoder::Label next = e.newLabel();
     e.cmpImm(0, static_cast<std::uint32_t>(entry.first));
@@ -2047,6 +2241,16 @@ void emitTypeNameOf(Encoder& e, Encoder::Label label, const TypeNames& names) {
   e.ret();
   e.bind(plain);
   e.adr(0, names.mapName);
+  e.ret();
+  e.bind(ptrPath);
+  e.ldrUoff(9, 1, static_cast<std::uint32_t>(kAotPtrKindOffset));
+  Encoder::Label plainPtr = e.newLabel();
+  e.cmpImm(9, static_cast<std::uint32_t>(AotPtrKind::CString));
+  e.bCond(Encoder::Ne, plainPtr);
+  e.adr(0, names.cstringName);
+  e.ret();
+  e.bind(plainPtr);
+  e.adr(0, names.ptrName);
   e.ret();
 }
 
@@ -6005,6 +6209,939 @@ std::size_t emitCellNew(Encoder& e, Encoder::Label label) {
   return mallocCall;
 }
 
+// ---------------------------------------------------------------------------
+// `extern "C"` thunks (AAPCS64)
+// ---------------------------------------------------------------------------
+
+// Counts the reads of every global name, so a declaration the program never
+// uses stays harmless: an `extern "C"` block compiles to one read (its own
+// `GETGLOBAL`) and a call or a first-class use adds another.
+void countGlobalReads(const Bytecode& proto, std::unordered_map<std::string, int>& counts) {
+  for (const Instruction& ins : proto.code) {
+    if (ins.op == OpCode::GETGLOBAL) ++counts[nameOf(proto, ins.b)];
+  }
+  for (const auto& child : proto.children) countGlobalReads(*child, counts);
+}
+
+// Classifies one declaration. A shape AAPCS64 needs more than this thunk to
+// marshal -- a struct by value, a callback, a C variadic -- is answered with the
+// reason instead of being emitted with the wrong registers.
+std::optional<ExternThunk> buildExternThunk(Encoder& e, std::vector<Blob>& blobs,
+                                            const ExternSymbol& symbol, std::string& refusal) {
+  if (symbol.variadic) {
+    refusal = "takes a C variadic, which the arm64 thunk does not marshal yet";
+    return std::nullopt;
+  }
+  ExternThunk thunk;
+  thunk.symbol = symbol.name;
+  int gpr = 0;
+  int sse = 0;
+  std::int64_t stack = 0;
+  for (const ffi::TypeSpec& spec : symbol.paramTypes) {
+    if (spec.isStruct) {
+      refusal = "takes a struct by value, which the arm64 thunk does not marshal yet";
+      return std::nullopt;
+    }
+    if (spec.isCallback) {
+      refusal = "takes a callback, which the arm64 thunk does not marshal yet";
+      return std::nullopt;
+    }
+    ExternParam param;
+    param.type = spec.scalarType.empty() ? "int32" : spec.scalarType;
+    if (!ffi::classifyParam(param.type, param.cls)) {
+      refusal = "declares parameter type '" + param.type + "', which cannot cross the C boundary";
+      return std::nullopt;
+    }
+    const bool floating =
+        param.cls == ffi::ParamClass::Float || param.cls == ffi::ParamClass::Double;
+    if (floating && sse < static_cast<int>(kExternSseCount)) {
+      param.sse = sse++;
+    } else if (!floating && gpr < static_cast<int>(kExternGprCount)) {
+      param.gpr = gpr++;
+    } else {
+      param.stackOffset = stack;
+      stack += 8;
+    }
+    thunk.params.push_back(std::move(param));
+  }
+  if (symbol.returnType.isStruct) {
+    refusal = "returns a struct by value, which the arm64 thunk does not marshal yet";
+    return std::nullopt;
+  }
+  thunk.returnType = symbol.returnType.scalarType;
+  if (!ffi::classifyReturn(thunk.returnType, thunk.returns) ||
+      thunk.returns == ffi::ReturnClass::Struct) {
+    refusal = "returns type '" + thunk.returnType + "', which cannot cross the C boundary";
+    return std::nullopt;
+  }
+  thunk.body = e.newLabel();
+  const std::string count = std::to_string(thunk.params.size());
+  thunk.arity = addMessage(e, blobs,
+                           symbol.name + "() expects " + count +
+                               (thunk.params.size() == 1 ? " argument" : " arguments"));
+  return thunk;
+}
+
+// Builds one thunk per declaration the program can marshal and records its
+// global slot. A declaration the program never reads is skipped when it cannot
+// be marshalled -- an unused binding must stay harmless -- and one it does read
+// is refused by name rather than called with the wrong registers.
+void collectExternThunks(Encoder& e, std::vector<Blob>& blobs, const Bytecode& proto,
+                         GlobalPlan& globals) {
+  std::unordered_map<std::string, int> reads;
+  countGlobalReads(proto, reads);
+  std::vector<const Bytecode*> protos = {&proto};
+  for (std::size_t i = 0; i < protos.size(); ++i) {
+    for (const auto& child : protos[i]->children) protos.push_back(child.get());
+  }
+  std::unordered_set<std::string> seen;
+  for (const Bytecode* chunk : protos) {
+    for (const ExternSymbol& symbol : chunk->externs) {
+      if (!seen.insert(symbol.name).second) continue;
+      std::string refusal;
+      std::optional<ExternThunk> thunk = buildExternThunk(e, blobs, symbol, refusal);
+      if (!thunk) {
+        if (reads[symbol.name] > 1) {
+          throw LoweringError("arm64: extern \"C\" function '" + symbol.name + "' " + refusal);
+        }
+        continue;
+      }
+      const auto slot = globals.slot.find(symbol.name);
+      if (slot == globals.slot.end()) continue;
+      thunk->globalSlot = slot->second;
+      globals.externs.push_back(std::move(*thunk));
+    }
+  }
+}
+
+// A C return narrower than 64 bits leaves the upper half of x0 unspecified, so
+// the boxed integer is normalized to its declared width, exactly like the x86-64
+// thunk's `normalizeIntegerReturn`.
+void normalizeExternIntReturn(Encoder& e, const std::string& type) {
+  if (type == "int8") {
+    e.lslImm(0, 0, 56);
+    e.asrImm(0, 0, 56);
+  } else if (type == "int16") {
+    e.lslImm(0, 0, 48);
+    e.asrImm(0, 0, 48);
+  } else if (type == "uint8") {
+    e.lslImm(0, 0, 56);
+    e.lsrImm(0, 0, 56);
+  } else if (type == "uint16") {
+    e.lslImm(0, 0, 48);
+    e.lsrImm(0, 0, 48);
+  } else if (type == "uint" || type == "uint32") {
+    e.lslImm(0, 0, 32);
+    e.lsrImm(0, 0, 32);
+  } else if (type == "int64" || type == "uint64" || type == "size_t") {
+    // Full width: x0 already holds the whole value.
+  } else {
+    e.lslImm(0, 0, 32);
+    e.asrImm(0, 0, 32);
+  }
+}
+
+// `AotValue oskel_cstring_box(const char* text)`: a `const char *` returned by C
+// becomes a `cstring` handle -- an `AotPtr` of kind `CString` whose data owns
+// the bytes and their terminator, with `length` counting both, exactly the
+// shape `cstring(text)` builds in the hosted engine. A NULL is `nil`.
+std::size_t emitCStringBox(Encoder& e, Encoder::Label label) {
+  Encoder::Label nonNull = e.newLabel();
+  Encoder::Label measure = e.newLabel();
+  Encoder::Label measured = e.newLabel();
+  Encoder::Label copy = e.newLabel();
+  Encoder::Label copied = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.cbnz(0, nonNull);
+  e.movz(0, static_cast<std::uint16_t>(kTagNil));
+  e.movz(1, 0);
+  e.b(done);
+  e.bind(nonNull);
+  e.movReg(19, 0);  // the C text
+  e.movz(20, 0);    // its length
+  e.bind(measure);
+  e.addReg(9, 19, 20);
+  e.ldrb(10, 9, 0);
+  e.cbz(10, measured);
+  e.addImm(20, 20, 1);
+  e.b(measure);
+  e.bind(measured);
+  e.addImm(0, 20, static_cast<std::uint32_t>(kAotPtrHeaderSize) + 1);
+  const std::size_t mallocCall = e.blExternal();
+  e.movReg(21, 0);  // the handle
+  e.movz(9, static_cast<std::uint16_t>(AotPtrKind::CString));
+  e.strUoff(9, 21, static_cast<std::uint32_t>(kAotPtrKindOffset));
+  e.addImm(9, 21, static_cast<std::uint32_t>(kAotPtrHeaderSize));
+  e.strUoff(9, 21, static_cast<std::uint32_t>(kAotPtrDataOffset));
+  e.addImm(9, 20, 1);  // the bytes plus the terminator
+  e.strUoff(9, 21, static_cast<std::uint32_t>(kAotPtrLengthOffset));
+  e.movz(9, 0);
+  e.strUoff(9, 21, static_cast<std::uint32_t>(kAotPtrReleasedOffset));
+  e.movz(10, 0);
+  e.bind(copy);
+  e.cmpReg(10, 20);
+  e.bCond(Encoder::Ge, copied);
+  e.addReg(11, 19, 10);
+  e.ldrb(12, 11, 0);
+  e.addReg(13, 21, 10);
+  e.strb(12, 13, static_cast<std::uint32_t>(kAotPtrHeaderSize));
+  e.addImm(10, 10, 1);
+  e.b(copy);
+  e.bind(copied);
+  e.addReg(13, 21, 20);
+  e.strb(31, 13, static_cast<std::uint32_t>(kAotPtrHeaderSize));  // the NUL
+  e.movz(0, static_cast<std::uint16_t>(kTagPtr));
+  e.movReg(1, 21);
+  e.bind(done);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
+// `AotValue oskel_void_ptr_box(void* address)`: NULL is `nil` and every other
+// address is an opaque `Void` handle -- the shape `intToPtr` builds, so a
+// `ptrToInt` reads the address back. A non-NULL handle is never mistaken for a
+// `cstring`, which is what `type()` reports for one.
+std::size_t emitVoidPtrBox(Encoder& e, Encoder::Label label) {
+  Encoder::Label box = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.cbnz(0, box);
+  e.movz(0, static_cast<std::uint16_t>(kTagNil));
+  e.movz(1, 0);
+  e.b(done);
+  e.bind(box);
+  e.movReg(19, 0);
+  e.movImm64(0, kAotPtrHeaderSize);
+  const std::size_t mallocCall = e.blExternal();
+  e.movz(9, 0);
+  e.strUoff(9, 0, static_cast<std::uint32_t>(kAotPtrKindOffset));
+  e.strUoff(19, 0, static_cast<std::uint32_t>(kAotPtrDataOffset));
+  e.strUoff(9, 0, static_cast<std::uint32_t>(kAotPtrLengthOffset));
+  e.strUoff(9, 0, static_cast<std::uint32_t>(kAotPtrReleasedOffset));
+  e.movReg(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagPtr));
+  e.bind(done);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
+struct ExternEmit {
+  std::size_t callPatch = 0;
+  std::vector<std::size_t> mallocCalls;
+};
+
+// One `extern "C"` thunk: the arity guard, one marshal per argument into its
+// AAPCS64 register (or the outgoing stack area), the call, and the boxed result.
+// Every argument is staged first and the ABI registers are loaded last, because
+// marshalling a string argument calls `malloc` and a copy that would clobber
+// them.
+ExternEmit emitExternThunk(Encoder& e, const ExternThunk& thunk, const Runtime& rt) {
+  ExternEmit out;
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failType = e.newLabel();
+  std::uint32_t stackCount = 0;
+  for (const ExternParam& param : thunk.params) {
+    if (param.stackOffset >= 0) ++stackCount;
+  }
+  const std::uint32_t stackArea = (8u * stackCount + 15u) / 16u * 16u;
+  const std::uint32_t stage = stackArea;
+  const std::uint32_t frame = stackArea + kExternStageBytes;
+
+  e.bind(thunk.body);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);  // x19: the argument window, x20: its count
+  e.stpPre(21, 22, 31, -2);  // scratch across a `malloc` and its copy
+  adjustStack(e, frame, false);
+  e.movReg(19, 0);
+  e.movReg(20, 1);
+  e.cmpImm(1, static_cast<std::uint32_t>(thunk.params.size()));
+  e.bCond(Encoder::Ne, failArity);
+
+  const auto storeGpr = [&](const ExternParam& param, int reg) {
+    if (param.stackOffset >= 0) {
+      e.strUoff(reg, 31, static_cast<std::uint32_t>(param.stackOffset));
+    } else {
+      e.strUoff(reg, 31, stage + 8u * static_cast<std::uint32_t>(param.gpr));
+    }
+  };
+  const auto storeSse = [&](const ExternParam& param, int reg) {
+    if (param.stackOffset >= 0) {
+      e.strUoff(reg, 31, static_cast<std::uint32_t>(param.stackOffset));
+    } else {
+      e.strUoff(reg, 31, stage + 8u * kExternGprCount + 8u * static_cast<std::uint32_t>(param.sse));
+    }
+  };
+
+  for (std::size_t i = 0; i < thunk.params.size(); ++i) {
+    const ExternParam& param = thunk.params[i];
+    const std::uint32_t base = static_cast<std::uint32_t>(16 * i);
+    Encoder::Label asIs = e.newLabel();
+    Encoder::Label asNumber = e.newLabel();
+    Encoder::Label done = e.newLabel();
+    switch (param.cls) {
+      case ffi::ParamClass::Int: {
+        // A bool or an int as it stands; a float/double truncated toward zero.
+        e.ldrUoff(9, 19, base);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagBool));
+        e.bCond(Encoder::Eq, asIs);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
+        e.bCond(Encoder::Eq, asIs);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagFloat));
+        e.bCond(Encoder::Eq, asNumber);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagDouble));
+        e.bCond(Encoder::Eq, asNumber);
+        e.b(failType);
+        e.bind(asNumber);
+        e.ldrUoff(10, 19, base + 8);
+        e.fmovToFp(9, 10);
+        e.fcvtzs(9, 9);
+        e.b(done);
+        e.bind(asIs);
+        e.ldrUoff(9, 19, base + 8);
+        e.bind(done);
+        storeGpr(param, 9);
+        break;
+      }
+      case ffi::ParamClass::Double: {
+        // A number as its binary64 bits; an int widened to binary64.
+        e.ldrUoff(9, 19, base);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagFloat));
+        e.bCond(Encoder::Eq, asIs);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagDouble));
+        e.bCond(Encoder::Eq, asIs);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
+        e.bCond(Encoder::Eq, asNumber);
+        e.b(failType);
+        e.bind(asNumber);
+        e.ldrUoff(10, 19, base + 8);
+        e.scvtf(9, 10);
+        e.fmovFromFp(9, 9);
+        e.b(done);
+        e.bind(asIs);
+        e.ldrUoff(9, 19, base + 8);
+        e.bind(done);
+        storeSse(param, 9);
+        break;
+      }
+      case ffi::ParamClass::Float: {
+        // A number narrowed to binary32; the slot keeps the four-byte pattern.
+        e.ldrUoff(9, 19, base);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagFloat));
+        e.bCond(Encoder::Eq, asIs);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagDouble));
+        e.bCond(Encoder::Eq, asIs);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
+        e.bCond(Encoder::Eq, asNumber);
+        e.b(failType);
+        e.bind(asNumber);
+        e.ldrUoff(10, 19, base + 8);
+        e.scvtf(9, 10);
+        e.fcvtToSingle(9, 9);
+        e.fmovFromFp32(9, 9);
+        e.b(done);
+        e.bind(asIs);
+        e.ldrUoff(9, 19, base + 8);
+        e.fmovToFp(9, 9);
+        e.fcvtToSingle(9, 9);
+        e.fmovFromFp32(9, 9);
+        e.bind(done);
+        storeSse(param, 9);
+        break;
+      }
+      case ffi::ParamClass::Pointer: {
+        // A machine address: `nil` is C's NULL, a pointer handle is its bytes,
+        // and a Oskel string is an `AotString` (a length, then the bytes, no
+        // NUL), so it is copied into a NUL-terminated block for the call.
+        Encoder::Label isNil = e.newLabel();
+        Encoder::Label isStr = e.newLabel();
+        Encoder::Label isPtr = e.newLabel();
+        Encoder::Label copyLoop = e.newLabel();
+        Encoder::Label copied = e.newLabel();
+        Encoder::Label staged = e.newLabel();
+        e.ldrUoff(9, 19, base);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagNil));
+        e.bCond(Encoder::Eq, isNil);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagStr));
+        e.bCond(Encoder::Eq, isStr);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagPtr));
+        e.bCond(Encoder::Eq, isPtr);
+        e.b(failType);
+        e.bind(isNil);
+        e.movz(9, 0);
+        e.b(staged);
+        e.bind(isPtr);
+        e.ldrUoff(9, 19, base + 8);  // the AotPtr*
+        e.ldrUoff(9, 9, static_cast<std::uint32_t>(kAotPtrDataOffset));
+        e.b(staged);
+        e.bind(isStr);
+        e.ldrUoff(21, 19, base + 8);  // the AotString*
+        e.ldrUoff(22, 21, 0);         // its byte length
+        e.addImm(0, 22, 1);           // the bytes plus the NUL
+        out.mallocCalls.push_back(e.blExternal());
+        e.movReg(9, 0);
+        e.movz(10, 0);
+        e.bind(copyLoop);
+        e.cmpReg(10, 22);
+        e.bCond(Encoder::Ge, copied);
+        e.addReg(11, 21, 10);
+        e.ldrb(12, 11, static_cast<std::uint32_t>(kAotStringDataOffset));
+        e.addReg(13, 9, 10);
+        e.strb(12, 13, 0);
+        e.addImm(10, 10, 1);
+        e.b(copyLoop);
+        e.bind(copied);
+        e.addReg(13, 9, 22);
+        e.strb(31, 13, 0);
+        e.bind(staged);
+        storeGpr(param, 9);
+        break;
+      }
+      default:
+        throw LoweringError("arm64: extern \"C\" parameter class is not marshalled");
+    }
+  }
+
+  // The staged arguments reach their ABI registers only now, once every
+  // `malloc` and copy has run.
+  for (std::uint32_t g = 0; g < kExternGprCount; ++g) {
+    bool used = false;
+    for (const ExternParam& param : thunk.params) {
+      if (param.gpr == static_cast<int>(g)) used = true;
+    }
+    if (used) e.ldrUoff(static_cast<int>(g), 31, stage + 8u * g);
+  }
+  for (std::uint32_t s = 0; s < kExternSseCount; ++s) {
+    bool used = false;
+    for (const ExternParam& param : thunk.params) {
+      if (param.sse == static_cast<int>(s)) used = true;
+    }
+    if (!used) continue;
+    e.ldrUoff(9, 31, stage + 8u * kExternGprCount + 8u * s);
+    e.fmovToFp(static_cast<int>(s), 9);
+  }
+
+  out.callPatch = e.blExternal();
+
+  switch (thunk.returns) {
+    case ffi::ReturnClass::Void:
+      e.movz(0, static_cast<std::uint16_t>(kTagNil));
+      e.movz(1, 0);
+      break;
+    case ffi::ReturnClass::Float:
+      e.fcvtToDouble(0, 0);  // a `float` return is binary32; box it as binary64
+      e.fmovFromFp(1, 0);
+      e.movz(0, static_cast<std::uint16_t>(kTagFloat));
+      break;
+    case ffi::ReturnClass::Double:
+      e.fmovFromFp(1, 0);
+      e.movz(0, static_cast<std::uint16_t>(kTagDouble));
+      break;
+    case ffi::ReturnClass::Bool:
+      e.movz(9, 1);
+      e.andReg(1, 0, 9);
+      e.movz(0, static_cast<std::uint16_t>(kTagBool));
+      break;
+    case ffi::ReturnClass::CString:
+      e.bl(rt.cstringBox);
+      break;
+    case ffi::ReturnClass::Ptr:
+      e.bl(rt.voidPtrBox);
+      break;
+    default:  // Int
+      normalizeExternIntReturn(e, thunk.returnType);
+      e.movReg(1, 0);
+      e.movz(0, static_cast<std::uint16_t>(kTagInt));
+      break;
+  }
+
+  adjustStack(e, frame, true);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, thunk.arity);
+  e.bind(failType);
+  emitFailCall(e, rt.fail, rt.msgExternType);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Container rendering (`print`/`str` of an array or a map)
+// ---------------------------------------------------------------------------
+
+// The static text the renderer brackets a value with. Every one of these is an
+// `AotString` blob, because `oskel_repr` answers a string rather than a
+// `(pointer, length)` pair.
+struct ReprTexts {
+  Encoder::Label open;       // "["
+  Encoder::Label close;      // "]"
+  Encoder::Label mapOpen;    // "{"
+  Encoder::Label mapClose;   // "}"
+  Encoder::Label separator;  // ", "
+  Encoder::Label colon;      // ": "
+  Encoder::Label ellipsis;   // "..."
+  Encoder::Label ptr;        // "<ptr>"
+  Encoder::Label trueText;   // "true"
+  Encoder::Label falseText;  // "false"
+  Encoder::Label nilText;    // "nil"
+  Encoder::Label fnText;     // "<fn>"
+};
+
+// `AotString* oskel_str_from_buf(const char* bytes, long length)`: the copy
+// every renderer path ends in.
+std::size_t emitStrFromBuf(Encoder& e, Encoder::Label label) {
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.movReg(19, 0);  // the bytes
+  e.movReg(20, 1);  // their length
+  e.addImm(0, 20, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  const std::size_t mallocCall = e.blExternal();
+  e.movReg(21, 0);
+  e.strUoff(20, 21, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.movz(22, 0);
+  e.bind(loop);
+  e.cmpReg(22, 20);
+  e.bCond(Encoder::Ge, done);
+  e.addReg(9, 19, 22);
+  e.ldrb(10, 9, 0);
+  e.addReg(11, 21, 22);
+  e.strb(10, 11, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.addImm(22, 22, 1);
+  e.b(loop);
+  e.bind(done);
+  e.movReg(0, 21);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
+// `AotString* oskel_int_str(long value)`: the decimal text of an int, the same
+// digits `print` writes. The digits are built backwards in a frame buffer and
+// copied once, so a negative value costs no special case beyond the sign.
+std::size_t emitIntStr(Encoder& e, Encoder::Label label, Encoder::Label strFromBuf) {
+  Encoder::Label positive = e.newLabel();
+  Encoder::Label digits = e.newLabel();
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label noSign = e.newLabel();
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.subImm(31, 31, 64);  // the digit buffer
+  e.addImm(10, 31, 64);  // its end
+  e.movReg(11, 10);      // the cursor
+  e.movReg(12, 0);       // the value
+  e.cmpImm(12, 0);
+  e.bCond(Encoder::Ge, positive);
+  e.movz(13, 1);
+  e.neg(12, 12);
+  e.b(digits);
+  e.bind(positive);
+  e.movz(13, 0);
+  e.bind(digits);
+  e.movz(14, 10);
+  e.bind(loop);
+  e.udiv(15, 12, 14);
+  e.msub(16, 15, 14, 12);
+  e.addImm(16, 16, 48);
+  e.subImm(11, 11, 1);
+  e.strb(16, 11, 0);
+  e.movReg(12, 15);
+  e.cbnz(12, loop);
+  e.cbz(13, noSign);
+  e.subImm(11, 11, 1);
+  e.movz(16, 45);  // '-'
+  e.strb(16, 11, 0);
+  e.bind(noSign);
+  e.movReg(0, 11);
+  e.subReg(1, 10, 11);
+  e.bl(strFromBuf);
+  e.addImm(31, 31, 64);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return 0;
+}
+
+// `AotString* oskel_quote(AotString* text)`: the `repr` form of a string, with
+// the escapes the VM's `quoteString` writes (`"`, `\`, the three whitespace
+// controls, and `\xNN` below 0x20). The allocation is the worst case -- four
+// bytes per input byte plus the two quotes -- and the length is stored once the
+// real text is known.
+std::size_t emitQuoteStr(Encoder& e, Encoder::Label label, Encoder::Label hexDigits) {
+  Encoder::Label loop = e.newLabel();
+  Encoder::Label next = e.newLabel();
+  Encoder::Label quoteCase = e.newLabel();
+  Encoder::Label backslashCase = e.newLabel();
+  Encoder::Label newlineCase = e.newLabel();
+  Encoder::Label tabCase = e.newLabel();
+  Encoder::Label returnCase = e.newLabel();
+  Encoder::Label hexCase = e.newLabel();
+  Encoder::Label plain = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);  // x19: the text, x20: its length
+  e.stpPre(21, 22, 31, -2);  // x21: the index, x22: the result
+  e.stpPre(23, 24, 31, -2);  // x23: the cursor, x24: the hex digits
+  e.stpPre(25, 26, 31, -2);  // x25: the result length, x26: the 15 mask
+  e.movReg(19, 0);
+  e.ldrUoff(20, 19, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.lslImm(9, 20, 2);
+  e.addImm(9, 9, 2);
+  e.addImm(0, 9, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  const std::size_t mallocCall = e.blExternal();
+  e.movReg(22, 0);
+  e.addImm(23, 22, static_cast<std::uint32_t>(kAotStringHeaderSize));
+  e.adr(24, hexDigits);
+  e.movz(26, 15);
+  e.movz(25, 0);
+  e.movz(9, 34);  // the opening quote
+  e.strb(9, 23, 0);
+  e.addImm(23, 23, 1);
+  e.addImm(25, 25, 1);
+  e.movz(21, 0);
+  e.bind(loop);
+  e.cmpReg(21, 20);
+  e.bCond(Encoder::Ge, done);
+  e.addReg(9, 19, 21);
+  e.ldrb(10, 9, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.cmpImm(10, 34);
+  e.bCond(Encoder::Eq, quoteCase);
+  e.cmpImm(10, 92);
+  e.bCond(Encoder::Eq, backslashCase);
+  e.cmpImm(10, 10);
+  e.bCond(Encoder::Eq, newlineCase);
+  e.cmpImm(10, 9);
+  e.bCond(Encoder::Eq, tabCase);
+  e.cmpImm(10, 13);
+  e.bCond(Encoder::Eq, returnCase);
+  e.cmpImm(10, 32);
+  e.bCond(Encoder::Lt, hexCase);
+  e.bind(plain);
+  e.strb(10, 23, 0);
+  e.addImm(23, 23, 1);
+  e.addImm(25, 25, 1);
+  e.b(next);
+
+  const auto escaped = [&](std::uint16_t letter) {
+    e.movz(11, 92);  // '\'
+    e.strb(11, 23, 0);
+    e.movz(11, letter);
+    e.strb(11, 23, 1);
+    e.addImm(23, 23, 2);
+    e.addImm(25, 25, 2);
+    e.b(next);
+  };
+  e.bind(quoteCase);
+  escaped(34);
+  e.bind(backslashCase);
+  escaped(92);
+  e.bind(newlineCase);
+  escaped(110);  // 'n'
+  e.bind(tabCase);
+  escaped(116);  // 't'
+  e.bind(returnCase);
+  escaped(114);  // 'r'
+
+  // `\xNN`: the two nibbles index the table, which is lowercase hex.
+  e.bind(hexCase);
+  e.movz(11, 92);
+  e.strb(11, 23, 0);
+  e.movz(11, 120);  // 'x'
+  e.strb(11, 23, 1);
+  e.lsrImm(12, 10, 4);
+  e.andReg(12, 12, 26);
+  e.addReg(13, 24, 12);
+  e.ldrb(14, 13, 0);
+  e.strb(14, 23, 2);
+  e.lslImm(15, 10, 60);
+  e.lsrImm(15, 15, 60);
+  e.addReg(13, 24, 15);
+  e.ldrb(14, 13, 0);
+  e.strb(14, 23, 3);
+  e.addImm(23, 23, 4);
+  e.addImm(25, 25, 4);
+  e.b(next);
+
+  e.bind(next);
+  e.addImm(21, 21, 1);
+  e.b(loop);
+  e.bind(done);
+  e.movz(9, 34);  // the closing quote
+  e.strb(9, 23, 0);
+  e.addImm(25, 25, 1);
+  e.strUoff(25, 22, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.movReg(0, 22);
+  e.ldpPost(25, 26, 31, 2);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
+// `AotString* oskel_repr(long tag, long payload, long depth)`: the text `print`
+// and `str` show for a value, with the VM's rules -- a string is quoted, a
+// container recurses at `depth + 1`, and past depth 8 every value renders
+// `...`, which is what keeps a cycle finite.
+std::size_t emitRepr(Encoder& e, const Runtime& rt, const ReprTexts& texts) {
+  Encoder::Label depthLimit = e.newLabel();
+  Encoder::Label isStr = e.newLabel();
+  Encoder::Label isInt = e.newLabel();
+  Encoder::Label isBool = e.newLabel();
+  Encoder::Label boolFalse = e.newLabel();
+  Encoder::Label isNil = e.newLabel();
+  Encoder::Label isNumber = e.newLabel();
+  Encoder::Label isFunc = e.newLabel();
+  Encoder::Label funcPlain = e.newLabel();
+  Encoder::Label isPtr = e.newLabel();
+  Encoder::Label plainPtr = e.newLabel();
+  Encoder::Label isArray = e.newLabel();
+  Encoder::Label isMap = e.newLabel();
+  Encoder::Label arrayLoop = e.newLabel();
+  Encoder::Label arrayFirst = e.newLabel();
+  Encoder::Label arrayJoin = e.newLabel();
+  Encoder::Label mapLoop = e.newLabel();
+  Encoder::Label mapFirst = e.newLabel();
+  Encoder::Label mapJoin = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  Encoder::Label bad = e.newLabel();
+
+  e.bind(rt.repr);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);  // x19: the tag, x20: the payload
+  e.stpPre(21, 22, 31, -2);  // x21: the depth, x22: the accumulator
+  e.stpPre(23, 24, 31, -2);  // x23: the items/entries, x24: the length
+  e.stpPre(25, 26, 31, -2);  // x25: the index, x26: the entry stride
+  e.subImm(31, 31, 64);      // the number buffer
+  e.movReg(19, 0);
+  e.movReg(20, 1);
+  e.movReg(21, 2);
+  e.cmpImm(21, 8);
+  e.bCond(Encoder::Gt, depthLimit);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagStr));
+  e.bCond(Encoder::Eq, isStr);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Eq, isInt);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagBool));
+  e.bCond(Encoder::Eq, isBool);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagNil));
+  e.bCond(Encoder::Eq, isNil);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagFloat));
+  e.bCond(Encoder::Eq, isNumber);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagDouble));
+  e.bCond(Encoder::Eq, isNumber);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagFunc));
+  e.bCond(Encoder::Eq, isFunc);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagPtr));
+  e.bCond(Encoder::Eq, isPtr);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagArray));
+  e.bCond(Encoder::Eq, isArray);
+  e.cmpImm(19, static_cast<std::uint32_t>(kTagMap));
+  e.bCond(Encoder::Eq, isMap);
+  e.b(bad);
+
+  e.bind(depthLimit);
+  e.adr(0, texts.ellipsis);
+  e.b(done);
+
+  e.bind(isStr);
+  e.movReg(0, 20);
+  e.bl(rt.quoteStr);
+  e.b(done);
+
+  e.bind(isInt);
+  e.movReg(0, 20);
+  e.bl(rt.intStr);
+  e.b(done);
+
+  e.bind(isBool);
+  e.cbz(20, boolFalse);
+  e.adr(0, texts.trueText);
+  e.b(done);
+  e.bind(boolFalse);
+  e.adr(0, texts.falseText);
+  e.b(done);
+
+  e.bind(isNil);
+  e.adr(0, texts.nilText);
+  e.b(done);
+
+  e.bind(isNumber);
+  e.addImm(2, 31, 0);
+  e.movReg(0, 19);
+  e.movReg(1, 20);
+  e.bl(rt.formatDouble);
+  e.movReg(1, 0);
+  e.addImm(0, 31, 0);
+  e.bl(rt.strFromBuf);
+  e.b(done);
+
+  // A closure carries its display text at `+24`; one built without it is `<fn>`.
+  e.bind(isFunc);
+  e.ldrUoff(9, 20, 24);
+  e.cbz(9, funcPlain);
+  e.movReg(0, 9);
+  e.b(done);
+  e.bind(funcPlain);
+  e.adr(0, texts.fnText);
+  e.b(done);
+
+  // A `cstring` is quoted like a string; any other handle is the `<ptr>`
+  // literal, exactly as `print` writes one.
+  e.bind(isPtr);
+  e.ldrUoff(9, 20, static_cast<std::uint32_t>(kAotPtrKindOffset));
+  e.cmpImm(9, static_cast<std::uint32_t>(AotPtrKind::CString));
+  e.bCond(Encoder::Ne, plainPtr);
+  e.ldrUoff(1, 20, static_cast<std::uint32_t>(kAotPtrLengthOffset));
+  e.subImm(1, 1, 1);  // the terminator is not part of the text
+  e.ldrUoff(0, 20, static_cast<std::uint32_t>(kAotPtrDataOffset));
+  e.bl(rt.strFromBuf);
+  e.bl(rt.quoteStr);
+  e.b(done);
+  e.bind(plainPtr);
+  e.adr(0, texts.ptr);
+  e.b(done);
+
+  // An array renders `[a, b]`: each item recurses one level deeper and the
+  // pieces are joined with `concat`, the string helper the runtime already has.
+  e.bind(isArray);
+  e.adr(22, texts.open);
+  e.ldrUoff(23, 20, static_cast<std::uint32_t>(kAotArrayItemsOffset));
+  e.ldrUoff(24, 20, static_cast<std::uint32_t>(kAotArrayLengthOffset));
+  e.movz(25, 0);
+  e.bind(arrayLoop);
+  e.cmpReg(25, 24);
+  e.bCond(Encoder::Ge, arrayJoin);
+  e.cbz(25, arrayFirst);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.adr(3, texts.separator);
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.bind(arrayFirst);
+  e.lslImm(9, 25, 4);
+  e.addReg(9, 23, 9);
+  e.ldrUoff(0, 9, 0);
+  e.ldrUoff(1, 9, 8);
+  e.addImm(2, 21, 1);
+  e.bl(rt.repr);
+  e.movReg(3, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.addImm(25, 25, 1);
+  e.b(arrayLoop);
+  e.bind(arrayJoin);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.adr(3, texts.close);
+  e.bl(rt.concat);
+  e.movReg(0, 1);
+  e.b(done);
+
+  // A map renders `{k: v}` over the entries in insertion order, with the key the
+  // program wrote rather than the canonical form a lookup uses.
+  e.bind(isMap);
+  e.adr(22, texts.mapOpen);
+  e.ldrUoff(23, 20, static_cast<std::uint32_t>(kAotMapEntriesOffset));
+  e.ldrUoff(24, 20, static_cast<std::uint32_t>(kAotMapLengthOffset));
+  e.movImm64(26, kAotMapEntrySize);
+  e.movz(25, 0);
+  e.bind(mapLoop);
+  e.cmpReg(25, 24);
+  e.bCond(Encoder::Ge, mapJoin);
+  e.cbz(25, mapFirst);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.adr(3, texts.separator);
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.bind(mapFirst);
+  e.mul(9, 25, 26);
+  e.addReg(9, 23, 9);
+  e.movReg(27, 9);  // the entry, kept across the two renders
+  // The arm64 map stores the canonical key only, and a string key's canonical
+  // form is the text itself, so the entry's key *is* the string to quote.
+  e.ldrUoff(0, 27, static_cast<std::uint32_t>(kAotMapEntryKeyOffset));
+  e.bl(rt.quoteStr);
+  e.movReg(3, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.adr(3, texts.colon);
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.ldrUoff(0, 27, static_cast<std::uint32_t>(kAotMapEntryValueOffset));
+  e.ldrUoff(1, 27, static_cast<std::uint32_t>(kAotMapEntryValuePayloadOffset));
+  e.addImm(2, 21, 1);
+  e.bl(rt.repr);
+  e.movReg(3, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.bl(rt.concat);
+  e.movReg(22, 1);
+  e.addImm(25, 25, 1);
+  e.b(mapLoop);
+  e.bind(mapJoin);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(1, 22);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.adr(3, texts.mapClose);
+  e.bl(rt.concat);
+  e.movReg(0, 1);
+
+  e.bind(done);
+  e.addImm(31, 31, 64);
+  e.ldpPost(25, 26, 31, 2);
+  e.ldpPost(23, 24, 31, 2);
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+
+  e.bind(bad);
+  emitFailCall(e, rt.fail, rt.printBad);
+  return 0;
+}
+
 void collectGlobalsWalk(const Bytecode& proto, GlobalPlan& plan) {
   const auto slotFor = [&](const std::string& name) {
     const auto it = plan.slot.find(name);
@@ -6035,6 +7172,16 @@ void collectGlobalsWalk(const Bytecode& proto, GlobalPlan& plan) {
       plan.ordSlot = slotFor("ord");
     else if (name == "chr")
       plan.chrSlot = slotFor("chr");
+    else if (name == "pow")
+      plan.powSlot = slotFor("pow");
+    else if (name == "double")
+      plan.doubleSlot = slotFor("double");
+    else if (name == "panic")
+      plan.panicSlot = slotFor("panic");
+    else
+      for (std::size_t i = 0; i < kMathNameCount; ++i) {
+        if (name == kMathNames[i]) plan.mathSlots[i] = slotFor(name);
+      }
   }
   for (const auto& child : proto.children) collectGlobalsWalk(*child, plan);
 }
@@ -6060,6 +7207,396 @@ GlobalPlan collectGlobals(const Bytecode& proto) {
   return plan;
 }
 
+// --- `std.math` (PHASE 10.3f.4) -------------------------------------------------
+
+// `fail(prefix + <text> + tail)`: a conversion error that quotes the text it
+// could not convert. `emitTypeFail` is the same shape with a type name where
+// `textReg` is.
+void emitFailQuotedText(Encoder& e, const Runtime& rt, const Message& prefix, int textReg,
+                        const Message& tail) {
+  e.adr(1, prefix.label);
+  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.movReg(3, textReg);
+  e.bl(rt.concat);
+  e.adr(3, tail.label);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
+  e.bl(rt.concat);
+  e.movReg(9, 1);
+  e.ldrUoff(1, 9, static_cast<std::uint32_t>(offsetof(AotString, length)));
+  e.addImm(0, 9, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.b(rt.fail);
+}
+
+// Compares `lenReg` bytes at `ptrReg` against the text of the string blob
+// `blob`: `match` when they are equal, `mismatch` otherwise.
+void emitCompareTextBlob(Encoder& e, int ptrReg, int lenReg, Encoder::Label blob,
+                         Encoder::Label mismatch, Encoder::Label match) {
+  Encoder::Label loop = e.newLabel();
+  e.adr(10, blob);
+  e.ldrUoff(9, 10, 0);
+  e.cmpReg(lenReg, 9);
+  e.bCond(Encoder::Ne, mismatch);
+  e.addImm(10, 10, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.movz(11, 0);
+  e.bind(loop);
+  e.cmpReg(11, lenReg);
+  e.bCond(Encoder::Ge, match);
+  e.addReg(12, ptrReg, 11);
+  e.ldrb(13, 12, 0);
+  e.addReg(12, 10, 11);
+  e.ldrb(14, 12, 0);
+  e.cmpReg(13, 14);
+  e.bCond(Encoder::Ne, mismatch);
+  e.addImm(11, 11, 1);
+  e.b(loop);
+}
+
+// `sqrt`, `floor`, `ceil`, `round`, `log`, `exp`, `sin`, `cos` and `tan`: one
+// numeric argument and one result. `floor`/`ceil`/`round` answer an `int`
+// unchanged, exactly as the VM does. `sqrt` rejects a negative and `log` a
+// non-positive argument with the VM's sentence.
+//
+// The range check reads `fcmp` against zero, whose unordered (NaN) case sets V.
+// `b.vs` skips the check first, because `b.mi` and `b.le` are both true for an
+// unordered result while the VM's `<` and `<=` are false there.
+void emitMathBuiltin(Encoder& e, const Runtime& rt, MathBuiltin& entry) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failType = e.newLabel();
+  Encoder::Label failRange = e.newLabel();
+  Encoder::Label keepInt = e.newLabel();
+  Encoder::Label compute = e.newLabel();
+  Encoder::Label finish = e.newLabel();
+  e.bind(entry.body);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(20, 19, 0);  // tag
+  e.ldrUoff(21, 19, 8);  // payload
+  emitRequireNumber(e, 20, failType);
+  if (entry.shape == MathShape::Floor || entry.shape == MathShape::Ceil ||
+      entry.shape == MathShape::Round) {
+    e.cmpImm(20, static_cast<std::uint32_t>(kTagInt));
+    e.bCond(Encoder::Eq, keepInt);
+  }
+  emitNumberToDouble(e, 0, 20, 21);
+  if (entry.shape == MathShape::Sqrt || entry.shape == MathShape::Log) {
+    e.fcmpZero(0);
+    e.bCond(Encoder::Vs, compute);
+    e.bCond(entry.shape == MathShape::Sqrt ? Encoder::Mi : Encoder::Le, failRange);
+  }
+  e.bind(compute);
+  switch (entry.shape) {
+    case MathShape::Sqrt:
+      e.fsqrt(0, 0);
+      break;
+    case MathShape::Floor:
+      e.frintm(0, 0);
+      break;
+    case MathShape::Ceil:
+      e.frintp(0, 0);
+      break;
+    case MathShape::Round:
+      e.frinta(0, 0);
+      break;
+    default:
+      entry.call = e.blExternal();
+      break;
+  }
+  e.fmovFromFp(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagDouble));
+  e.b(finish);
+
+  e.bind(keepInt);
+  e.movReg(0, 20);
+  e.movReg(1, 21);
+
+  e.bind(finish);
+  emitBuiltinEpilogue(e);
+
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, entry.arity);
+
+  e.bind(failRange);
+  emitFailCall(e, rt.fail, entry.shape == MathShape::Sqrt ? rt.sqrtNegative : rt.logNonPositive);
+
+  e.bind(failType);
+  emitTypeFail(e, rt, 20, 21, entry.typePrefix);
+}
+
+// `pow(base, exponent)`: two numeric arguments and one libSystem call.
+std::size_t emitMathPow(Encoder& e, const Runtime& rt) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failTypeBase = e.newLabel();
+  Encoder::Label failTypeExponent = e.newLabel();
+  e.bind(rt.powBody);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 2);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(20, 19, 0);
+  e.ldrUoff(21, 19, 8);
+  e.ldrUoff(22, 19, static_cast<std::uint32_t>(kSlotSize));
+  e.ldrUoff(23, 19, static_cast<std::uint32_t>(kSlotSize + kSlotPayload));
+  emitRequireNumber(e, 20, failTypeBase);
+  emitRequireNumber(e, 22, failTypeExponent);
+  emitNumberToDouble(e, 0, 20, 21);
+  emitNumberToDouble(e, 1, 22, 23);
+  const std::size_t call = e.blExternal();
+  e.fmovFromFp(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagDouble));
+  emitBuiltinEpilogue(e);
+
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, rt.powArity);
+
+  e.bind(failTypeBase);
+  emitTypeFail(e, rt, 20, 21, rt.powTypePrefix);
+
+  e.bind(failTypeExponent);
+  emitTypeFail(e, rt, 22, 23, rt.powTypePrefix);
+  return call;
+}
+
+// `panic(msg)`: the message is the value's `str()` text, which is the surface
+// this backend already renders, and `panic()` alone reports the word the VM
+// does. A value `str()` cannot render fails with its own dedicated message
+// instead of printing something wrong.
+void emitPanicBuiltin(Encoder& e, const Runtime& rt) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label noArg = e.newLabel();
+  e.bind(rt.panicBody);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cbz(1, noArg);
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, failArity);
+  e.movReg(0, 19);
+  e.movz(1, 1);
+  e.movz(2, 0);
+  e.movz(3, 0);
+  e.bl(rt.toStr);
+  e.movReg(9, 1);
+  e.ldrUoff(1, 9, static_cast<std::uint32_t>(offsetof(AotString, length)));
+  e.addImm(0, 9, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.b(rt.fail);
+
+  e.bind(noArg);
+  emitFailCall(e, rt.fail, rt.panicWord);
+
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, rt.panicArity);
+}
+
+// `double(x)`: the conversion `std/math.oskl` needs for its `INFINITY`/`NAN`
+// constants and for `double(digits)`.
+//
+// The VM answers an Int, Float or Double as it is, a Bool as 0.0/1.0, and a
+// string through `strtod` on the trimmed text: the whole text must parse, and
+// only `inf`/`infinity`/`nan` (any case, optional sign) may name a non-finite
+// value. Every other type is `cannot convert '<type>' to double`.
+//
+// The trimmed copy is lowercased into a stack buffer sized from the text
+// itself, so `strtod` sees a NUL-terminated block (an `AotString` is not) and
+// the spelling check has one canonical form to compare. The buffer is
+// `align16(n + 1)` bytes for the text and 16 more for the end pointer; both are
+// released before every exit, including the failure paths.
+std::size_t emitDoubleBuiltin(Encoder& e, const Runtime& rt) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failType = e.newLabel();
+  Encoder::Label failEmpty = e.newLabel();
+  Encoder::Label strPath = e.newLabel();
+  Encoder::Label asNumber = e.newLabel();
+  Encoder::Label leadLoop = e.newLabel();
+  Encoder::Label leadNext = e.newLabel();
+  Encoder::Label trailInit = e.newLabel();
+  Encoder::Label trailLoop = e.newLabel();
+  Encoder::Label trailNext = e.newLabel();
+  Encoder::Label haveText = e.newLabel();
+  Encoder::Label copyLoop = e.newLabel();
+  Encoder::Label copyStore = e.newLabel();
+  Encoder::Label copyDone = e.newLabel();
+  Encoder::Label restoreValue = e.newLabel();
+  Encoder::Label badText = e.newLabel();
+  Encoder::Label nonFinite = e.newLabel();
+  Encoder::Label signSkip = e.newLabel();
+  Encoder::Label signDone = e.newLabel();
+  Encoder::Label tryInfinity = e.newLabel();
+  Encoder::Label tryNan = e.newLabel();
+  Encoder::Label bits = e.newLabel();
+  Encoder::Label finish = e.newLabel();
+
+  // The stack the string path took back: the size is recomputed from the
+  // trimmed length, which stays in x26 across the `strtod` call.
+  const auto release = [&]() {
+    e.addImm(9, 26, 1);
+    e.addImm(9, 9, 15);
+    e.lsrImm(9, 9, 4);
+    e.lslImm(9, 9, 4);
+    e.addImm(9, 9, 16);  // the end-pointer slot the text block is followed by
+    e.addSpReg(9);
+  };
+
+  e.bind(rt.doubleBody);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(20, 19, 0);  // tag
+  e.ldrUoff(21, 19, 8);  // payload
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagDouble));
+  e.bCond(Encoder::Eq, bits);  // the payload is the binary64 bits already
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagFloat));
+  e.bCond(Encoder::Eq, bits);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Eq, asNumber);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagBool));
+  e.bCond(Encoder::Eq, asNumber);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagStr));
+  e.bCond(Encoder::Eq, strPath);
+  e.b(failType);
+
+  e.bind(asNumber);
+  e.scvtf(0, 21);
+  e.fmovFromFp(21, 0);
+  e.b(bits);
+
+  // x21 the string, x22 its byte length, x23 its data, x24/x25 the trimmed
+  // range and x26 the trimmed length.
+  e.bind(strPath);
+  e.ldrUoff(22, 21, static_cast<std::uint32_t>(offsetof(AotString, length)));
+  e.addImm(23, 21, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.movz(24, 0);
+  e.bind(leadLoop);
+  e.cmpReg(24, 22);
+  e.bCond(Encoder::Ge, trailInit);
+  e.addReg(9, 23, 24);
+  e.ldrb(10, 9, 0);
+  e.cmpImm(10, ' ');
+  e.bCond(Encoder::Eq, leadNext);
+  e.subImm(11, 10, 9);  // 0x09..0x0D are the rest of `isspace`
+  e.cmpImm(11, 4);
+  e.bCond(Encoder::Hi, trailInit);
+  e.bind(leadNext);
+  e.addImm(24, 24, 1);
+  e.b(leadLoop);
+
+  e.bind(trailInit);
+  e.movReg(25, 22);
+  e.bind(trailLoop);
+  e.cmpReg(25, 24);
+  e.bCond(Encoder::Le, failEmpty);  // all whitespace: an empty string
+  e.subImm(9, 25, 1);
+  e.addReg(9, 23, 9);
+  e.ldrb(10, 9, 0);
+  e.cmpImm(10, ' ');
+  e.bCond(Encoder::Eq, trailNext);
+  e.subImm(11, 10, 9);
+  e.cmpImm(11, 4);
+  e.bCond(Encoder::Hi, haveText);
+  e.bind(trailNext);
+  e.subImm(25, 25, 1);
+  e.b(trailLoop);
+
+  e.bind(haveText);
+  e.subReg(26, 25, 24);
+  e.addImm(9, 26, 1);
+  e.addImm(9, 9, 15);
+  e.lsrImm(9, 9, 4);
+  e.lslImm(9, 9, 4);
+  e.addImm(9, 9, 16);  // the end pointer's own 16 bytes
+  e.subSpReg(9);
+  e.addImm(27, 31, 0);  // buffer = sp
+  e.addSpToReg(28, 9);
+  e.subImm(28, 28, 16);  // &endptr, above the text block
+  e.movz(10, 0);
+  e.bind(copyLoop);
+  e.cmpReg(10, 26);
+  e.bCond(Encoder::Ge, copyDone);
+  e.addReg(11, 23, 24);
+  e.addReg(11, 11, 10);
+  e.ldrb(12, 11, 0);
+  e.subImm(13, 12, 'A');
+  e.cmpImm(13, 25);
+  e.bCond(Encoder::Hi, copyStore);
+  e.addImm(12, 12, 32);  // `inf`/`nan` in any case
+  e.bind(copyStore);
+  e.addReg(11, 27, 10);
+  e.strb(12, 11, 0);
+  e.addImm(10, 10, 1);
+  e.b(copyLoop);
+
+  e.bind(copyDone);
+  e.movz(12, 0);
+  e.addReg(11, 27, 26);
+  e.strb(12, 11, 0);
+  e.strUoff(12, 28, 0);  // the end pointer starts at null
+  e.movReg(0, 27);
+  e.movReg(1, 28);
+  const std::size_t call = e.blExternal();  // strtod
+  e.ldrUoff(9, 28, 0);
+  e.addReg(10, 27, 26);
+  e.cmpReg(9, 10);
+  e.bCond(Encoder::Ne, badText);  // the whole text must parse
+  e.fmovFromFp(9, 0);
+  e.movImm64(10, 0x7FFFFFFFFFFFFFFFull);
+  e.andReg(9, 9, 10);
+  e.movImm64(10, 0x7FF0000000000000ull);
+  e.cmpReg(9, 10);
+  e.bCond(Encoder::Cc, restoreValue);  // below the infinity exponent
+  e.movz(8, 0);
+  e.ldrb(9, 27, 0);
+  e.cmpImm(9, '+');
+  e.bCond(Encoder::Eq, signSkip);
+  e.cmpImm(9, '-');
+  e.bCond(Encoder::Ne, signDone);
+  e.bind(signSkip);
+  e.movz(8, 1);
+  e.bind(signDone);
+  e.addReg(15, 27, 8);
+  e.subReg(16, 26, 8);
+  emitCompareTextBlob(e, 15, 16, rt.infText, tryInfinity, restoreValue);
+  e.bind(tryInfinity);
+  emitCompareTextBlob(e, 15, 16, rt.infinityText, tryNan, restoreValue);
+  e.bind(tryNan);
+  emitCompareTextBlob(e, 15, 16, rt.nanText, nonFinite, restoreValue);
+
+  e.bind(restoreValue);
+  e.fmovFromFp(21, 0);
+  release();
+  e.b(bits);
+
+  e.bind(badText);
+  release();
+  emitFailQuotedText(e, rt, rt.doubleTypePrefix, 21, rt.doubleTail);
+
+  e.bind(nonFinite);
+  release();
+  emitFailQuotedText(e, rt, rt.doubleTypePrefix, 21, rt.doubleNonFiniteTail);
+
+  e.bind(bits);
+  e.movz(0, static_cast<std::uint16_t>(kTagDouble));
+  e.movReg(1, 21);
+
+  e.bind(finish);
+  emitBuiltinEpilogue(e);
+
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, rt.doubleArity);
+
+  e.bind(failEmpty);
+  emitFailCall(e, rt.fail, rt.doubleEmpty);
+
+  e.bind(failType);
+  e.movReg(0, 20);
+  e.movReg(1, 21);
+  e.bl(rt.typeNameOf);
+  e.movReg(23, 0);
+  emitFailQuotedText(e, rt, rt.doubleTypePrefix, 23, rt.doubleTail);
+  return call;
+}
+
 void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, const Runtime& rt) {
   e.stpPre(29, 30, 31, -2);
   e.addImm(29, 31, 0);
@@ -6078,6 +7615,13 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
     if (globals.typeSlot >= 0) ++closures;
     if (globals.ordSlot >= 0) ++closures;
     if (globals.chrSlot >= 0) ++closures;
+    for (int slot : globals.mathSlots) {
+      if (slot >= 0) ++closures;
+    }
+    if (globals.powSlot >= 0) ++closures;
+    if (globals.doubleSlot >= 0) ++closures;
+    if (globals.panicSlot >= 0) ++closures;
+    closures += static_cast<int>(globals.externs.size());
     globalsFrame = globalsBytes + 32 * static_cast<std::uint32_t>(closures);
     adjustStack(e, globalsFrame, false);  // the table and the builtin closures
     e.addImm(kGlobalsBase, 31, 0);        // mov x22, sp
@@ -6109,6 +7653,13 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
     if (globals.typeSlot >= 0) seed(globals.typeSlot, rt.typeBody);
     if (globals.ordSlot >= 0) seed(globals.ordSlot, rt.ordBody);
     if (globals.chrSlot >= 0) seed(globals.chrSlot, rt.chrBody);
+    for (std::size_t i = 0; i < kMathNameCount; ++i) {
+      if (globals.mathSlots[i] >= 0) seed(globals.mathSlots[i], rt.math[i].body);
+    }
+    if (globals.powSlot >= 0) seed(globals.powSlot, rt.powBody);
+    if (globals.doubleSlot >= 0) seed(globals.doubleSlot, rt.doubleBody);
+    if (globals.panicSlot >= 0) seed(globals.panicSlot, rt.panicBody);
+    for (const ExternThunk& thunk : globals.externs) seed(thunk.globalSlot, thunk.body);
   }
   e.bl(program);
   e.movz(0, 0);
@@ -6233,7 +7784,7 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
     throw LoweringError("arm64: export fn '" + proto.exportedFns.front().name +
                         "' has no C entry point yet");
   }
-  const GlobalPlan globals = collectGlobals(proto);
+  GlobalPlan globals = collectGlobals(proto);
 
   Encoder e;
   Runtime rt;
@@ -6265,6 +7816,21 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.typeBody = e.newLabel();
   rt.ordBody = e.newLabel();
   rt.chrBody = e.newLabel();
+  for (const char* name : kMathNames) {
+    MathBuiltin entry;
+    entry.name = name;
+    entry.shape = mathShapeOf(name);
+    entry.body = e.newLabel();
+    rt.math.push_back(entry);
+  }
+  rt.math[static_cast<std::size_t>(MathShape::Log)].host = "log";
+  rt.math[static_cast<std::size_t>(MathShape::Exp)].host = "exp";
+  rt.math[static_cast<std::size_t>(MathShape::Sin)].host = "sin";
+  rt.math[static_cast<std::size_t>(MathShape::Cos)].host = "cos";
+  rt.math[static_cast<std::size_t>(MathShape::Tan)].host = "tan";
+  rt.powBody = e.newLabel();
+  rt.doubleBody = e.newLabel();
+  rt.panicBody = e.newLabel();
   rt.typeNameOf = e.newLabel();
 
   std::vector<Blob> blobs;
@@ -6310,6 +7876,38 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.ordTypePrefix = addStringMessage(e, blobs, "ord() expects a string argument, got '");
   rt.chrTypePrefix = addStringMessage(e, blobs, "chr() expects an integer argument, got '");
   rt.typeTail = addStringMessage(e, blobs, "'");
+  // `std.math`'s messages are interned only for the names the program reads, so
+  // an image without them keeps its blobs (and its bytes) as before.
+  for (std::size_t i = 0; i < kMathNameCount; ++i) {
+    if (globals.mathSlots[i] < 0) continue;
+    MathBuiltin& entry = rt.math[i];
+    entry.arity = addMessage(e, blobs, std::string(entry.name) + "() expects 1 argument");
+    entry.typePrefix =
+        addStringMessage(e, blobs, std::string(entry.name) + "() expects a number argument, got '");
+  }
+  if (globals.powSlot >= 0) {
+    rt.powArity = addMessage(e, blobs, "pow() expects 2 arguments");
+    rt.powTypePrefix = addStringMessage(e, blobs, "pow() expects a number argument, got '");
+  }
+  if (globals.doubleSlot >= 0) {
+    rt.doubleArity = addMessage(e, blobs, "double() expects 1 argument");
+    rt.doubleTypePrefix = addStringMessage(e, blobs, native::messages::kCannotConvert);
+    rt.doubleTail = addStringMessage(e, blobs, "' to double");
+    rt.doubleNonFiniteTail = addStringMessage(
+        e, blobs, std::string("' to double") + native::messages::kUseInfInfOrNanFragment);
+    rt.doubleEmpty = addMessage(e, blobs, "cannot convert an empty string to double");
+    rt.infText = addString(e, blobs, "inf");
+    rt.infinityText = addString(e, blobs, "infinity");
+    rt.nanText = addString(e, blobs, "nan");
+  }
+  if (globals.panicSlot >= 0) {
+    rt.panicArity = addMessage(e, blobs, "panic() expects between 0 and 1 arguments");
+    rt.panicWord = addMessage(e, blobs, "panic");
+  }
+  if (globals.mathSlots[static_cast<std::size_t>(MathShape::Sqrt)] >= 0)
+    rt.sqrtNegative = addMessage(e, blobs, native::messages::kSqrtOfANegativeNumber);
+  if (globals.mathSlots[static_cast<std::size_t>(MathShape::Log)] >= 0)
+    rt.logNonPositive = addMessage(e, blobs, native::messages::kLogOfANonPositiveNumber);
   rt.ordSingleChar = addMessage(e, blobs, native::messages::kOrdExpectsASingleCharacter);
   rt.chrOutOfRange = addMessage(e, blobs, native::messages::kChrCodePointOutOfRange);
   rt.chrSurrogate = addMessage(e, blobs, native::messages::kChrCodePointIsASurrogate);
@@ -6332,6 +7930,10 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.mapSet = e.newLabel();
   rt.strEq = e.newLabel();
   rt.concat = e.newLabel();
+  rt.repr = e.newLabel();
+  rt.intStr = e.newLabel();
+  rt.quoteStr = e.newLabel();
+  rt.strFromBuf = e.newLabel();
   rt.utf8Length = e.newLabel();
   rt.stringIndex = e.newLabel();
   rt.stringStep = e.newLabel();
@@ -6366,6 +7968,33 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   const Message falseText = addMessage(e, blobs, "false");
   const Message nilText = addMessage(e, blobs, "nil");
   const Message fnText = addMessage(e, blobs, "<fn>");
+  const Message ptrText = addMessage(e, blobs, "<ptr>");
+
+  // `extern "C"` bindings (AAPCS64): one thunk per declaration the program can
+  // marshal, seeded into the name's global slot exactly like a builtin. The two
+  // result boxes and the two messages exist only when a thunk does, so a program
+  // with no binding keeps its image.
+  std::vector<ExternalRef> externThunkRefs;
+  collectExternThunks(e, blobs, proto, globals);
+  if (!globals.externs.empty()) {
+    rt.cstringBox = e.newLabel();
+    rt.voidPtrBox = e.newLabel();
+    rt.msgExternType =
+        addMessage(e, blobs, "argument type does not match the extern \"C\" declaration");
+    rt.msgOom = addMessage(e, blobs, "out of memory");
+    externThunkRefs.push_back(
+        ExternalRef{emitCStringBox(e, rt.cstringBox), "malloc", true, RelocKind::Branch26});
+    externThunkRefs.push_back(
+        ExternalRef{emitVoidPtrBox(e, rt.voidPtrBox), "malloc", true, RelocKind::Branch26});
+    for (const ExternThunk& thunk : globals.externs) {
+      const ExternEmit emit = emitExternThunk(e, thunk, rt);
+      externThunkRefs.push_back(
+          ExternalRef{emit.callPatch, thunk.symbol, true, RelocKind::Branch26});
+      for (std::size_t patch : emit.mallocCalls) {
+        externThunkRefs.push_back(ExternalRef{patch, "malloc", true, RelocKind::Branch26});
+      }
+    }
+  }
 
   const std::size_t writeCall = emitWrite(e, rt.write);
   const std::size_t exitCall = emitExit(e, rt.exit);
@@ -6389,9 +8018,10 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   emitCall(e, rt);
   const Message fmtDouble = addMessage(e, blobs, std::string("%.*g\0", 5));
   const FormatCalls fmtCalls = emitFormatDouble(e, rt.formatDouble, fmtDouble);
-  emitPrint(e, rt, space, newline, trueText, falseText, nilText, fnText);
+  emitPrint(e, rt, space, newline, trueText, falseText, nilText, fnText, ptrText);
   const Message strArity = addMessage(e, blobs, "str() expects 1 argument");
-  const std::size_t toStrMalloc = emitToStr(e, rt, trueText, falseText, nilText, fnText, strArity);
+  const std::size_t toStrMalloc =
+      emitToStr(e, rt, trueText, falseText, nilText, fnText, ptrText, strArity);
   const std::vector<std::pair<std::uint32_t, Message>> sliceReceiverFails = {
       {static_cast<std::uint32_t>(kTagNil),
        addMessage(e, blobs, "cannot slice a value of type 'nil'")},
@@ -6466,6 +8096,29 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   emitStringLines(e, rt, rt.strLines);
   emitStringSplit(e, rt, rt.strSplit);
 
+  // Container rendering: `print` and `str` of an array or a map answer the
+  // whole text as one `AotString`, so both share `oskel_repr`. A string inside
+  // a container is quoted, which is what separates the display form `print`
+  // writes for a bare string from the `repr` form a container shows.
+  ReprTexts reprTexts;
+  reprTexts.open = addString(e, blobs, "[");
+  reprTexts.close = addString(e, blobs, "]");
+  reprTexts.mapOpen = addString(e, blobs, "{");
+  reprTexts.mapClose = addString(e, blobs, "}");
+  reprTexts.separator = addString(e, blobs, ", ");
+  reprTexts.colon = addString(e, blobs, ": ");
+  reprTexts.ellipsis = addString(e, blobs, "...");
+  reprTexts.ptr = addString(e, blobs, "<ptr>");
+  reprTexts.trueText = addString(e, blobs, "true");
+  reprTexts.falseText = addString(e, blobs, "false");
+  reprTexts.nilText = addString(e, blobs, "nil");
+  reprTexts.fnText = addString(e, blobs, "<fn>");
+  const Encoder::Label hexDigits = addString(e, blobs, "0123456789abcdef");
+  const std::size_t strFromBufMalloc = emitStrFromBuf(e, rt.strFromBuf);
+  emitIntStr(e, rt.intStr, rt.strFromBuf);
+  const std::size_t quoteMalloc = emitQuoteStr(e, rt.quoteStr, hexDigits);
+  emitRepr(e, rt, reprTexts);
+
   // `type()`, `len()`, `ord()` and `chr()`: the `Core` builtins a standard
   // module needs before anything else. The type-name table is interned here
   // because `type()` answers the same strings the VM's `typeName()` does. A
@@ -6474,15 +8127,19 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   std::size_t chrMalloc = 0;
   const bool usesCoreBuiltins =
       globals.lenSlot >= 0 || globals.typeSlot >= 0 || globals.ordSlot >= 0 || globals.chrSlot >= 0;
+  bool usesMath = globals.powSlot >= 0 || globals.doubleSlot >= 0;
+  for (int slot : globals.mathSlots) {
+    if (slot >= 0) usesMath = true;
+  }
   // The type-name table also backs every string method's argument tail, so a
   // program that calls one of them emits it even without `type()`.
   const bool usesTypeTail =
-      usesCoreBuiltins || chunkMentions(proto, "contains") || chunkMentions(proto, "startsWith") ||
-      chunkMentions(proto, "endsWith") || chunkMentions(proto, "indexOf") ||
-      chunkMentions(proto, "repeat") || chunkMentions(proto, "substr") ||
-      chunkMentions(proto, "replace") || chunkMentions(proto, "replaceFirst") ||
-      chunkMentions(proto, "padStart") || chunkMentions(proto, "padEnd") ||
-      chunkMentions(proto, "split");
+      usesCoreBuiltins || usesMath || chunkMentions(proto, "contains") ||
+      chunkMentions(proto, "startsWith") || chunkMentions(proto, "endsWith") ||
+      chunkMentions(proto, "indexOf") || chunkMentions(proto, "repeat") ||
+      chunkMentions(proto, "substr") || chunkMentions(proto, "replace") ||
+      chunkMentions(proto, "replaceFirst") || chunkMentions(proto, "padStart") ||
+      chunkMentions(proto, "padEnd") || chunkMentions(proto, "split");
   if (usesTypeTail) {
     TypeNames typeNames;
     typeNames.table = {
@@ -6491,10 +8148,12 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
         {kTagDouble, addString(e, blobs, "double")}, {kTagStr, addString(e, blobs, "string")},
         {kTagArray, addString(e, blobs, "array")},   {kTagMap, addString(e, blobs, "map")},
         {kTagRange, addString(e, blobs, "range")},   {kTagError, addString(e, blobs, "error")},
-        {kTagPtr, addString(e, blobs, "ptr")},       {kTagFunc, addString(e, blobs, "function")},
+        {kTagFunc, addString(e, blobs, "function")},
     };
     typeNames.mapName = typeNames.table[7].second;
     typeNames.unknownName = addString(e, blobs, "unknown");
+    typeNames.cstringName = addString(e, blobs, "cstring");
+    typeNames.ptrName = addString(e, blobs, "ptr");
     emitTypeNameOf(e, rt.typeNameOf, typeNames);
   }
   if (usesCoreBuiltins) {
@@ -6503,6 +8162,15 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
     emitOrdBuiltin(e, rt, rt.ordBody, rt.ordArity, rt.ordSingleChar);
     chrMalloc = emitChrBuiltin(e, rt, rt.chrBody, rt.chrArity, rt.chrOutOfRange, rt.chrSurrogate);
   }
+  if (usesMath) {
+    for (std::size_t i = 0; i < kMathNameCount; ++i) {
+      if (globals.mathSlots[i] < 0) continue;
+      emitMathBuiltin(e, rt, rt.math[i]);
+    }
+    if (globals.powSlot >= 0) rt.powCall = emitMathPow(e, rt);
+    if (globals.doubleSlot >= 0) rt.parseCall = emitDoubleBuiltin(e, rt);
+  }
+  if (globals.panicSlot >= 0) emitPanicBuiltin(e, rt);
 
   const Encoder::Label program = e.newLabel();
   e.bind(program);
@@ -6555,11 +8223,24 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
       ExternalRef{replaceFirstMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{padStartMalloc, "malloc", true, RelocKind::Branch26},
       ExternalRef{padEndMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{strFromBufMalloc, "malloc", true, RelocKind::Branch26},
+      ExternalRef{quoteMalloc, "malloc", true, RelocKind::Branch26},
   };
   if (usesUpper) externals.push_back(ExternalRef{upperMalloc, "malloc", true, RelocKind::Branch26});
   if (usesLower) externals.push_back(ExternalRef{lowerMalloc, "malloc", true, RelocKind::Branch26});
   if (usesCoreBuiltins)
     externals.push_back(ExternalRef{chrMalloc, "malloc", true, RelocKind::Branch26});
+  if (usesMath) {
+    for (const MathBuiltin& entry : rt.math) {
+      if (entry.host != nullptr && entry.call != 0)
+        externals.push_back(ExternalRef{entry.call, entry.host, true, RelocKind::Branch26});
+    }
+    if (globals.powSlot >= 0)
+      externals.push_back(ExternalRef{rt.powCall, "pow", true, RelocKind::Branch26});
+    if (globals.doubleSlot >= 0)
+      externals.push_back(ExternalRef{rt.parseCall, "strtod", true, RelocKind::Branch26});
+  }
+  externals.insert(externals.end(), externThunkRefs.begin(), externThunkRefs.end());
   image.externals = std::move(externals);
   return image;
 }

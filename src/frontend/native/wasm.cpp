@@ -12280,7 +12280,7 @@ std::uint32_t Runtime::emitEquals() {
 // `parts` joined by `sep` + `close`. The caller fills `parts` in a first pass,
 // so every part is rendered exactly once and the accumulator is never copied
 // again -- appending with `concat` per item reallocated and copied the whole
-// string each time, which is quadratic (BACKLOG §6 items 36 and 50). `sep`,
+// string each time, which is quadratic (BACKLOG §6 items 36 and 62). `sep`,
 // `open` and `close` are **local indices** holding string pointers (a constant
 // would need a different push), and `parts` is a local holding the table.
 // Leaves the result string pointer (an `i32`) on the stack.
@@ -12590,7 +12590,7 @@ std::uint32_t Runtime::emitReprDepthBody(std::uint32_t index) {
   f.i64Load(kArrayItemsOffset);
   f.i32WrapI64();
   f.lset(items);
-  // Two passes, like `join` (BACKLOG §6 item 50): render every item once into
+  // Two passes, like `join` (BACKLOG §6 item 62): render every item once into
   // a table, then allocate the result exactly and copy. Appending with
   // `concat` per item reallocated and copied the accumulator every time, so a
   // 40 000-element array ran the module out of memory.
@@ -12685,7 +12685,7 @@ std::uint32_t Runtime::emitReprDepthBody(std::uint32_t index) {
   f.i32c(static_cast<std::int32_t>(sCloseBrace));
   f.lset(close);
   f.end();
-  // Two passes, like the array branch (BACKLOG §6 item 50): one string per
+  // Two passes, like the array branch (BACKLOG §6 item 62): one string per
   // field, then the result allocated exactly once. The two `concat`s per entry
   // copy only that entry, so the total stays linear.
   f.lget(len);

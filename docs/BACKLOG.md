@@ -26,7 +26,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 6 | 10 | 1 | 50 | 17 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 6 | 11 | 1 | 50 | 18 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 3 | 1 | 36 | 4 |
-| | **Total** | **0** | **9** | **35** | **17** | **225** | **61** |
+| 20 | Tooling and project | 0 | 0 | 3 | 0 | 38 | 3 |
+| | **Total** | **0** | **9** | **36** | **16** | **227** | **61** |
 
 <!-- backlog-dashboard:end -->
 
@@ -323,31 +323,51 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     still rejects the arm64 object. `oskelc.parity_arm64` and
     `oskel.build_rejects_arm64_freestanding` run on every host;
     `oskel.build_arm64` and `oskel.build_arm64_own` execute the image on an
-    arm64 macOS runner, over `tests/native_build_arm64.oskl`. Still open: the
-    rest of the `Core` builtin catalogue (the runtime seeds `print`, `str`,
-    `$str`, `$slice`, `type`, `len`, `ord`, `chr` and the string methods --
-    the numeric conversions, `panic`/`error`/`assert`, `$range` and
-    `$nonNull` are still missing; `abs` and `min`/`max` are **not** on this
-    list because they are not builtins: they are ordinary `std/math.oskl`
-    functions, and what the backend owes them is the variadic `rest...` they
-    are written with), `len()` over a range (which is dead work until `$range`
+    arm64 macOS runner, over `tests/native_build_arm64.oskl`.
+    The `extern "C"` thunk is AAPCS64: the integer and pointer parameters take
+    x0-x7 in declaration order, the floating ones v0-v7, and the call is one
+    `bl` to the symbol. Every argument is staged into the frame first and the
+    ABI registers are loaded last, because marshalling a string argument calls
+    `malloc` and a copy that clobbered a register already loaded would be a
+    mis-compile. The result is boxed per return class -- `int`/`bool`
+    normalized to their declared width, `double`/`float` as
+    binary64/binary32, `cstring` as an `AotPtr` of kind `CString` that owns its
+    bytes and their terminator (NULL is `nil`), `ptr` as a `Void` handle -- so
+    `type()` reports `cstring`/`ptr`, `print`/`str` render the text and `==`
+    compares identity, which is what the VM answers. A struct by value, a
+    callback and a C variadic are refused *by name* when the program reads the
+    declaration; an unused one stays harmless.
+    The numeric half of `std.math` is bound too: `sqrt` (`fsqrt`),
+    `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, an `int` argument
+    answered unchanged), the six libSystem calls (`pow`, `log`, `exp`, `sin`,
+    `cos`, `tan`), `double()` over `int`/`bool`/`float`/`double`/`string` and
+    `panic()`/`panic(value)`, so `abs`, `min`, `max`, `clamp`, `sign`, `log2`,
+    `log10`, `hypot`, `lerp`, `approxEqual`, `isNaN`, `isFinite`,
+    `isInfinite`, `roundTo`, `gcd` and `lcm` -- ordinary functions in
+    `std/math.oskl` over those names -- now run in an arm64 image.
+    `double(string)` trims the text into a dynamically sized stack buffer and
+    requires the whole trimmed text to be consumed (`strtod`'s end pointer must
+    land on the terminator); `inf`/`infinity`/`nan` are accepted in any case
+    and with a sign, and an infinity the text did not spell is the VM's
+    `(use inf, -inf or nan)` error.
+    `print`/`str` of an array or a map answers the whole text as one
+    `AotString` from `oskel_repr`, shared by the two: a string is quoted inside
+    a container and bare at the top level, and a value past depth 8 renders
+    `...`. The pieces are joined with `oskel_concat`, so a large container is
+    quadratic until the backend grows a string builder -- do not point a
+    `join`-shaped workload at an arm64 image yet.
+    Still open: the rest of the `Core` builtin catalogue (`int`/`double`/
+    `float`/`bool` as conversions, `repr`, `isError`, `error`/`assert`,
+    `$range` and `$nonNull`), `len()` over a range (dead work until `$range`
     lands: no arm64 program can build a range value today, so the branch would
-    have no fixture), the
-    source-position tracking the x86-64 image carries, and the AAPCS64
-    `extern "C"` thunk. That last one is a subsystem, not a switch:
-    `collectExternThunks` classifies for System V (6 GPR / 8 SSE) and Win64
-    (4/4, by argument position), while AAPCS64 needs 8 GPR and 8 SIMD, the HFA
-    rule (1-4 floats travel in v0-v3), a 16-byte-or-smaller non-HFA struct in
-    x0/x1 and a larger one through memory or a hidden x8 `sret`; a callback
-    needs executable memory at run time, which on arm64 macOS is
-    `mmap(MAP_JIT)` plus `pthread_jit_write_protect_np` (W^X), and
-    `lowerArm64Program` must seed each used symbol's global slot with the
-    thunk's closure the way it seeds the builtins. Until it lands a used
-    `extern "C"` symbol keeps its clean failure (`undefined variable 'X'`),
-    never a mis-compiled call. Unblocked by: an AAPCS64 classification in (or
-    beside) `collectExternThunks`, `emitArm64ExternThunk`, the JIT page helper,
-    and a fixture whose scalar shapes run on the emulator while the callback
-    and struct shapes run on the arm64 runner.
+    have no fixture), non-string map keys (item 50), the bound-method surface
+    beyond the inlined string fast path (item 56), the source-position
+    tracking the x86-64 image carries, the
+    struct/callback/variadic half of the extern thunk (HFA, a small non-HFA
+    struct in x0/x1, a larger one through memory or a hidden x8 `sret`, and
+    `mmap(MAP_JIT)` plus `pthread_jit_write_protect_np` for a callback's
+    executable page), and the `-r` relocatable merge with the arm64 library
+    block (item 28).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
@@ -896,9 +916,9 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     fails cleanly on `arm64-macos-aapcs64`. The map *method* keys (`has`,
     `get`, `set`, `delete`) are type-tagged on x86-64 and WebAssembly and are
     part of the same gap. Unblocked by an arm64 `oskel_map_key_literal`
-    helper (the arm64 runtime has no `str`/`concat` helper yet) or by making
-    the arm64 map lookup compare the original key value instead of a
-    canonical string.
+    helper (the runtime has `str` and `concat` now, so the literal can be
+    stringified the way the other engines do it) or by making the arm64 map
+    lookup compare the original key value instead of a canonical string.
 
 51. **[P2] A string's code-point index is cached by the VM only.**
     `len(s)` and `s[i]` rescan the text on every access in the x86-64 runtime
@@ -1023,12 +1043,33 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     receiver -- and the five string names the fast path does not inline
     (`byteAt`, `byteIndexOf`, `byteSlice`, `parseIntAt`, `parseDoubleAt`) --
     reaches `arm64: this method is not lowered yet`. Both fail cleanly with a
-    dedicated message and exit 70, never a mis-compiled image, and the CLI still
-    rejects the target, so nothing a user can run is affected. Unblocked by an
-    arm64 `member_get`/`bound_call` pair over `native/methods.h` -- the two
-    runtime helpers the x86-64 backend already emits -- so the fast path stays a
-    fast path and every other name falls back to the generic call instead of
-    failing. Item 50 (map keys) is the same shape of gap in the same backend.
+    dedicated message and exit 70, never a mis-compiled image. The target is on
+    the CLI (`--target macos-arm64`), so this is a shape a user can hit today.
+    Unblocked by an arm64 `member_get`/`bound_call` pair over
+    `native/methods.h` -- the two runtime helpers the x86-64 backend already
+    emits -- so the fast path stays a fast path and every other name falls back
+    to the generic call instead of failing. Item 50 (map keys) is the same
+    shape of gap in the same backend.
+
+64. **[P2] A range whose last value is the end of the `int` range never
+    terminates.**
+    `for i in 9223372036854775807..=9223372036854775807` and a descending range
+    that ends at `-9223372036854775808` loop forever, in the VM and in an AOT
+    image alike (`tests/native_build_range_iter.oskl` keeps the exclusive
+    boundary cases and names this item for the inclusive ones it cannot hold).
+    The cursor holds the current value and steps by ±1, so the turn after the
+    last value computes `INT64_MAX + 1`, which wraps to `INT64_MIN` and is back
+    inside the range; the helper, the 14.19 inline step and the 14.20
+    normalized step all share that rule, so the three agree and the defect is
+    the language's, not a divergence. A fix has to terminate on the last value
+    instead of past it, and the shape makes that a decision: the flag is
+    tested *before* the body, so "this was the last value" needs either a state
+    bit in the cursor's slot, a do-while shape for `for-in`, or an unsigned
+    offset-plus-count loop -- and the count of a *full* range (`INT64_MIN..=
+    INT64_MAX`, 2^64 turns) does not fit in the count itself, so that case
+    needs an answer too (a `break` on the first turn observes it). Unblocked by
+    taking that decision; then the VM helper, the AOT inline step, the WASM
+    step and the three fixtures change together.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
@@ -1178,19 +1219,3 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     does not, say so in `docs/oskelp.md` and keep `OSKEL_REGISTRY` explicitly
     local. The local registry already publishes and yanks; the missing decision
     is the trust model, not the code.
-
-50. **[P3]** The backlog's item numbers are duplicated between the active list
-    and the closed index, so a `§N #M` reference is ambiguous: `docs/BACKLOG.md`
-    §6 numbers 42, 43, 50 and 51 while `docs/BACKLOG_CLOSED.md`'s §6 index uses
-    the same four for different items (the typed-locals item and the register
-    file, the signature rule and the handle divergence, the arm64 map key and
-    `std.zstd`'s decoder, the string index cache and the PostgreSQL driver);
-    §20 collides on 19 the same way, and §6 carried two item 54s until one was
-    renumbered. The rule in this file's header is that a number is stable and
-    never reused, so the fix is a sweep, not a rename: pick the free numbers
-    (take the next unused one), renumber one side, and update every
-    `§N #M` reference in `AGENTS.md`, `DEVELOPMENT.md`, `docs/` and the source
-    comments in the same change. It needs its own pull request because it
-    touches references across the tree, which is why it was recorded instead of
-    folded into the documentation-drift change that found it.
-

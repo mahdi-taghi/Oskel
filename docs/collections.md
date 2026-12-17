@@ -21,15 +21,18 @@
   import std.collections.LinkedList;  // LinkedList(...)
   import std.collections.HashMap;     // HashMap(...)
   import std.collections.TreeMap;     // TreeMap(...)
+  import std.collections.SkipListSet; // SkipListSet(...)
+  import std.collections.SkipListMap; // SkipListMap(...)
   import std.collections.*;           // every class and free function
   ```
 
   The thread-safe classes are in `std.collections.concurrent` instead:
   `ConcurrentMap`, `ConcurrentHashMap`, `BlockingQueue`, `ArrayBlockingQueue`,
-  `ConcurrentLinkedQueue`, `ConcurrentLinkedDeque`, `LinkedBlockingDeque`,
-  `CopyOnWriteArrayList` and `CopyOnWriteArraySet` reach `std.thread`, so a
-  program that only needs the portable collections must not import that
-  facade.
+  `LinkedBlockingQueue`, `PriorityBlockingQueue`, `SynchronousQueue`,
+  `DelayQueue`, `ConcurrentLinkedQueue`, `ConcurrentLinkedDeque`,
+  `LinkedBlockingDeque`, `CopyOnWriteArrayList` and `CopyOnWriteArraySet` reach
+  `std.thread`, so a program that only needs the portable collections must not
+  import that facade.
 
   `ArrayDeque`, `LinkedQueue` and `LinkedStack` are conventional spellings of
   `Deque`, `Queue` and `Stack`. They delegate to the same implementation, so
@@ -52,8 +55,10 @@ freestanding or WebAssembly destination. `tests/native_build_collection_classes.
 `tests/153_std_collection_classes.oskl`,
 `tests/160_std_collection_containers.oskl` and
 `tests/161_std_collection_aliases.oskl` cover the VM behavior and the panic
-paths. The concurrent classes have their own hosted fixture,
-`tests/native_build_concurrent_collections.oskl`.
+paths. The skip lists add `tests/163_std_skip_list.oskl`, which is also on the
+AOT parity list. The concurrent classes have their own hosted fixtures,
+`tests/native_build_concurrent_collections.oskl` and
+`tests/native_build_blocking_collections.oskl`.
 
 Most mutating methods return the instance, so calls chain; the predicate and
 query forms answer a value instead (`remove` is a `bool`, `UnionFind.union`
@@ -343,6 +348,91 @@ m.keys();       // ["a", "b"]
 The comparator defines key equality: two keys are the same entry when
 `less(a, b)` and `less(b, a)` are both false.
 
+## `SkipListSet`
+
+A set kept in comparator order by a skip list. Search, insertion and removal
+are `O(log n)` on average; `height()` exposes the highest forward-link count.
+The level of a node comes from an insertion counter, not a random source, so
+the structure is reproducible.
+
+```oskel
+let s = SkipListSet((a: any, b: any) => a < b);
+s.add(3).add(1).add(2);
+s.toArray();    // [1, 2, 3]
+```
+
+| Method | Result |
+| --- | --- |
+| `add(value)` / `addAll(values)` | Adds one or many and returns the set. |
+| `contains(value)`, `remove(value)` | Membership and removal. |
+| `first()` / `firstOr(fallback)`, `last()` / `lastOr(fallback)` | The extreme members. |
+| `between(low, high)` | The members in `[low, high)` comparator order. |
+| `union(other)`, `intersection(other)`, `difference(other)`, `isSubsetOf(other)`, `equals(other)` | The set operations. |
+| `size()`, `isEmpty()`, `height()`, `clear()`, `toArray()`, `each(f)` | The usual shape; `toArray` is sorted. |
+
+## `SkipListMap`
+
+A map kept in comparator order by a skip list. Search, insertion and removal
+are `O(log n)` on average; `height()` exposes the highest forward-link count.
+
+```oskel
+let m = SkipListMap((a: any, b: any) => a < b);
+m.put("b", 2).put("a", 1);
+m.keys();       // ["a", "b"]
+```
+
+| Method | Result |
+| --- | --- |
+| `put(key, value)` | Inserts or replaces and returns the map. |
+| `get(key)` / `getOr(key, fallback)`, `has(key)`, `remove(key)` | Reads, membership and removal. |
+| `firstKey()`, `lastKey()`, `firstEntry()`, `lastEntry()` | The ends, or `nil` when empty. |
+| `keys()`, `values()`, `entries()`, `each(f)` | Copies in key order; `each` calls `f(key, value)`. |
+| `size()`, `isEmpty()`, `height()`, `clear()` | The usual shape. |
+
+## Navigation contracts
+
+`SortedSet`, `TreeSet`, `SkipListSet`, `SortedMap`, `TreeMap` and
+`SkipListMap` implement the compile-time contracts in
+`std.collections.contracts`:
+
+```oskel
+import { NavigableSet } from std.collections.contracts;
+import std.collections.SkipListSet;
+
+let s = SkipListSet((a: any, b: any) => a < b);
+s.addAll([1, 3, 5, 7, 9]);
+let nav: NavigableSet = s;
+nav.floor(6);       // 5
+nav.ceiling(6);     // 7
+nav.range(3, true, 7, true);   // [3, 5, 7]
+```
+
+An interface is compile-time metadata, so `implements` adds no runtime table
+entry and `type(s)` still reports the concrete class. The contracts are useful
+when a function accepts any ordered collection and only needs the navigation
+surface; the concrete class still supplies `add`/`put`.
+
+| Set method | Result |
+| --- | --- |
+| `floor(value)`, `ceiling(value)` | The greatest member `<= value` / least member `>= value`, or `nil`. |
+| `lower(value)`, `higher(value)` | The greatest member `< value` / least member `> value`, or `nil`. |
+| `pollFirst()`, `pollLast()` | Removes and returns the first/last member, or `nil` when empty. |
+| `range(low, lowInclusive, high, highInclusive)` | A copy of the members in the requested comparator range. |
+
+| Map method | Result |
+| --- | --- |
+| `floorKey(key)`, `ceilingKey(key)` | The greatest key `<= key` / least key `>= key`, or `nil`. |
+| `lowerKey(key)`, `higherKey(key)` | The greatest key `< key` / least key `> key`, or `nil`. |
+| `floorEntry(key)`, `ceilingEntry(key)`, `lowerEntry(key)`, `higherEntry(key)` | The matching `[key, value]` entry, or `nil`. |
+| `pollFirstEntry()`, `pollLastEntry()` | Removes and returns the first/last entry, or `nil` when empty. |
+| `rangeEntries(low, lowInclusive, high, highInclusive)` | A copy of the entries in the requested key range. |
+
+The default bodies walk the ordered snapshot (`toArray`, `keys` or `entries`),
+so a navigation query costs `O(n)` plus the returned range; the classes keep
+their `O(log n)` insertion, removal and `first`/`last` paths. The inclusive
+flags make the endpoint policy explicit instead of relying on a second
+overload. `range` and `rangeEntries` return copies, like `toArray`.
+
 ## `SortedBag` / `TreeBag`
 
 A multiset kept in comparator order. The counts live in a `SortedMap`, so
@@ -435,6 +525,65 @@ rules are identical.
 | `size()`, `capacity()`, `remainingCapacity()`, `isEmpty()`, `isFull()`, `isClosed()` | Queue state. |
 | `close()`, `drain()`, `clear()`, `each(f)` | Close and wake waiters, remove every value, or inspect without removing. |
 
+## `LinkedBlockingQueue`
+
+A FIFO queue backed by linked nodes from `std.collections.concurrent`; capacity
+0 is unbounded. It parks a producer on a full bounded queue and a consumer on
+an empty one, with the same close contract as `BlockingQueue`.
+
+| Method | Result |
+| --- | --- |
+| `put(value)` / `offer(value)` | Blocking add, or non-blocking add answering whether it fit. |
+| `take()` / `poll()` / `peekOr(fallback)` | Blocking remove, non-blocking remove, or read the head. |
+| `size()`, `capacity()`, `remainingCapacity()`, `isEmpty()`, `isFull()`, `isClosed()` | Queue state; `remainingCapacity` is `-1` when unbounded. |
+| `close()`, `drain()`, `clear()`, `contains(value)`, `each(f)` | Close and wake waiters, or the usual shape. |
+
+## `PriorityBlockingQueue`
+
+An unbounded blocking priority queue from `std.collections.concurrent`,
+ordered by a caller-supplied comparator. `put` never blocks; `take` parks while
+empty. `toArray()` and `drain()` return the values in priority order.
+
+| Method | Result |
+| --- | --- |
+| `put(value)` / `offer(value)` | Add and return the queue, or add and answer whether it was accepted. |
+| `take()` / `poll()` / `peekOr(fallback)` | Blocking least-value remove, non-blocking remove, or read the least value. |
+| `size()`, `isEmpty()`, `isFull()`, `capacity()`, `remainingCapacity()`, `isClosed()` | Queue state; the queue is unbounded. |
+| `close()`, `drain()`, `clear()`, `contains(value)`, `toArray()`, `each(f)` | Close and wake waiters, or the usual shape. |
+
+## `SynchronousQueue`
+
+A zero-capacity rendezvous queue from `std.collections.concurrent`: a producer
+hands its value directly to a waiting consumer. `put` parks until a consumer
+takes the value, and `take` parks until a producer arrives. `offer` succeeds
+only when a consumer is already waiting.
+
+| Method | Result |
+| --- | --- |
+| `put(value)` | Hands the value to a consumer, parking until one takes it. |
+| `offer(value)` | Hands the value to an already waiting consumer; otherwise `false`. |
+| `take()` / `poll()` / `peekOr(fallback)` | Blocking handoff, non-blocking take, or read a waiting value. |
+| `size()`, `capacity()`, `remainingCapacity()`, `isEmpty()`, `isFull()`, `isClosed()` | At most one value is waiting. |
+| `close()`, `drain()`, `clear()`, `each(f)` | Close and wake both sides, or inspect without removing. |
+
+## `DelayQueue`
+
+A blocking queue from `std.collections.concurrent` whose elements become
+available after a per-element delay in milliseconds. The portable wall clock is
+`time()` in whole seconds, so a delay is rounded up to the next second; `take`
+parks until the earliest deadline passes, and `poll` and `peekOr` only answer an
+already-due value. `close` wakes a consumer parked on an empty queue.
+
+| Method | Result |
+| --- | --- |
+| `put(value, delayMs)` / `offer(value, delayMs)` | Add after a delay and return the queue, or answer whether it was accepted. |
+| `take()` / `poll()` / `peekOr(fallback)` | Wait for the earliest deadline, or answer a due value without blocking. |
+| `size()`, `isEmpty()`, `isFull()`, `capacity()`, `remainingCapacity()`, `isClosed()` | Queue state; the queue is unbounded. |
+| `close()`, `drain()`, `clear()`, `contains(value)`, `toArray()`, `each(f)` | Close and wake a waiter, or the usual shape. |
+
+`take` returns an error value after the queue is closed and drained; `put`
+raises after close.
+
 ## `ConcurrentLinkedQueue`
 
 An unbounded FIFO queue from `std.collections.concurrent`. One mutex protects
@@ -524,6 +673,31 @@ A map from a key to the list of values stored under it.
 | `size()`, `keyCount()`, `isEmpty()`, `clear()`, `each(f)` | Values / distinct keys and the usual shape. |
 
 Keys use the private type-tagged index, so `1` and `"1"` are distinct.
+
+## `TreeMultiMap`
+
+A map from a key to the list of values stored under it, with the keys kept in
+the order of a caller-supplied comparator. It implements `NavigableMap`, so the
+key navigation methods work over the distinct keys.
+
+| Method | Result |
+| --- | --- |
+| `put(key, value)` / `add(key, value)` | Appends one value and returns the map. |
+| `get(key)` / `getOr(key, fallback)` | A copy of the values, or `[]`/`fallback`. |
+| `containsKey(key)`, `containsEntry(key, value)` | Key and entry membership. |
+| `remove(key)`, `removeValue(key, value)` | Remove every value under a key, or one value. |
+| `keys()` | The distinct keys, in comparator order. |
+| `values()` | Every value, flattened in key order. |
+| `entries()` | Every `[key, values]` entry, in key order. |
+| `pairs()` | Every `[key, value]` pair, flattened in key order. |
+| `firstKey()`, `lastKey()`, `firstEntry()`, `lastEntry()` | The first/last key or `[key, values]` entry. |
+| `floorKey`, `ceilingKey`, `lowerKey`, `higherKey` | The `NavigableMap` key navigation forms. |
+| `floorEntry`, `ceilingEntry`, `lowerEntry`, `higherEntry`, `pollFirstEntry`, `pollLastEntry`, `rangeEntries` | The `NavigableMap` entry and range forms; each entry carries the key's value array. |
+| `size()`, `keyCount()`, `isEmpty()`, `height()`, `clear()`, `each(f)` | Values / distinct keys and the usual shape. |
+
+Values under one key keep insertion order. The tree stores one array per key,
+so a lookup is `O(log n)` and appending a value is `O(log n)` plus the array
+append.
 
 ## `Trie`
 

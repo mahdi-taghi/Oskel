@@ -7,6 +7,7 @@
 // every image and checks stdout; on every other host the image cannot execute,
 // so only the structure is checked.
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -291,6 +292,27 @@ static void testExecution() {
   std::vector<LinkInput> inputs = {{"object", object}};
   const std::vector<std::uint8_t> image = linkMachOExecutable(inputs, options);
   runImage(image, "hello\n", "the prelude image writes its message");
+
+  // The `extern "C"` thunks against the real libSystem: an int, a string
+  // argument, a `cstring` return (with its NULL and its `type`), and a double.
+  const arm64::Arm64Image externImage = arm64::lowerArm64Program(compileSource(kExternSource));
+  runImage(linkProgram(externImage), "7 7\n5 0\ncstring\ntrue\ntrue\n",
+           "the extern thunk image matches the VM");
+
+  // `print`/`str` of a container: the brackets, the quoted strings, the nested
+  // shapes, the empty ones and the depth-8 ellipsis, all as the VM writes them.
+  const arm64::Arm64Image containerImage =
+      arm64::lowerArm64Program(compileSource(kContainerSource));
+  runImage(linkProgram(containerImage),
+           "[1, \"a\", nil, true, 1.5]\n"
+           "{\"a\": [1, 2], \"b\": nil}\n"
+           "[]\n"
+           "{}\n"
+           "[1, 2]\n"
+           "[\"q\\\"uote\", \"tab\\there\"]\n"
+           "[[[[[[[[[...]]]]]]]]]\n"
+           "[\"a\", \"b\", \"\", \"c\"]\n",
+           "the container image matches the VM");
 }
 #endif
 
@@ -302,6 +324,119 @@ static std::vector<std::uint8_t> linkProgram(const arm64::Arm64Image& lowered) {
   options.target = Target::macArm64();
   std::vector<LinkInput> inputs = {{"object", object}};
   return linkMachOExecutable(inputs, options);
+}
+
+// The `extern "C"` fixture: an int, a string argument, a `cstring` return and a
+// double, all against libSystem symbols every macOS runner exports.
+static const char* const kExternSource =
+    "extern \"C\" {\n"
+    "  fn abs(x: int): int;\n"
+    "  fn strlen(s: cstring): int;\n"
+    "  fn getenv(name: cstring): cstring;\n"
+    "  fn sqrt(x: double): double;\n"
+    "}\n"
+    "print(abs(-7), abs(7));\n"
+    "print(strlen(\"hello\"), strlen(\"\"));\n"
+    "print(type(getenv(\"PATH\")));\n"
+    "print(getenv(\"OSKEL_NO_SUCH_VARIABLE\") == nil);\n"
+    "print(sqrt(2.0) > 1.41);\n";
+
+// The container fixture: the shapes `print`/`str` bracket, including the
+// escapes and the ellipsis a cycle-less nest reaches at depth 8.
+static const char* const kContainerSource =
+    "print([1, \"a\", nil, true, 1.5]);\n"
+    "print({\"a\": [1, 2], \"b\": nil});\n"
+    "print([]);\n"
+    "print({});\n"
+    "print(str([1, 2]));\n"
+    "print([\"q\\\"uote\", \"tab\\there\"]);\n"
+    "print([[[[[[[[[[1]]]]]]]]]]);\n"
+    "print(\"a,b,,c\".split(\",\"));\n";
+
+static std::string cStringAt(const std::vector<std::uint8_t>& b, std::size_t off) {
+  std::string s;
+  while (off < b.size() && b[off] != 0) s.push_back(static_cast<char>(b[off++]));
+  return s;
+}
+
+// The undefined symbols of a Mach-O object: one per import its relocations name.
+static std::vector<std::string> undefinedSymbols(const std::vector<std::uint8_t>& object) {
+  std::vector<std::string> names;
+  const std::size_t symtab = findCommand(object, 0x2);  // LC_SYMTAB
+  if (symtab == 0) return names;
+  const std::uint32_t symoff = read32(object, symtab + 8);
+  const std::uint32_t nsyms = read32(object, symtab + 12);
+  const std::uint32_t stroff = read32(object, symtab + 16);
+  for (std::uint32_t i = 0; i < nsyms; ++i) {
+    const std::size_t base = symoff + i * 16u;
+    if ((object[base + 4] & 0x0Eu) != 0) continue;  // not N_UNDF
+    std::string name = cStringAt(object, stroff + read32(object, base));
+    if (!name.empty()) names.push_back(std::move(name));  // index 0 is the null symbol
+  }
+  return names;
+}
+
+static void testExternThunks() {
+  const arm64::Arm64Image image = arm64::lowerArm64Program(compileSource(kExternSource));
+  const std::vector<std::uint8_t> object = buildRelocatableObject(
+      Target::macArm64(), image.text, {}, image.externals, image.exports, {}, {}, image.functions);
+  const std::vector<std::string> imports = undefinedSymbols(object);
+  const auto importsName = [&imports](const char* name) {
+    return std::find(imports.begin(), imports.end(), name) != imports.end();
+  };
+  check(importsName("_abs"), "the object imports abs");
+  check(importsName("_strlen"), "the object imports strlen");
+  check(importsName("_getenv"), "the object imports getenv");
+  check(importsName("_sqrt"), "the object imports sqrt");
+  check(importsName("_malloc"), "the object imports malloc for the result boxes");
+
+  // One `bl` per declaration reaches a stub: the thunk is what the program
+  // calls, and the symbol is what the thunk calls.
+  const std::vector<std::uint8_t> executable = linkProgram(image);
+  const Section text = findSection(executable, "__TEXT", "__text");
+  const Section stubs = findSection(executable, "__TEXT", "__stubs");
+  check(text.found && stubs.found, "the extern image has __text and __stubs");
+  if (text.found && stubs.found) {
+    check(stubs.size == imports.size() * 12u, "the extern image has one stub per import");
+    const char* wanted[] = {"abs", "strlen", "getenv", "sqrt"};
+    for (const char* symbol : wanted) {
+      bool reaches = false;
+      for (const ExternalRef& ref : image.externals) {
+        if (ref.symbol != symbol) continue;
+        const std::uint32_t word = read32(executable, text.offset + ref.patchAt);
+        std::int64_t imm = static_cast<std::int64_t>(word & 0x03FFFFFFu);
+        if (imm & 0x02000000) imm -= 0x04000000;
+        const std::int64_t target = static_cast<std::int64_t>(text.addr + ref.patchAt) + imm * 4;
+        if (target >= static_cast<std::int64_t>(stubs.addr) &&
+            target < static_cast<std::int64_t>(stubs.addr + stubs.size)) {
+          reaches = true;
+        }
+      }
+      check(reaches, symbol == std::string("abs")      ? "bl abs reaches a stub"
+                     : symbol == std::string("strlen") ? "bl strlen reaches a stub"
+                     : symbol == std::string("getenv") ? "bl getenv reaches a stub"
+                                                       : "bl sqrt reaches a stub");
+    }
+  }
+
+  // A shape the thunk cannot marshal is refused by name when the program calls
+  // it, and an unused declaration stays harmless.
+  bool refused = false;
+  try {
+    arm64::lowerArm64Program(compileSource(
+        "extern \"C\" {\n  fn printf(fmt: cstring, ...): int;\n}\nprint(printf(\"hi\"));\n"));
+  } catch (const LoweringError& error) {
+    refused = std::string(error.what()).find("C variadic") != std::string::npos;
+  }
+  check(refused, "a used C variadic is refused by name");
+  bool unusedBuilds = true;
+  try {
+    arm64::lowerArm64Program(compileSource(
+        "extern \"C\" {\n  fn printf(fmt: cstring, ...): int;\n}\nprint(\"no call\");\n"));
+  } catch (const LoweringError&) {
+    unusedBuilds = false;
+  }
+  check(unusedBuilds, "an unused variadic declaration stays harmless");
 }
 
 static void testProgram() {
@@ -327,8 +462,18 @@ static void testProgram() {
   }
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
-  check(helloImage.externals.size() == 29,
-        "the hello program imports twenty-nine libSystem symbols");
+  // The *set* of libSystem symbols, not the number of relocation entries: a
+  // helper that calls `malloc` twice adds an entry without adding a dependency,
+  // and a new name is what would change the image's portability.
+  {
+    std::vector<std::string> imported;
+    for (const ExternalRef& ref : helloImage.externals) imported.push_back(ref.symbol);
+    std::sort(imported.begin(), imported.end());
+    imported.erase(std::unique(imported.begin(), imported.end()), imported.end());
+    const std::vector<std::string> expected = {"exit",   "fmod",   "malloc", "snprintf",
+                                               "strtod", "strtof", "write"};
+    check(imported == expected, "the hello program imports only the libSystem symbols it needs");
+  }
   bool hasWrite = false;
   bool hasExit = false;
   bool hasMalloc = false;
@@ -803,6 +948,115 @@ static void testProgram() {
   const std::vector<std::uint8_t> ordSingleExecutable = failureImage("ord(\"ab\");\n");
   check(read32(ordSingleExecutable, 12) == 2u, "the ord single-character image is MH_EXECUTE");
 
+  // `std.math` (PHASE 10.3f.4): the ten numeric builtins, `double()` in each
+  // form it accepts and the Oskel layer over them. The fixture declares the
+  // bindings itself, because this harness compiles without a module resolver;
+  // the names are the ones `std/math.oskl` declares, so the seeded bodies are
+  // the ones the module reaches.
+  const Bytecode math = compileSource(
+      "native fn sqrt(x: double): double;\n"
+      "native fn floor(x: double): double;\n"
+      "native fn ceil(x: double): double;\n"
+      "native fn round(x: double): double;\n"
+      "native fn pow(base: double, exponent: double): double;\n"
+      "native fn log(x: double): double;\n"
+      "native fn exp(x: double): double;\n"
+      "native fn sin(x: double): double;\n"
+      "native fn cos(x: double): double;\n"
+      "native fn tan(x: double): double;\n"
+      "fn abs(x: any): any { return x < 0 ? -x : x; }\n"
+      "fn clamp(x: any, lo: any, hi: any): any {\n"
+      "  if (x < lo) { return lo; }\n"
+      "  if (x > hi) { return hi; }\n"
+      "  return x;\n"
+      "}\n"
+      "fn sign(x: any): int {\n"
+      "  if (x > 0) { return 1; }\n"
+      "  if (x < 0) { return -1; }\n"
+      "  return 0;\n"
+      "}\n"
+      "let INFINITY: double = double(\"inf\");\n"
+      "let NAN: double = double(\"nan\");\n"
+      "print(sqrt(2.0));\n"
+      "print(sqrt(0.0));\n"
+      "print(sqrt(1.0));\n"
+      "print(floor(2.7));\n"
+      "print(floor(-2.7));\n"
+      "print(ceil(2.1));\n"
+      "print(ceil(-2.1));\n"
+      "print(round(2.5));\n"
+      "print(round(-2.5));\n"
+      "print(round(2.4));\n"
+      "print(floor(3));\n"
+      "print(ceil(-3));\n"
+      "print(round(7));\n"
+      "print(pow(2.0, 10.0));\n"
+      "print(pow(2.0, 0.5));\n"
+      "print(log(1.0));\n"
+      "print(exp(0.0));\n"
+      "print(sin(0.0));\n"
+      "print(cos(0.0));\n"
+      "print(tan(0.0));\n"
+      "print(double(\"2.5\"));\n"
+      "print(double(\"  -1.25  \"));\n"
+      "print(double(\"42\"));\n"
+      "print(double(\"inf\"));\n"
+      "print(double(\"INFINITY\"));\n"
+      "print(double(\"-nan\") != double(\"-nan\"));\n"
+      "print(double(7));\n"
+      "print(double(true));\n"
+      "print(double(false));\n"
+      "print(double(2.5));\n"
+      "print(INFINITY > 1.0);\n"
+      "print(NAN != NAN);\n"
+      "print(abs(-3.5));\n"
+      "print(abs(-4));\n"
+      "print(clamp(5, 1, 3));\n"
+      "print(clamp(-1, 1, 3));\n"
+      "print(sign(-2));\n"
+      "print(sign(0));\n");
+  const arm64::Arm64Image mathImage = arm64::lowerArm64Program(math);
+  const std::vector<std::uint8_t> mathExecutable = linkProgram(mathImage);
+  check(read32(mathExecutable, 12) == 2u, "the math image is MH_EXECUTE");
+  bool mathHosts = false;
+  bool mathPow = false;
+  for (const ExternalRef& ref : mathImage.externals) {
+    if (ref.symbol == "pow") mathPow = true;
+    if (ref.symbol == "log" || ref.symbol == "exp" || ref.symbol == "sin" || ref.symbol == "cos" ||
+        ref.symbol == "tan")
+      mathHosts = true;
+  }
+  check(mathHosts && mathPow, "the math image imports pow and the five libSystem primitives");
+
+  // The failures quote the VM's wording: the range checks, the three conversion
+  // messages and the arity guard.
+  const std::vector<std::uint8_t> mathSqrtNegative = failureImage("sqrt(-1.0);\n");
+  check(read32(mathSqrtNegative, 12) == 2u, "the sqrt range image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathLogZero = failureImage("log(0.0);\n");
+  check(read32(mathLogZero, 12) == 2u, "the log range image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathArity = failureImage("sqrt();\n");
+  check(read32(mathArity, 12) == 2u, "the math arity image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathPowArity = failureImage("pow(1.0);\n");
+  check(read32(mathPowArity, 12) == 2u, "the pow arity image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathType = failureImage("sqrt(\"x\");\n");
+  check(read32(mathType, 12) == 2u, "the math type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathDoubleType = failureImage("double([1]);\n");
+  check(read32(mathDoubleType, 12) == 2u, "the double type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathDoubleEmpty = failureImage("double(\"  \");\n");
+  check(read32(mathDoubleEmpty, 12) == 2u, "the double empty image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathDoubleText = failureImage("double(\"2.5x\");\n");
+  check(read32(mathDoubleText, 12) == 2u, "the double text image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathDoubleOverflow = failureImage("double(\"1e999\");\n");
+  check(read32(mathDoubleOverflow, 12) == 2u, "the double overflow image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathDoubleArity = failureImage("double(1, 2);\n");
+  check(read32(mathDoubleArity, 12) == 2u, "the double arity image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathPanic = failureImage("panic(\"boom\");\n");
+  check(read32(mathPanic, 12) == 2u, "the panic image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathPanicEmpty = failureImage("panic();\n");
+  check(read32(mathPanicEmpty, 12) == 2u, "the bare panic image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathPanicArity = failureImage("panic(1, 2);\n");
+  check(read32(mathPanicArity, 12) == 2u, "the panic arity image is MH_EXECUTE");
+
 #if defined(__APPLE__) && defined(__aarch64__)
   runImage(helloExecutable, "hello from arm64\n", "the hello program prints its string");
   runImage(arithmeticExecutable, "7\n", "the arithmetic program prints 7");
@@ -933,6 +1187,35 @@ static void testProgram() {
                   "a wrong chr argument quotes the method and the type");
   runImageFailure(ordSingleExecutable, 70, "ord() expects a single-character string",
                   "ord() rejects a multi-character string");
+  runImage(mathExecutable,
+           "1.4142135623730951\n0\n1\n2\n-3\n3\n-2\n3\n-3\n2\n3\n-3\n7\n1024\n1."
+           "4142135623730951\n0\n1\n0\n1\n0\n2.5\n-1.25\n42\ninf\ninf\ntrue\n7\n1\n0\n2."
+           "5\ntrue\ntrue\n3.5\n4\n3\n1\n-1\n0\n",
+           "the math program matches the VM on the ten builtins and double()");
+  runImageFailure(mathSqrtNegative, 70, "sqrt() of a negative number",
+                  "sqrt rejects a negative argument");
+  runImageFailure(mathLogZero, 70, "log() of a non-positive number",
+                  "log rejects a non-positive argument");
+  runImageFailure(mathArity, 70, "sqrt() expects 1 argument, got 0",
+                  "a math builtin reports its own arity");
+  runImageFailure(mathPowArity, 70, "pow() expects 2 arguments, got 1",
+                  "pow reports its own arity");
+  runImageFailure(mathType, 70, "sqrt() expects a number argument, got 'string'",
+                  "a math builtin quotes the argument type");
+  runImageFailure(mathDoubleType, 70, "cannot convert 'array' to double",
+                  "double() quotes the type it cannot convert");
+  runImageFailure(mathDoubleEmpty, 70, "cannot convert an empty string to double",
+                  "double() rejects an empty string");
+  runImageFailure(mathDoubleText, 70, "cannot convert '2.5x' to double",
+                  "double() rejects trailing text");
+  runImageFailure(mathDoubleOverflow, 70, "cannot convert '1e999' to double (use inf, -inf or nan)",
+                  "double() rejects an overflow that is not spelled inf");
+  runImageFailure(mathDoubleArity, 70, "double() expects 1 argument, got 2",
+                  "double() reports its own arity");
+  runImageFailure(mathPanic, 70, "boom", "panic reports the value's text");
+  runImageFailure(mathPanicEmpty, 70, "panic", "a bare panic reports the word");
+  runImageFailure(mathPanicArity, 70, "panic() expects between 0 and 1 arguments, got 2",
+                  "panic reports its own arity");
   runImage(slicesExecutable,
            "2\n20\n30\n5\n50\n10\n3\n10\n30\n50\n2\n40\n50\nel\nhe\nllo\nlo\nolleh\nhlo\n",
            "array and string slicing matches the VM");
@@ -1052,6 +1335,7 @@ static void testProgram() {
 int main() {
   testPreludeWords();
   testObjectAndImage();
+  testExternThunks();
   testProgram();
 #if defined(__APPLE__) && defined(__aarch64__)
   testExecution();

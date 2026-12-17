@@ -123,6 +123,44 @@ fn rangeFromFunction(): int {
   return n;
 }
 
+// The same `ITER` site runs twice with a different range: the second run has to
+// normalize the header again instead of trusting the one the first left in the
+// flag slot.
+fn sumTo(n: int): int {
+  var total = 0;
+  for i in 0..n {
+    total = total + i;
+  }
+  return total;
+}
+
+fn twoRuns(): string {
+  return "${sumTo(3)}/${sumTo(6)}/${sumTo(0)}";
+}
+
+// Bounds at the ends of the `int` range: the exclusive bound of the last value
+// is `end - step`, which must not wrap where the range has no room to spare.
+// The *inclusive* boundary (`MAX..=MAX`, or a descending one that ends at
+// `MIN`) is absent on purpose: it never terminates in either engine today,
+// because the cursor steps past the bound and wraps back into the range. That
+// is BACKLOG §6 item 64, a change to the iteration rule itself.
+fn boundaryBounds(): string {
+  var out = "";
+  for i in 9223372036854775806..9223372036854775807 {
+    out = out + str(i) + " ";
+  }
+  for i in 9223372036854775805..9223372036854775807 {
+    out = out + str(i) + " ";
+  }
+  for i in -9223372036854775807..-9223372036854775808 {
+    out = out + str(i) + " ";
+  }
+  for i in -9223372036854775806..-9223372036854775808 {
+    out = out + str(i) + " ";
+  }
+  return out;
+}
+
 // A range that comes out of a container, so the site's iterable is not a
 // literal and the inner loop runs once per outer turn.
 fn rangesFromAnArray(): string {
@@ -184,6 +222,8 @@ fn main(): void {
   print("reassigned ${reassignedInside()}");
   print("nested ${nested()}");
   print("from function ${rangeFromFunction()}");
+  print("two runs ${twoRuns()}");
+  print("bounds ${boundaryBounds()}");
   print("from array ${rangesFromAnArray()}");
   print("break/continue ${withBreakAndContinue()}");
   print("key/value ${keyValueOverRangeIsAnError()}");

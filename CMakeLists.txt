@@ -1613,6 +1613,16 @@ if(BUILD_TESTING)
       -DROOT=${CMAKE_CURRENT_SOURCE_DIR}
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_backlog_dashboard.cmake")
 
+  # --- The backlog's item numbers are unambiguous ---
+  # A `§N #M` reference resolves in the active list first and in the closed
+  # index after it, so a number answered by both files (or twice inside one
+  # section) makes the reference ambiguous, and a renumbering sweep leaves the
+  # stale ones behind. `tools/backlog_numbers.py` checks all three.
+  add_test(NAME backlog_numbers
+    COMMAND ${CMAKE_COMMAND}
+      -DROOT=${CMAKE_CURRENT_SOURCE_DIR}
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_backlog_numbers.cmake")
+
   # --- `oskelc` links no interpreter ---
   # The include graph is checked above; this one checks the *archive* `oskelc`
   # links, not the linked binary: an unreferenced runtime object sitting in
@@ -2137,6 +2147,17 @@ if(BUILD_TESTING)
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_concurrent_collections.oskl"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hosted_extern.cmake")
     set_tests_properties(oskel.build_hosted_concurrent_collections PROPERTIES TIMEOUT 60)
+
+    # The linked, priority, rendezvous and delay queues are the second half of
+    # `std.collections.concurrent`; a separate process keeps the image's fixed
+    # 64-slot mutex table from being exhausted by the older fixture's queues.
+    add_test(NAME oskel.build_hosted_blocking_collections
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_hosted_blocking_collections"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_blocking_collections.oskl"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hosted_extern.cmake")
+    set_tests_properties(oskel.build_hosted_blocking_collections PROPERTIES TIMEOUT 60)
 
     # `Atomic`, `Condition`, `RwLock` and `thread.scope` (PHASE 15.3) are plain
     # Oskel over the mutex and channel surface, so the hosted image must agree
@@ -3195,7 +3216,7 @@ if(BUILD_TESTING)
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_call_checks.oskl"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
 
-    # A wrong arity through a function value (BACKLOG §12 item 3). A direct
+    # A wrong arity through a function value (PHASE 7c.5b.6). A direct
     # call is rejected at compile time, so the runtime guard is only reachable
     # through a value; `pcall` turns its message into a comparable value, which
     # pins the wording on both engines instead of only the exit code.
@@ -4639,7 +4660,7 @@ if(BUILD_TESTING)
       109_annotations_import 110_union_narrowing union_member_common 147_module_public 149_match 150_match_expr
       151_imported_struct 154_unicode_whitespace 158_std_collection_advanced 159_override
       160_std_collection_containers 161_std_collection_aliases member_builtin_surface statement_terminator native_build_memsize
-      native_build_arm64
+      163_std_skip_list 164_std_navigable 165_std_tree_multimap native_build_arm64
     )
     if(NOT WIN32)
       # `poll` answers a bad descriptor with zero ready descriptors, while the
@@ -6091,6 +6112,30 @@ endif()
         "-DOSKEL_TEST_NAME=oskel.build_wasm_collection_aliases"
         "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_collection_aliases.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
+    # The navigation contracts and their ordered implementations are pure
+    # Oskel too, so the module must reproduce the VM output.
+    add_test(NAME oskel.build_wasm_navigable
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_navigable"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/164_std_navigable.oskl"
+        "-DNODE_EXE=${OSKEL_NODE_EXE}"
+        "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_case.cmake")
+
+    # `TreeMultiMap` is a TreeMap of value arrays and a pure Oskel class, so the
+    # module must reproduce the VM output including its NavigableMap surface.
+    add_test(NAME oskel.build_wasm_tree_multimap
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_wasm_tree_multimap"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/165_std_tree_multimap.oskl"
         "-DNODE_EXE=${OSKEL_NODE_EXE}"
         "-DWASM_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/tests/run_wasm.cjs"
         "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"

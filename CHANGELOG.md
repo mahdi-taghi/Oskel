@@ -10,6 +10,37 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections` gains `TreeMultiMap`.** `TreeMultiMap(less)` stores one
+  value array per key in a `TreeMap`, so its distinct keys stay in comparator
+  order while values under one key keep insertion order. It implements
+  `NavigableMap`, so `floorKey`/`ceilingKey`, `floorEntry`, `rangeEntries` and
+  the `poll*` forms work on the keys; `entries()` follows the map shape
+  (`[key, values]`) and `pairs()` returns the flattened `[key, value]` pairs.
+  `tests/165_std_tree_multimap.oskl` pins the VM, native and WebAssembly
+  output, including a descending comparator.
+- **`std.collections` gains navigation contracts.** `std.collections.contracts`
+  declares the compile-time `NavigableSet` and `NavigableMap` interfaces, and
+  `SortedSet`, `TreeSet`, `SkipListSet`, `SortedMap`, `TreeMap` and
+  `SkipListMap` implement them. The contracts add `floor`, `ceiling`, `lower`,
+  `higher`, `pollFirst`/`pollLast` and the inclusive `range` for sets, plus the
+  key/entry forms and `rangeEntries` for maps; an interface emits no runtime
+  table entry, so the concrete class still owns `type(instance)` and the
+  add/put surface. `tests/164_std_navigable.oskl` pins the VM, native and
+  WebAssembly output, including a descending comparator.
+- **`std.collections` gains skip lists and the remaining blocking queues.**
+  `SkipListSet` and `SkipListMap` keep comparator order in a skip list, so
+  search, insertion and removal are `O(log n)` on average; the node level comes
+  from an insertion counter, not a random source, so the structure is
+  reproducible. `std.collections.concurrent` adds `LinkedBlockingQueue` (linked
+  nodes, optional capacity), `PriorityBlockingQueue` (unbounded, comparator
+  ordered), `SynchronousQueue` (zero-capacity rendezvous) and `DelayQueue`
+  (per-element deadlines; `time()` is the portable wall clock, so a delay is
+  rounded up to the next whole second). All are plain Oskel over `std.thread`,
+  so the blocking classes run on the VM and a hosted AOT image and a
+  freestanding/WebAssembly destination refuses them with the thread module's
+  error. `tests/163_std_skip_list.oskl` is the portable VM/AOT parity fixture;
+  `tests/native_build_blocking_collections.oskl` covers the blocking classes on
+  both engines.
 - **`std.collections.concurrent` gains copy-on-write and linked queues.**
   `CopyOnWriteArrayList` and `CopyOnWriteArraySet` publish a fresh snapshot on
   every mutation under one mutex, so a reader that took `snapshot()` never sees
@@ -49,6 +80,24 @@ may change between minor versions.
   `arm64_runtime_test` pins the values and the failure texts on an Apple
   Silicon host, and `tests/native_build_arm64.oskl` (on the x86-64 parity
   list) carries the same shapes.
+- **The arm64 backend lowers `std.math`.** `sqrt` is `fsqrt` (exactly
+  rounded), `floor`/`ceil`/`round` are `frintm`/`frintp`/`frinta` with an `int`
+  argument answered unchanged rather than converted, and `pow`, `log`, `exp`,
+  `sin`, `cos` and `tan` resolve from libSystem. `double()` converts an `int`,
+  a `bool`, a `float` or a `double`, and parses a string by trimming it into a
+  dynamically sized stack buffer, calling `strtod` and requiring the whole
+  trimmed text to be consumed -- `inf`/`infinity`/`nan` in any case and with a
+  sign, and the VM's `(use inf, -inf or nan)` error for an infinity the text
+  did not spell. `panic()`/`panic(value)` raise the value's text, or the word
+  `panic`, over the existing fail helper. With them the Oskel layer in
+  `std/math.oskl` -- `abs`, `min`, `max`, `clamp`, `sign`, `log2`, `log10`,
+  `hypot`, `lerp`, `approxEqual`, `isNaN`, `isFinite`, `isInfinite`, `roundTo`,
+  `gcd`, `lcm` -- runs in an arm64 image, and every failure quotes the VM's
+  wording. The dynamic buffer needed `add sp, sp, xN`, which is the
+  *extended*-register form: the shifted form reads register 31 as `XZR`, so the
+  stack pointer was never reserved until `addSpReg`/`subSpReg`/`addSpToReg`
+  encoded the option field. `arm64_runtime_test` pins the values, the imports
+  and the failure texts.
 - **A builtin owner's members are checked.** `string`, `array`, `range` and
   `error` answer a fixed set of names, so a member read, call or write outside
   it is now a compile error (`type 'string' has no member 'uppr'`, exit 65)
@@ -1473,6 +1522,21 @@ may change between minor versions.
   2 000 000 iterations, the compiler rebuilt with only this change swapped);
   the equivalent `while` is 0.7, unmoved, so what is left is the slot traffic,
   not the dispatch. Fixture: `tests/native_build_range_iter.oskl`.
+- **A range loop normalizes its header on the first turn.** 14.19 still
+  re-read the iterable's tag, its three header words and the inclusive flag on
+  every turn, about thirty-five instructions where the equivalent `while` pays
+  six. `slotTypes` now proves `Range` -- a range literal is a `CALL` of the
+  `$range` builtin, recognized exactly by the last write to the callee register
+  before the call -- and the first turn stores the normalized header (the step
+  and the last value the loop must visit) in the loop's own flag slot, which the
+  fast path then jumps over: no iterable read, no tag check, no header load, no
+  flag test. 5.05 -> 4.32 ns per turn for a loop that reads its variable and
+  4.37 -> 3.67 for one that does not (median of eleven, 2 000 000 turns). The
+  gain is smaller than the instruction count because the loop is now
+  latency-bound on the cursor's store-to-load round trip; keeping it in a
+  register is the promoted-loop path and the next step. A range whose last
+  value is the end of the `int` range still never terminates, in either engine
+  (BACKLOG §6 item 64). Fixture: `tests/native_build_range_iter.oskl`.
 - **A construction reads the shared method table instead of calling for it.**
   The constructor fusion (14.17) removed the field-builder and `$setClass`
   calls and left `$class$methods$Name(self)` standing, a cache hit after the
@@ -1781,6 +1845,23 @@ may change between minor versions.
   the method table, so `type(p.clone())` answered `"Point"` in a compiled
   binary and `"map"` on the VM. The clone now drops both, which is what makes
   `tests/native_build_field_ic.oskl`'s clone case agree with the VM.
+
+### Changed
+- **The backlog's `§N #M` numbering is unambiguous.** `docs/BACKLOG.md` still
+  answers 27, 28, 42, 43, 50 and 51 and the closed index used the same six for
+  the stored callback, the callback struct return, the register file, the
+  thread-handle value, `std.zstd` and the PostgreSQL driver, so a reference was
+  ambiguous; §20 collided on 19 and carried two items numbered 18 and two
+  numbered 32. The closed side moved to §6 57-63 and §20 51-53 (56 went to an
+  active item that landed while the sweep was in review), every reference
+  that meant a closed item was repointed (`AGENTS.md`, `DEVELOPMENT.md`,
+  `docs/`, the source comments and the fixtures) and the hundred-odd
+  `BACKLOG item 43` markers, which mean the signature rule, were left alone.
+  `CHANGELOG.md` keeps its historical references. `tools/backlog_numbers.py`
+  and CTest `backlog_numbers` now fail on a number both files answer, on a
+  number repeated inside one section, and on a `§N #M` reference naming an item
+  neither file has -- which found two dangling `§12 #3` references and three
+  references pointing at the wrong item on the way.
 
 ## [0.7.0] - 2026-12-09
 

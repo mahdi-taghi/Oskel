@@ -16,12 +16,14 @@
 - [std.collections.ConcurrentMap](std.collections.ConcurrentMap.md) — `std.collections.ConcurrentMap` is a class module: one file, one public class.
 - [std.collections.CopyOnWriteArrayList](std.collections.CopyOnWriteArrayList.md) — `std.collections.CopyOnWriteArrayList` is a class module: one file, one public class.
 - [std.collections.CopyOnWriteArraySet](std.collections.CopyOnWriteArraySet.md) — `std.collections.CopyOnWriteArraySet` is a class module: one file, one public class.
+- [std.collections.DelayQueue](std.collections.DelayQueue.md) — `std.collections.DelayQueue` is a class module: one file, one public class.
 - [std.collections.Deque](std.collections.Deque.md) — `std.collections.Deque` is a class module: one file, one public class.
 - [std.collections.Digraph](std.collections.Digraph.md) — `std.collections.Digraph` is a class module: one file, one public class.
 - [std.collections.Graph](std.collections.Graph.md) — `std.collections.Graph` is a class module: one file, one public class.
 - [std.collections.HashMap](std.collections.HashMap.md) — `std.collections.HashMap` is a class module: one file, one public class.
 - [std.collections.HashSet](std.collections.HashSet.md) — `std.collections.HashSet` is a class module: one file, one public class.
 - [std.collections.LinkedBlockingDeque](std.collections.LinkedBlockingDeque.md) — `std.collections.LinkedBlockingDeque` is a class module: one file, one public class.
+- [std.collections.LinkedBlockingQueue](std.collections.LinkedBlockingQueue.md) — `std.collections.LinkedBlockingQueue` is a class module: one file, one public class.
 - [std.collections.LinkedHashMap](std.collections.LinkedHashMap.md) — `std.collections.LinkedHashMap` is a class module: one file, one public class.
 - [std.collections.LinkedHashSet](std.collections.LinkedHashSet.md) — `std.collections.LinkedHashSet` is a class module: one file, one public class.
 - [std.collections.LinkedList](std.collections.LinkedList.md) — `std.collections.LinkedList` is a class module: one file, one public class.
@@ -29,20 +31,26 @@
 - [std.collections.LinkedStack](std.collections.LinkedStack.md) — `std.collections.LinkedStack` is a class module: one file, one public class.
 - [std.collections.LruCache](std.collections.LruCache.md) — `std.collections.LruCache` is a class module: one file, one public class.
 - [std.collections.MultiMap](std.collections.MultiMap.md) — `std.collections.MultiMap` is a class module: one file, one public class.
+- [std.collections.PriorityBlockingQueue](std.collections.PriorityBlockingQueue.md) — `std.collections.PriorityBlockingQueue` is a class module: one file, one public class.
 - [std.collections.PriorityQueue](std.collections.PriorityQueue.md) — `std.collections.PriorityQueue` is a class module: one file, one public class.
 - [std.collections.Queue](std.collections.Queue.md) — `std.collections.Queue` is a class module: one file, one public class.
 - [std.collections.RingBuffer](std.collections.RingBuffer.md) — `std.collections.RingBuffer` is a class module: one file, one public class.
 - [std.collections.Set](std.collections.Set.md) — `std.collections.Set` is a class module: one file, one public class.
+- [std.collections.SkipListMap](std.collections.SkipListMap.md) — `std.collections.SkipListMap` is a class module: one file, one public class.
+- [std.collections.SkipListSet](std.collections.SkipListSet.md) — `std.collections.SkipListSet` is a class module: one file, one public class.
 - [std.collections.SortedBag](std.collections.SortedBag.md) — `std.collections.SortedBag` is a class module: one file, one public class.
 - [std.collections.SortedMap](std.collections.SortedMap.md) — `std.collections.SortedMap` is a class module: one file, one public class.
 - [std.collections.SortedSet](std.collections.SortedSet.md) — `std.collections.SortedSet` is a class module: one file, one public class.
 - [std.collections.Stack](std.collections.Stack.md) — `std.collections.Stack` is a class module: one file, one public class.
+- [std.collections.SynchronousQueue](std.collections.SynchronousQueue.md) — `std.collections.SynchronousQueue` is a class module: one file, one public class.
 - [std.collections.TreeBag](std.collections.TreeBag.md) — `std.collections.TreeBag` is a class module: one file, one public class.
 - [std.collections.TreeMap](std.collections.TreeMap.md) — `std.collections.TreeMap` is a class module: one file, one public class.
+- [std.collections.TreeMultiMap](std.collections.TreeMultiMap.md) — `std.collections.TreeMultiMap` is a class module: one file, one public class.
 - [std.collections.TreeSet](std.collections.TreeSet.md) — `std.collections.TreeSet` is a class module: one file, one public class.
 - [std.collections.Trie](std.collections.Trie.md) — `std.collections.Trie` is a class module: one file, one public class.
 - [std.collections.UnionFind](std.collections.UnionFind.md) — `std.collections.UnionFind` is a class module: one file, one public class.
 - [std.collections.concurrent](std.collections.concurrent.md) — `std.collections.concurrent` is the thread-safe collection facade.
+- [std.collections.contracts](std.collections.contracts.md) — Compile-time contracts for comparator-ordered collections.
 - [std.collections.key](std.collections.key.md) — Internal key codec for the `std.collections` classes.
 - [std.compress](std.compress.md) — Standard library: DEFLATE, zlib and gzip.
 - [std.csv](std.csv.md) — Standard library: CSV (RFC 4180) parsing and serialization.
