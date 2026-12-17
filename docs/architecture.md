@@ -876,6 +876,17 @@ exit-65 refusal rather than an incomplete image.
   class name there too. `type()` reads the same table (the compare/branch chain
   must jump over each entry, or every tag answers the first name), `len()`
   names the value's type, and `ord()`/`chr()` carry the same tail.
+- The numeric half of `std.math` is bound: `sqrt` (`fsqrt`, exactly rounded),
+  `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, with an `int` argument
+  answered unchanged rather than converted), the six libSystem calls (`pow`,
+  `log`, `exp`, `sin`, `cos`, `tan`), `double()` over `int`, `bool`, `float`,
+  `double` and `string`, and `panic()`/`panic(value)`. `double(string)` trims
+  the text into a dynamically sized stack buffer, calls `strtod` and requires
+  the whole trimmed text to be consumed; `inf`/`infinity`/`nan` are accepted in
+  any case and with a sign, and an infinity the text did not spell is the VM's
+  `(use inf, -inf or nan)` error. The buffer's `add sp, sp, xN` is the
+  extended-register form of `add`: in the shifted form register 31 is `XZR`,
+  never `sp`.
 - Every lowered function is recorded (`Arm64Image::functions`) and becomes a
   local `__text` symbol plus a `__LD,__compact_unwind` entry, so the executable
   carries `LC_FUNCTION_STARTS` and `__TEXT,__unwind_info`. The prologue is the
@@ -888,18 +899,15 @@ exit-65 refusal rather than an incomplete image.
   the host C compiler (`-arch arm64`) or `--linker own`. The mode is
   hosted-only, and an `export fn` is refused with the freestanding wording
   until the wrapper exists.
-- **Still missing:** the rest of the `Core` builtin catalogue the runtime seeds
-  (`int`/`double`/`float`/`bool`, the transcendentals and `floor`/`ceil`/
-  `round` that `std.math` calls, `repr`, `isError`, `panic`/`error`/`assert`,
-  `$range`, `$nonNull`, `len()` over a range -- `abs`, `min` and `max` are
-  `std.math` functions, not builtins, so they follow once those land),
-  non-string map keys, the source-position tracking the x86-64 image carries,
-  the AAPCS64 extern thunk (callbacks and struct-by-value) and the `-r`
-  relocatable merge. A shape the lowering cannot handle throws instead of
-  emitting a wrong image; an argument of the wrong type now quotes the VM's
-  wording, and the type-name table is emitted only when a program reaches it
-  (`type()`/`len()`/`ord()`/`chr()` or a string method that checks its
-  argument).
+- **Still missing:** the numeric conversions (`int`/`double`/`float`/`bool` as
+  builtins), `repr`, `isError`, `error`/`assert`, `$range`, `$nonNull`, `len()`
+  over a range, non-string map keys, the source-position tracking the x86-64
+  image carries, the AAPCS64 extern thunk (callbacks and struct-by-value) and
+  the `-r` relocatable merge. A shape the lowering cannot handle throws
+  instead of emitting a wrong image; an argument of the wrong type now quotes
+  the VM's wording, and the type-name table is emitted only when a program
+  reaches it (`type()`/`len()`/`ord()`/`chr()` or a string method that checks
+  its argument).
 
 The plan is [`phase10-arm64-design.md`](phase10-arm64-design.md); the live gap
 list is the ARM64 paragraph of [`BACKLOG.md`](BACKLOG.md) §6 item 30, with the
