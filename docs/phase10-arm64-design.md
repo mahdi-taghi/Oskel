@@ -80,8 +80,11 @@ model and standard library are unchanged.
   through `ITER` and `length`), maps (`NEWTABLE` literal, string-keyed
   `GETTABLE`/`SETTABLE`, `for` key/value and `length`) and the string
   core (concatenation, ordering, `length`/`byteLength`, indexing and
-  `for c in s`) and `str()`/interpolation are done; slicing and the string
-  methods remain.
+  `for c in s`), `str()`/interpolation, slicing and the string methods are
+  done, and so are `int`/`float`/`bool`/`isError`: the conversions follow the
+  VM's own parse, so `int` takes its base from the literal prefix and `float`
+  keeps a non-finite text only when it is spelled `inf`/`infinity`/`nan`, both
+  parsing a trimmed, NUL-terminated copy with `strtoll`/`strtod`.
 - The executable half is done structurally: `linkMachOExecutable` accepts
   `aarch64-macos-aapcs64`, writes `CPU_TYPE_ARM64`, a 12-byte
   `adrp`/`ldr`/`br` stub per import, and applies `BRANCH26`/`UNSIGNED`
@@ -159,6 +162,10 @@ model and standard library are unchanged.
 4. (in progress) The rest of the language: a string constant needs the `__const`
    data section, a boxed upvalue needs the x86-64 cell layout, a map key that is
    not a string needs `§6 #50`, and the remaining string methods, float/double
+   printing and the parity fixtures follow. The numeric builtins landed here:
+   `sqrt`/`floor`/`ceil`/`round` (`fsqrt`, `frintm`/`frintp`/`frinta`), the
+   six libSystem primitives, `double()` over every type it accepts and
+   `panic()`, which is what makes `std.math` run in an arm64 image.
    printing and the parity fixtures follow.
 5. (done) The AAPCS64 `extern "C"` thunk for the scalar surface:
    `collectExternThunks`/`emitExternThunk` in `arm64_lower.cpp` classify the

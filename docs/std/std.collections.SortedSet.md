@@ -45,6 +45,10 @@ Adds every element of `values` and returns the set.
 
 True when a comparator-equal value is present.
 
+#### `less(a: any, b: any): bool`
+
+True when `a` comes before `b` in this set's order.
+
 #### `remove(value: any): bool`
 
 Removes `value`; returns whether it was present.
@@ -112,4 +116,18 @@ Returns a copy of the members in comparator order.
 #### `each(f: function): SortedSet`
 
 Calls `f(value)` for every member in comparator order.
+
+#### `ceiling(value: any): any`
+
+#### `floor(value: any): any`
+
+#### `higher(value: any): any`
+
+#### `lower(value: any): any`
+
+#### `pollFirst(): any`
+
+#### `pollLast(): any`
+
+#### `range(low: any, lowInclusive: bool, high: any, highInclusive: bool): array`
 
