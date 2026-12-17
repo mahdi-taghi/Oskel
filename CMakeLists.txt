@@ -6910,6 +6910,18 @@ endif()
     endforeach()
   endif()
 
+  # --- arm64 fixture arity ---
+  # `tests/arm64_runtime_test.cpp` compiles its execution half only on an Apple
+  # Silicon host, so a call that loses its description argument is a build
+  # error on one runner out of eight. The check reads the source instead, so
+  # every platform sees it.
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME arm64_fixtures
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_arm64_fixtures.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/arm64_runtime_test.cpp"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+  endif()
+
   # --- Fuzzing harnesses (tests/fuzz) ---
   # With clang the harnesses link libFuzzer; with any other compiler they build
   # as standalone drivers over the corpus, so the code path stays compiled and

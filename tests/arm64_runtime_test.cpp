@@ -854,7 +854,7 @@ static void testProgram() {
            "bANana\n"
            "    x\n"
            "ababx\n"
-           "xαβαβ\n"
+           "xαβαβ\n",
            "upper/lower, split, lines, replace and pad match the VM");
   runImage(stringEdgesExecutable,
            "\n"
@@ -889,7 +889,7 @@ static void testProgram() {
            "\n"
            "0\n"
            "1\n"
-           "a\n"
+           "a\n",
            "the string edge cases match the VM");
   runImageFailure(replaceEmptyExecutable, 70, "replace() search text cannot be empty",
                   "an empty search text names the method and the rule");
