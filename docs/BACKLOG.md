@@ -352,6 +352,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `log2`, `log10`, `hypot`, `lerp`, `approxEqual`, `isNaN`, `isFinite`,
     `isInfinite`, `roundTo`, `gcd` and `lcm` -- ordinary functions in
     `std/math.oskl` over those names -- now run in an arm64 image.
+    `double(string)` trims the text into a dynamically sized stack buffer and
+    requires the whole trimmed text to be consumed (`strtod`'s end pointer must
+    land on the terminator); `inf`/`infinity`/`nan` are accepted in any case
+    and with a sign, and an infinity the text did not spell is the VM's
+    `(use inf, -inf or nan)` error.
     `print`/`str` of an array or a map answers the whole text as one `AotString`
     from `oskel_repr`, shared by the two: a string is quoted inside a container
     and bare at the top level, and a value past depth 8 renders `...`. The
@@ -1197,8 +1202,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
    a descendant has focus); image fitting (`fill`, `contain`, `cover`) and the
    dirty-region redraw are done. See `docs/sdl.md` and `docs/ui.md`.
 
-   What is left, named rather than assumed: a `Table`'s sorting and editing
-   read `rows` directly so they need the array form, `Select`'s search is a
+   What is left, named rather than assumed: `Select`'s search is a
    case-insensitive substring with no fuzzy or regular-expression form, and
    `Slider` is integer-only (`DoubleSlider` is the floating-point widget).
    `TreeView` is no longer on this list: it counts the expanded rows and
