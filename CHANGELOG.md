@@ -65,6 +65,17 @@ may change between minor versions.
   plain Oskel over the portable primitive surface, so the VM, the AOT backend
   and WebAssembly agree; fixtures `tests/162_std_http_cookie_mime.oskl` and
   `tests/native_build_http_cookie_mime.oskl` pin the behavior.
+- **The arm64 backend lowers the value and error builtins.** `bool()` applies
+  the VM's truthiness, `isError`/`$isError` read the error tag, `$nonNull` (the
+  `!!` operator) raises the hosted sentence on nil, `$range`/`range(start, end)`
+  build the `AotRange` with the literal's inclusive flag, `len()` counts a
+  range, `error(message[, code])` builds the error header with the message
+  rendered by `str()`, and `assert(cond[, message])` raises the message or
+  `assertion failed`. A `for-in` over a range now keeps its cursor inline in
+  either direction, and a key/value loop over an array, a string or a range
+  raises the VM's `key/value iteration ('for k, v in ...') requires a map, got
+  '<type>'` instead of iterating with a nil value. `arm64_runtime_test` pins the
+  success and failure paths on an Apple Silicon host.
 - **The arm64 backend lowers `type`, `len`, `ord` and `chr`.** `type()`
   answers the VM's own type names from an interned table, and a class instance
   answers its class name, read from the map's `className`; `len()` counts a
@@ -139,6 +150,27 @@ may change between minor versions.
   be empty`, `split() expects between 0 and 1 arguments, got 2`) match the VM
   word for word. `arm64_runtime_test` carries the VM's own output as the
   expectation and runs it on an Apple Silicon host.
+- **The arm64 backend lowers the numeric conversions.** `int`, `float` and
+  `bool` take an `int`, a `bool`, a `float`/`double` or a string, and the string
+  forms follow the VM's own parse rather than the C library's, so `int(" 42 ")`
+  and `int("4.0")` answer what the interpreter answers; `isError`/`$isError`
+  read the error tag. The failure texts are the VM's word for word (`cannot
+  convert '<text>' to int`, `float is out of the integer range`, `cannot
+  convert an empty string to float`), and `arm64_runtime_test`'s
+  `runImageFailure` pins them on an Apple Silicon host.
+- **The arm64 backend lowers ranges and the error surface.** `..`/`..=` build
+  the 16-byte `AotRange` (`$range`/`range()`), `for-in` walks one in either
+  direction, `len`/`length` answer the saturated distance, `==` compares the
+  bounds (a fresh header per `..` makes identity useless) and
+  `str`/`print`/`repr` render `a..b`/`a..=b` through one helper. The error
+  surface lands with it: `error(message[, code])` builds the 16-byte
+  `AotError`, `isError`/`$isError` read its tag, `$nonNull` (`a!!`) answers its
+  argument or raises the VM's sentence, `.message`/`.code` are the two members,
+  `assert` reports its string argument (or `assertion failed`) and `panic`
+  reports `str(value)` through `oskel_fail` with exit 70 -- the VM's wording in
+  every case. `tests/native_build_arm64.oskl` carries the shapes on the x86-64
+  parity list, and `arm64_runtime_test` runs the same program and the failure
+  texts on an Apple Silicon host.
 - **`std.ui`: `TreeView` builds only the visible rows.** The tree used to
   flatten every expanded node into a row list before painting; it now walks the
   hierarchy to the viewport's row range, so a 100 000-node tree allocates only
