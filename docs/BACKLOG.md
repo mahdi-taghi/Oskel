@@ -325,11 +325,12 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `oskel.build_arm64` and `oskel.build_arm64_own` execute the image on an
     arm64 macOS runner, over `tests/native_build_arm64.oskl`. Still open: the
     rest of the `Core` builtin catalogue (the runtime seeds `print`, `str`,
-    `$str`, `$slice`, `type`, `len`, `ord`, `chr` and the string methods --
-    `abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
-    `$range` and `$nonNull` are still missing), `len()` over a range, the
-    source-position tracking the x86-64 image carries, and the AAPCS64
-    `extern "C"` thunk. That last one is a subsystem, not a switch:
+    `$str`, `$slice`, `type`, `len`, `ord`, `chr`, `sqrt`/`floor`/`ceil`/
+    `round`/`pow`/`log`/`exp`/`sin`/`cos`/`tan`, `double` and `panic`, and the
+    string methods -- the numeric conversions, `repr`, `isError`,
+    `error`/`assert`, `$range` and `$nonNull` are still missing), `len()` over
+    a range, the source-position tracking the x86-64 image carries, and the
+    AAPCS64 `extern "C"` thunk. That last one is a subsystem, not a switch:
     `collectExternThunks` classifies for System V (6 GPR / 8 SSE) and Win64
     (4/4, by argument position), while AAPCS64 needs 8 GPR and 8 SIMD, the HFA
     rule (1-4 floats travel in v0-v3), a 16-byte-or-smaller non-HFA struct in

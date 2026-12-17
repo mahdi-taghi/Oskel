@@ -88,6 +88,16 @@ static void testInstructions() {
   expectWord("scvtf d0, x1", 0x9E620020u, [](arm64::Encoder& e) { e.scvtf(0, 1); });
   expectWord("fcvt d0, s0", 0x1E22C000u, [](arm64::Encoder& e) { e.fcvtToDouble(0, 0); });
   expectWord("fcvt s0, d0", 0x1E624000u, [](arm64::Encoder& e) { e.fcvtToSingle(0, 0); });
+  // `std.math`'s four exact primitives. Each expected word is the output of an
+  // independent assembler for the same instruction (keystone, `ks.asm`), not a
+  // re-derivation of the encoder's own arithmetic.
+  expectWord("add sp, sp, x9", 0x8B2963FFu, [](arm64::Encoder& e) { e.addSpReg(9); });
+  expectWord("sub sp, sp, x9", 0xCB2963FFu, [](arm64::Encoder& e) { e.subSpReg(9); });
+  expectWord("add x28, sp, x9", 0x8B2963FCu, [](arm64::Encoder& e) { e.addSpToReg(28, 9); });
+  expectWord("fsqrt d0, d1", 0x1E61C020u, [](arm64::Encoder& e) { e.fsqrt(0, 1); });
+  expectWord("frintp d0, d1", 0x1E64C020u, [](arm64::Encoder& e) { e.frintp(0, 1); });
+  expectWord("frintm d0, d1", 0x1E654020u, [](arm64::Encoder& e) { e.frintm(0, 1); });
+  expectWord("frinta d0, d1", 0x1E664020u, [](arm64::Encoder& e) { e.frinta(0, 1); });
   expectWord("mul x0, x1, x2", 0x9B027C20u,
              [](arm64::Encoder& e) { e.mul(0, 1, 2); });
   expectWord("udiv x0, x1, x2", 0x9AC20820u,

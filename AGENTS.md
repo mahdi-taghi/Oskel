@@ -2003,15 +2003,38 @@ corpus are clean.
   now the *methods*' wording only. A builtin's body is emitted only for a
   program that reads its name, so an image without it keeps its imports
   (`hello` still imports the same twenty-nine libSystem symbols) and its
-  bytes. What is still missing is the rest of the `Core` builtin catalogue
-  (`abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
-  `$range`, `$nonNull`), `len()` over a range, non-string map keys, the
-  source-position tracking the x86-64 image carries, the AAPCS64 extern thunk and the `-r` relocatable
-  merge; the
+  bytes. The numeric half of `std.math` is bound too: `sqrt` (`fsqrt`),
+  `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, an `int` argument
+  answered unchanged), the five libSystem calls (`pow`, `log`, `exp`, `sin`,
+  `cos`, `tan`), `double()` over `int`/`bool`/`float`/`double`/`string` and
+  `panic()`/`panic(value)`, so `abs`, `min`, `max`, `clamp`, `sign`, `log2`,
+  `log10`, `hypot`, `lerp`, `approxEqual`, `isNaN`, `isFinite`, `isInfinite`,
+  `roundTo`, `gcd` and `lcm` -- ordinary functions in `std/math.oskl` over
+  those names -- now run in an arm64 image. `double(string)` trims the text
+  into a dynamically sized stack buffer and requires the whole trimmed text to
+  be consumed (`strtod`'s end pointer must land on the terminator);
+  `inf`/`infinity`/`nan` are accepted in any case and with a sign, and an
+  infinity the text did not spell is the VM's `(use inf, -inf or nan)` error.
+  What is still missing is the rest of the `Core` builtin catalogue
+  (`int`/`double`/`float`/`bool` as conversions, `repr`, `isError`,
+  `error`/`assert`, `$range`, `$nonNull`), `len()` over a range, non-string
+  map keys, the source-position tracking the x86-64 image carries, the
+  AAPCS64 extern thunk and the `-r` relocatable merge; the
   fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
   its expectations are checked on every runner, and `arm64_runtime_test`'s
   execution half pins the builtins (values and failure texts) on an Apple
   Silicon host.
+- **Register 31 is `XZR` in `add`/`sub`'s shifted-register form, and `sp` in
+  the extended one.** `add sp, sp, x9` is `8B2963FF` (extended, option `0b011`
+  = UXTX), not `8B0903FF` (shifted, which reads `xzr`): the base of the
+  extended form carries the option field, so the emitter is
+  `0x8B206000 | rm << 16 | 31 << 5 | rd`. `add x28, sp, x9` has the same
+  shape (`addSpToReg`), and a body that reads `sp` through the shifted form
+  silently computes with `xzr` -- the `double(string)` buffer was allocated and
+  never reserved, and only a run under emulation or on the arm64 runner shows
+  it, because the structural object checks cannot. The same `strb` against a
+  slot that overlaps the buffer hid behind it: the end pointer sits *after* the
+  text block, so its 16 bytes are part of the frame's subtraction.
 - The multi-object e2e helper is an `OBJECT` library compiled with
   `-fno-sanitize=all` when the build is sanitized: the object is linked into a
   plain emitted binary that does not carry the ASan runtime. The archive test

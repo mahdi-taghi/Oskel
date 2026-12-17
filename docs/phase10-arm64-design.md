@@ -154,7 +154,10 @@ model and standard library are unchanged.
 4. (in progress) The rest of the language: a string constant needs the `__const`
    data section, a boxed upvalue needs the x86-64 cell layout, a map key that is
    not a string needs `§6 #50`, and the remaining string methods, float/double
-   printing and the parity fixtures follow.
+   printing and the parity fixtures follow. The numeric builtins landed here:
+   `sqrt`/`floor`/`ceil`/`round` (`fsqrt`, `frintm`/`frintp`/`frinta`), the
+   five libSystem primitives, `double()` over every type it accepts and
+   `panic()`, which is what makes `std.math` run in an arm64 image.
 5. FFI (next): AAPCS64 extern thunk, callbacks and struct-by-value. The
    classification is the work: 8 GPR and 8 SIMD registers, HFA (1-4 floats in
    v0-v3), a <=16-byte non-HFA struct in x0/x1, a larger one through memory or
