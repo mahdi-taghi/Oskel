@@ -389,6 +389,50 @@ m.keys();       // ["a", "b"]
 | `keys()`, `values()`, `entries()`, `each(f)` | Copies in key order; `each` calls `f(key, value)`. |
 | `size()`, `isEmpty()`, `height()`, `clear()` | The usual shape. |
 
+## Navigation contracts
+
+`SortedSet`, `TreeSet`, `SkipListSet`, `SortedMap`, `TreeMap` and
+`SkipListMap` implement the compile-time contracts in
+`std.collections.contracts`:
+
+```oskel
+import { NavigableSet } from std.collections.contracts;
+import std.collections.SkipListSet;
+
+let s = SkipListSet((a: any, b: any) => a < b);
+s.addAll([1, 3, 5, 7, 9]);
+let nav: NavigableSet = s;
+nav.floor(6);       // 5
+nav.ceiling(6);     // 7
+nav.range(3, true, 7, true);   // [3, 5, 7]
+```
+
+An interface is compile-time metadata, so `implements` adds no runtime table
+entry and `type(s)` still reports the concrete class. The contracts are useful
+when a function accepts any ordered collection and only needs the navigation
+surface; the concrete class still supplies `add`/`put`.
+
+| Set method | Result |
+| --- | --- |
+| `floor(value)`, `ceiling(value)` | The greatest member `<= value` / least member `>= value`, or `nil`. |
+| `lower(value)`, `higher(value)` | The greatest member `< value` / least member `> value`, or `nil`. |
+| `pollFirst()`, `pollLast()` | Removes and returns the first/last member, or `nil` when empty. |
+| `range(low, lowInclusive, high, highInclusive)` | A copy of the members in the requested comparator range. |
+
+| Map method | Result |
+| --- | --- |
+| `floorKey(key)`, `ceilingKey(key)` | The greatest key `<= key` / least key `>= key`, or `nil`. |
+| `lowerKey(key)`, `higherKey(key)` | The greatest key `< key` / least key `> key`, or `nil`. |
+| `floorEntry(key)`, `ceilingEntry(key)`, `lowerEntry(key)`, `higherEntry(key)` | The matching `[key, value]` entry, or `nil`. |
+| `pollFirstEntry()`, `pollLastEntry()` | Removes and returns the first/last entry, or `nil` when empty. |
+| `rangeEntries(low, lowInclusive, high, highInclusive)` | A copy of the entries in the requested key range. |
+
+The default bodies walk the ordered snapshot (`toArray`, `keys` or `entries`),
+so a navigation query costs `O(n)` plus the returned range; the classes keep
+their `O(log n)` insertion, removal and `first`/`last` paths. The inclusive
+flags make the endpoint policy explicit instead of relying on a second
+overload. `range` and `rangeEntries` return copies, like `toArray`.
+
 ## `SortedBag` / `TreeBag`
 
 A multiset kept in comparator order. The counts live in a `SortedMap`, so

@@ -49,6 +49,7 @@
 - [std.collections.Trie](std.collections.Trie.md) — `std.collections.Trie` is a class module: one file, one public class.
 - [std.collections.UnionFind](std.collections.UnionFind.md) — `std.collections.UnionFind` is a class module: one file, one public class.
 - [std.collections.concurrent](std.collections.concurrent.md) — `std.collections.concurrent` is the thread-safe collection facade.
+- [std.collections.contracts](std.collections.contracts.md) — Compile-time contracts for comparator-ordered collections.
 - [std.collections.key](std.collections.key.md) — Internal key codec for the `std.collections` classes.
 - [std.compress](std.compress.md) — Standard library: DEFLATE, zlib and gzip.
 - [std.csv](std.csv.md) — Standard library: CSV (RFC 4180) parsing and serialization.

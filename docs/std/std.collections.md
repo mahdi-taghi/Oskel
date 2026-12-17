@@ -46,6 +46,11 @@ imported directly and binds the class itself (docs/language.md §18.6):
   import std.collections.Graph;
   import std.collections.Digraph;
 
+The ordered classes implement the compile-time contracts in
+`std.collections.contracts` (`NavigableSet` and `NavigableMap`). Import that
+module to name a contract in an annotation; the contracts have no runtime
+table entry and add no bytecode.
+
 The thread-safe classes live in `std.collections.concurrent` instead,
 because importing them pulls in `std.thread` and therefore a hosted engine.
 
