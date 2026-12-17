@@ -1183,7 +1183,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     §20 collides on 19 the same way, and §6 carried two item 54s until one was
     renumbered. The rule in this file's header is that a number is stable and
     never reused, so the fix is a sweep, not a rename: pick the free numbers
-    (the next unused §6 number is 56), renumber one side, and update every
+    (take the next unused one), renumber one side, and update every
     `§N #M` reference in `AGENTS.md`, `DEVELOPMENT.md`, `docs/` and the source
     comments in the same change. It needs its own pull request because it
     touches references across the tree, which is why it was recorded instead of
