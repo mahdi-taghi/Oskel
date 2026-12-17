@@ -350,6 +350,14 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     land on the terminator); `inf`/`infinity`/`nan` are accepted in any case
     and with a sign, and an infinity the text did not spell is the VM's
     `(use inf, -inf or nan)` error.
+    The value and error half of the catalogue is bound too: `bool()` with the
+    VM's truthiness, `isError`/`$isError`, `$nonNull` (the `!!` operator),
+    `$range`/`range(start, end)` with the exclusive and inclusive forms, `len()`
+    over a range, `error(message[, code])` and `assert(cond[, message])`; the
+    `for-in` cursor walks a range inline in either direction and a key/value
+    loop over anything but a map raises the VM's `key/value iteration ...
+    requires a map, got '<type>'` instead of answering nil (arrays and strings
+    included, which the backend used to iterate with a nil value). 
     `print`/`str` of an array or a map answers the whole text as one
     `AotString` from `oskel_repr`, shared by the two: a string is quoted inside
     a container and bare at the top level, and a value past depth 8 renders
@@ -357,8 +365,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     quadratic until the backend grows a string builder -- do not point a
     `join`-shaped workload at an arm64 image yet.
     Still open: the rest of the `Core` builtin catalogue (`int`/`double`/
-    `float`/`bool` as conversions, `repr`, `isError`, `error`/`assert`,
-    `$range` and `$nonNull`), `len()` over a range, non-string map keys
+    `float` as conversions, `repr` and `pcall`), non-string map keys
     (item 50), the bound-method surface beyond the inlined string fast path
     (item 56), the source-position tracking the x86-64 image carries, the
     struct/callback/variadic half of the extern thunk (HFA, a small non-HFA

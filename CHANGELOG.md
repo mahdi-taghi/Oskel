@@ -48,6 +48,17 @@ may change between minor versions.
   plain Oskel over the portable primitive surface, so the VM, the AOT backend
   and WebAssembly agree; fixtures `tests/162_std_http_cookie_mime.oskl` and
   `tests/native_build_http_cookie_mime.oskl` pin the behavior.
+- **The arm64 backend lowers the value and error builtins.** `bool()` applies
+  the VM's truthiness, `isError`/`$isError` read the error tag, `$nonNull` (the
+  `!!` operator) raises the hosted sentence on nil, `$range`/`range(start, end)`
+  build the `AotRange` with the literal's inclusive flag, `len()` counts a
+  range, `error(message[, code])` builds the error header with the message
+  rendered by `str()`, and `assert(cond[, message])` raises the message or
+  `assertion failed`. A `for-in` over a range now keeps its cursor inline in
+  either direction, and a key/value loop over an array, a string or a range
+  raises the VM's `key/value iteration ('for k, v in ...') requires a map, got
+  '<type>'` instead of iterating with a nil value. `arm64_runtime_test` pins the
+  success and failure paths on an Apple Silicon host.
 - **The arm64 backend lowers `type`, `len`, `ord` and `chr`.** `type()`
   answers the VM's own type names from an interned table, and a class instance
   answers its class name, read from the map's `className`; `len()` counts a

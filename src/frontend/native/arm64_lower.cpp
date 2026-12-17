@@ -200,6 +200,33 @@ struct Runtime {
   Encoder::Label panicBody;
   Message panicArity;
   Message panicWord;
+  // The value and error builtins: `bool`, `isError`/`$isError`, `$nonNull`,
+  // `$range`/`range`, `error` and `assert`. They complete the surface a
+  // `try`/`catch`, a `!!` or a range literal needs, and each body is emitted
+  // only for a program that reads the name.
+  Encoder::Label boolBody;
+  Encoder::Label isErrorBody;
+  Encoder::Label dollarIsErrorBody;
+  Encoder::Label nonNullBody;
+  Encoder::Label rangeBody;    // `$range(a, b, inclusive)`
+  Encoder::Label rangeFnBody;  // `range([start,] end)`
+  Encoder::Label errorBody;
+  Encoder::Label assertBody;
+  Encoder::Label rangeNew;  // AotRange* oskel_range_new(long, long, long)
+  Message boolArity;
+  Message isErrorArity;
+  Message dollarIsErrorArity;
+  Message nonNullArity;
+  Message rangeArity;
+  Message rangeFnArity;
+  Message errorArity;
+  Message errorCodeType;  // "error() expects an integer code, got '"
+  Message assertArity;
+  Message assertionFailed;
+  Message unexpectedNil;
+  Message rangeBounds;
+  Message rangeStartType;  // "range() expects an integer start, got '"
+  Message rangeEndType;    // "range() expects an integer end, got '"
   std::size_t powCall = 0;
   std::size_t parseCall = 0;  // `strtod` for `double(string)`
   Encoder::Label typeNameOf;  // (tag, payload) -> AotString*
@@ -267,6 +294,9 @@ struct Runtime {
   Message lenMember;
   Message indexTypeFail;
   Message iterFail;
+  // `for k, v in <non-map>`: the hosted engine's sentence, completed with the
+  // receiver's type name by `emitTypeFail`.
+  Message keyValuePrefix;
   Message mapKeyTypeFail;
   Message strBoundsFail;
   Message methodUnsupported;
@@ -387,6 +417,14 @@ struct GlobalPlan {
   int powSlot = -1;
   int doubleSlot = -1;
   int panicSlot = -1;
+  int boolSlot = -1;
+  int isErrorSlot = -1;
+  int dollarIsErrorSlot = -1;
+  int nonNullSlot = -1;
+  int rangeSlot = -1;
+  int rangeFnSlot = -1;
+  int errorSlot = -1;
+  int assertSlot = -1;
 
   GlobalPlan() { mathSlots.fill(-1); }
 };
@@ -409,6 +447,18 @@ bool chunkMentions(const Bytecode& proto, const std::string& text) {
   }
   for (const auto& child : proto.children) {
     if (chunkMentions(*child, text)) return true;
+  }
+  return false;
+}
+
+// Whether any proto in the tree iterates with a value variable, which is the
+// only shape that needs the "requires a map" sentence.
+bool hasKeyValueIteration(const Bytecode& proto) {
+  for (const Instruction& ins : proto.code) {
+    if (ins.op == OpCode::ITER && ins.d >= 0) return true;
+  }
+  for (const auto& child : proto.children) {
+    if (hasKeyValueIteration(*child)) return true;
   }
   return false;
 }
@@ -2333,6 +2383,7 @@ void emitLenBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const M
   Encoder::Label strPath = e.newLabel();
   Encoder::Label arrayPath = e.newLabel();
   Encoder::Label mapPath = e.newLabel();
+  Encoder::Label rangePath = e.newLabel();
   Encoder::Label failType = e.newLabel();
   Encoder::Label finish = e.newLabel();
   e.bind(label);
@@ -2348,6 +2399,8 @@ void emitLenBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const M
   e.bCond(Encoder::Eq, arrayPath);
   e.cmpImm(20, static_cast<std::uint32_t>(kTagMap));
   e.bCond(Encoder::Eq, mapPath);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagRange));
+  e.bCond(Encoder::Eq, rangePath);
   e.b(failType);
 
   e.bind(strPath);
@@ -2365,6 +2418,40 @@ void emitLenBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const M
   e.bind(mapPath);
   e.ldrUoff(1, 21, static_cast<std::uint32_t>(offsetof(AotMap, length)));
   e.movz(0, static_cast<std::uint16_t>(kTagInt));
+  e.b(finish);
+
+  // A range's count is the magnitude of its span, saturating at INT64_MAX so a
+  // span wider than that cannot wrap to a negative count.
+  e.bind(rangePath);
+  Encoder::Label forward = e.newLabel();
+  Encoder::Label haveDistance = e.newLabel();
+  Encoder::Label exclusive = e.newLabel();
+  Encoder::Label saturate = e.newLabel();
+  Encoder::Label lenDone = e.newLabel();
+  e.ldrUoff(9, 21, static_cast<std::uint32_t>(kAotRangeStartOffset));
+  e.ldrUoff(10, 21, static_cast<std::uint32_t>(kAotRangeEndOffset));
+  e.ldrUoff(11, 21, static_cast<std::uint32_t>(kAotRangeInclusiveOffset));
+  e.cmpReg(9, 10);
+  e.bCond(Encoder::Ge, forward);
+  e.subReg(12, 10, 9);
+  e.b(haveDistance);
+  e.bind(forward);
+  e.subReg(12, 9, 10);
+  e.bind(haveDistance);
+  e.cbz(11, exclusive);
+  e.movn(13, 0);  // the unsigned magnitude of a full span saturates
+  e.cmpReg(12, 13);
+  e.bCond(Encoder::Eq, saturate);
+  e.addImm(12, 12, 1);
+  e.bind(exclusive);
+  e.movImm64(13, 0x8000000000000000ULL);
+  e.cmpReg(12, 13);
+  e.bCond(Encoder::Cc, lenDone);  // unsigned: distance < 2^63
+  e.bind(saturate);
+  e.movImm64(12, 0x7FFFFFFFFFFFFFFFULL);
+  e.bind(lenDone);
+  e.movz(0, static_cast<std::uint16_t>(kTagInt));
+  e.movReg(1, 12);
   e.b(finish);
 
   e.bind(finish);
@@ -5942,6 +6029,13 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
         Encoder::Label iterArray = e.newLabel();
         Encoder::Label iterMap = e.newLabel();
         Encoder::Label iterStr = e.newLabel();
+        Encoder::Label iterRange = e.newLabel();
+        Encoder::Label rangeFirst = e.newLabel();
+        Encoder::Label rangeHave = e.newLabel();
+        Encoder::Label rangeDescending = e.newLabel();
+        Encoder::Label rangeAscIncl = e.newLabel();
+        Encoder::Label rangeDescIncl = e.newLabel();
+        Encoder::Label rangeEmit = e.newLabel();
         Encoder::Label mapFirst = e.newLabel();
         Encoder::Label arrFirst = e.newLabel();
         Encoder::Label arrHaveCursor = e.newLabel();
@@ -5953,6 +6047,7 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
         Encoder::Label iterDone = e.newLabel();
         Encoder::Label iterEnd = e.newLabel();
         Encoder::Label failIter = e.newLabel();
+        Encoder::Label failKeyValue = e.newLabel();
         Encoder::Label failCursor = e.newLabel();
         Encoder::Label iterFinal = e.newLabel();
         const std::uint32_t iterable = static_cast<std::uint32_t>(kSlotSize * ins.b);
@@ -5967,9 +6062,14 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
         e.bCond(Encoder::Eq, iterMap);
         e.cmpImm(9, static_cast<std::uint32_t>(kTagStr));
         e.bCond(Encoder::Eq, iterStr);
+        e.cmpImm(9, static_cast<std::uint32_t>(kTagRange));
+        e.bCond(Encoder::Eq, iterRange);
         e.b(failIter);
 
+        // A key/value pair is a map's shape: the hosted engine rejects
+        // `for k, v in <array|string|range>` by name instead of answering nil.
         e.bind(iterArray);
+        if (ins.d >= 0) e.b(failKeyValue);
         e.ldrUoff(10, kRegFileBase, iterable + kSlotPayload);
         e.ldrUoff(11, kRegFileBase, cursor);
         e.cmpImm(11, static_cast<std::uint32_t>(kTagNil));
@@ -6064,6 +6164,7 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
         e.b(iterEnd);
 
         e.bind(iterStr);
+        if (ins.d >= 0) e.b(failKeyValue);
         e.ldrUoff(10, kRegFileBase, iterable + kSlotPayload);
         e.ldrUoff(11, kRegFileBase, cursor);
         e.cmpImm(11, static_cast<std::uint32_t>(kTagNil));
@@ -6115,6 +6216,65 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
         }
         e.b(iterEnd);
 
+        // A range walks from `start` towards `end` by one: the cursor holds
+        // the current value, the direction follows the bounds and an inclusive
+        // range stops after its bound. A cursor that is neither nil nor an int
+        // (the body reassigned the loop variable) still fails, like the others.
+        e.bind(iterRange);
+        if (ins.d >= 0) e.b(failKeyValue);
+        e.ldrUoff(10, kRegFileBase, iterable + kSlotPayload);
+        e.ldrUoff(11, kRegFileBase, cursor);
+        e.cmpImm(11, static_cast<std::uint32_t>(kTagNil));
+        e.bCond(Encoder::Eq, rangeFirst);
+        e.cmpImm(11, static_cast<std::uint32_t>(kTagInt));
+        e.bCond(Encoder::Ne, failCursor);
+        e.ldrUoff(12, kRegFileBase, cursor + kSlotPayload);
+        e.b(rangeHave);
+        e.bind(rangeFirst);
+        e.ldrUoff(12, 10, static_cast<std::uint32_t>(kAotRangeStartOffset));
+        e.bind(rangeHave);
+        e.ldrUoff(13, 10, static_cast<std::uint32_t>(kAotRangeStartOffset));
+        e.ldrUoff(14, 10, static_cast<std::uint32_t>(kAotRangeEndOffset));
+        e.ldrUoff(15, 10, static_cast<std::uint32_t>(kAotRangeInclusiveOffset));
+        e.cmpReg(13, 14);
+        e.bCond(Encoder::Gt, rangeDescending);
+        e.movz(16, 1);
+        e.cbnz(15, rangeAscIncl);
+        e.cmpReg(12, 14);
+        e.bCond(Encoder::Ge, iterDone);  // exclusive: value < end
+        e.b(rangeEmit);
+        e.bind(rangeAscIncl);
+        e.cmpReg(12, 14);
+        e.bCond(Encoder::Gt, iterDone);  // inclusive: value <= end
+        e.b(rangeEmit);
+        e.bind(rangeDescending);
+        e.movn(16, 0);  // step -1
+        e.cbnz(15, rangeDescIncl);
+        e.cmpReg(12, 14);
+        e.bCond(Encoder::Le, iterDone);  // exclusive: value > end
+        e.b(rangeEmit);
+        e.bind(rangeDescIncl);
+        e.cmpReg(12, 14);
+        e.bCond(Encoder::Lt, iterDone);  // inclusive: value >= end
+        e.bind(rangeEmit);
+        e.movz(9, static_cast<std::uint16_t>(kTagInt));
+        e.strUoff(9, kRegFileBase, item);
+        e.strUoff(12, kRegFileBase, item + kSlotPayload);
+        e.addReg(17, 12, 16);
+        e.strUoff(9, kRegFileBase, cursor);
+        e.strUoff(17, kRegFileBase, cursor + kSlotPayload);
+        e.movz(9, static_cast<std::uint16_t>(kTagBool));
+        e.strUoff(9, kRegFileBase, doneReg);
+        e.movz(9, 0);
+        e.strUoff(9, kRegFileBase, doneReg + kSlotPayload);
+        if (ins.d >= 0) {
+          e.movz(9, static_cast<std::uint16_t>(kTagNil));
+          e.strUoff(9, kRegFileBase, value);
+          e.movz(9, 0);
+          e.strUoff(9, kRegFileBase, value + kSlotPayload);
+        }
+        e.b(iterEnd);
+
         e.bind(iterDone);
         e.movz(16, static_cast<std::uint16_t>(kTagNil));
         e.strUoff(16, kRegFileBase, item);
@@ -6128,6 +6288,15 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
 
         e.bind(iterEnd);
         e.b(iterFinal);
+        // The rejection is emitted only for a program that has the shape: it
+        // names a type, so it needs the type-name table, which a plain `for-in`
+        // does not otherwise pull in.
+        if (ins.d >= 0) {
+          e.bind(failKeyValue);
+          e.ldrUoff(9, kRegFileBase, iterable);
+          e.ldrUoff(10, kRegFileBase, iterable + kSlotPayload);
+          emitTypeFail(e, rt, 9, 10, rt.keyValuePrefix);
+        }
         e.bind(failIter);
         emitFailCall(e, rt.fail, rt.iterFail);
         e.bind(failCursor);
@@ -7178,6 +7347,22 @@ void collectGlobalsWalk(const Bytecode& proto, GlobalPlan& plan) {
       plan.doubleSlot = slotFor("double");
     else if (name == "panic")
       plan.panicSlot = slotFor("panic");
+    else if (name == "bool")
+      plan.boolSlot = slotFor("bool");
+    else if (name == "isError")
+      plan.isErrorSlot = slotFor("isError");
+    else if (name == "$isError")
+      plan.dollarIsErrorSlot = slotFor("$isError");
+    else if (name == "$nonNull")
+      plan.nonNullSlot = slotFor("$nonNull");
+    else if (name == "$range")
+      plan.rangeSlot = slotFor("$range");
+    else if (name == "range")
+      plan.rangeFnSlot = slotFor("range");
+    else if (name == "error")
+      plan.errorSlot = slotFor("error");
+    else if (name == "assert")
+      plan.assertSlot = slotFor("assert");
     else
       for (std::size_t i = 0; i < kMathNameCount; ++i) {
         if (name == kMathNames[i]) plan.mathSlots[i] = slotFor(name);
@@ -7597,6 +7782,307 @@ std::size_t emitDoubleBuiltin(Encoder& e, const Runtime& rt) {
   return call;
 }
 
+// --- the value and error builtins (PHASE 10.3f.5) ---------------------------
+
+// x<dest> = the VM's truthiness of (tagReg, payloadReg): a bool answers
+// itself, nil is false and every other value -- including `0`, `""` and an
+// empty container -- is true.
+void emitTruthiness(Encoder& e, int dest, int tagReg, int payloadReg) {
+  Encoder::Label isBool = e.newLabel();
+  Encoder::Label isNil = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.cmpImm(tagReg, static_cast<std::uint32_t>(kTagBool));
+  e.bCond(Encoder::Eq, isBool);
+  e.cmpImm(tagReg, static_cast<std::uint32_t>(kTagNil));
+  e.bCond(Encoder::Eq, isNil);
+  e.movz(dest, 1);
+  e.b(done);
+  e.bind(isNil);
+  e.movz(dest, 0);
+  e.b(done);
+  e.bind(isBool);
+  e.movReg(dest, payloadReg);
+  e.bind(done);
+}
+
+// Fails with the text `str()` renders for (tagReg, payloadReg). The prologue's
+// 32-byte scratch frame is the one-slot argument window `toStr` reads, so a
+// value `str()` cannot render fails with that helper's own message instead of
+// printing something wrong.
+void emitFailWithValue(Encoder& e, const Runtime& rt, int tagReg, int payloadReg) {
+  e.strUoff(tagReg, 31, 0);
+  e.strUoff(payloadReg, 31, 8);
+  // `mov x0, sp` is the extended-register form: register 31 in `movReg` is
+  // XZR, so the window address would be 0 and `toStr` would read page zero.
+  e.addImm(0, 31, 0);
+  e.movz(1, 1);
+  e.movz(2, 0);
+  e.bl(rt.toStr);
+  e.movReg(9, 1);
+  e.ldrUoff(1, 9, static_cast<std::uint32_t>(kAotStringLengthOffset));
+  e.addImm(0, 9, static_cast<std::uint32_t>(kAotStringDataOffset));
+  e.b(rt.fail);
+}
+
+// `bool(x)`: the truthiness above, as a value.
+void emitBoolBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const Message& arity) {
+  Encoder::Label failArity = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(20, 19, 0);
+  e.ldrUoff(21, 19, 8);
+  emitTruthiness(e, 1, 20, 21);
+  e.movz(0, static_cast<std::uint16_t>(kTagBool));
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+}
+
+// `isError(x)` and its private `$isError` twin: true only for an error value,
+// which is what `try`/`catch` tests.
+void emitIsErrorBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const Message& arity) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label isError = e.newLabel();
+  Encoder::Label done = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(9, 19, 0);
+  e.cmpImm(9, static_cast<std::uint32_t>(kTagError));
+  e.bCond(Encoder::Eq, isError);
+  e.movz(1, 0);
+  e.b(done);
+  e.bind(isError);
+  e.movz(1, 1);
+  e.bind(done);
+  e.movz(0, static_cast<std::uint16_t>(kTagBool));
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+}
+
+// `$nonNull(x)`: `a!!` -- raises on nil and answers the value unchanged
+// otherwise, so the assertion is one call.
+void emitNonNullBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const Message& arity,
+                        const Message& unexpected) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failNil = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(0, 19, 0);
+  e.ldrUoff(1, 19, 8);
+  e.cmpImm(0, static_cast<std::uint32_t>(kTagNil));
+  e.bCond(Encoder::Eq, failNil);
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+  e.bind(failNil);
+  emitFailCall(e, rt.fail, unexpected);
+}
+
+// `AotRange* oskel_range_new(long start, long end, long inclusive)`: one
+// `malloc` holding the three-word header.
+std::size_t emitRangeNew(Encoder& e, Encoder::Label label) {
+  e.bind(label);
+  e.stpPre(29, 30, 31, -2);
+  e.addImm(29, 31, 0);
+  e.stpPre(19, 20, 31, -2);
+  e.stpPre(21, 22, 31, -2);
+  e.movReg(19, 0);
+  e.movReg(20, 1);
+  e.movReg(21, 2);
+  e.movImm64(0, static_cast<std::uint64_t>(kAotRangeHeaderSize));
+  const std::size_t mallocCall = e.blExternal();
+  e.strUoff(19, 0, static_cast<std::uint32_t>(kAotRangeStartOffset));
+  e.strUoff(20, 0, static_cast<std::uint32_t>(kAotRangeEndOffset));
+  e.strUoff(21, 0, static_cast<std::uint32_t>(kAotRangeInclusiveOffset));
+  e.ldpPost(21, 22, 31, 2);
+  e.ldpPost(19, 20, 31, 2);
+  e.ldpPost(29, 30, 31, 2);
+  e.ret();
+  return mallocCall;
+}
+
+// `$range(a, b, inclusive)`: the range literal `a..b` / `a..=b`. Both bounds
+// must be integers and the third argument's truthiness picks the inclusive
+// form, exactly like the hosted helper.
+void emitRangeBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const Message& arity,
+                      const Message& bounds) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failBounds = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.cmpImm(1, 3);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(20, 19, 0);
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failBounds);
+  e.ldrUoff(20, 19, static_cast<std::uint32_t>(kSlotSize));
+  e.cmpImm(20, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failBounds);
+  e.ldrUoff(20, 19, static_cast<std::uint32_t>(kSlotSize * 2));
+  e.ldrUoff(21, 19, static_cast<std::uint32_t>(kSlotSize * 2 + kSlotPayload));
+  emitTruthiness(e, 22, 20, 21);
+  e.ldrUoff(0, 19, static_cast<std::uint32_t>(kSlotPayload));
+  e.ldrUoff(1, 19, static_cast<std::uint32_t>(kSlotSize + kSlotPayload));
+  e.movReg(2, 22);
+  e.bl(rt.rangeNew);
+  e.movReg(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagRange));
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+  e.bind(failBounds);
+  emitFailCall(e, rt.fail, bounds);
+}
+
+// `range([start,] end)`: the public builder, always exclusive.
+void emitRangeFnBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const Message& arity,
+                        const Message& startType, const Message& endType) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failStart = e.newLabel();
+  Encoder::Label failEnd = e.newLabel();
+  Encoder::Label oneArg = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.movReg(20, 1);
+  e.cmpImm(20, 1);
+  e.bCond(Encoder::Lt, failArity);
+  e.cmpImm(20, 2);
+  e.bCond(Encoder::Gt, failArity);
+  e.cmpImm(20, 1);
+  e.bCond(Encoder::Eq, oneArg);
+  e.ldrUoff(21, 19, 0);  // start tag
+  e.cmpImm(21, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failStart);
+  e.ldrUoff(22, 19, static_cast<std::uint32_t>(kSlotPayload));  // start payload
+  e.ldrUoff(23, 19, static_cast<std::uint32_t>(kSlotSize));     // end tag
+  e.ldrUoff(24, 19, static_cast<std::uint32_t>(kSlotSize + kSlotPayload));
+  e.cmpImm(23, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failEnd);
+  Encoder::Label build = e.newLabel();
+  e.b(build);
+  e.bind(oneArg);
+  e.movz(22, 0);         // start = 0
+  e.ldrUoff(23, 19, 0);  // end tag
+  e.ldrUoff(24, 19, static_cast<std::uint32_t>(kSlotPayload));
+  e.cmpImm(23, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failEnd);
+  e.bind(build);
+  e.movReg(0, 22);
+  e.movReg(1, 24);
+  e.movz(2, 0);
+  e.bl(rt.rangeNew);
+  e.movReg(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagRange));
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+  e.bind(failStart);
+  emitTypeFail(e, rt, 21, 22, startType);
+  e.bind(failEnd);
+  emitTypeFail(e, rt, 23, 24, endType);
+}
+
+// `error(msg[, code])`: an `AotError` value holding the message text and the
+// code. A message that is not a string is `str()`-rendered first, like the
+// hosted builtin; `err.message` and `err.code` are the two words of the header.
+std::size_t emitErrorBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label,
+                             const Message& arity, const Message& codeType) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failCode = e.newLabel();
+  Encoder::Label haveMessage = e.newLabel();
+  Encoder::Label defaultCode = e.newLabel();
+  Encoder::Label haveCode = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.movReg(20, 1);
+  e.cmpImm(20, 1);
+  e.bCond(Encoder::Lt, failArity);
+  e.cmpImm(20, 2);
+  e.bCond(Encoder::Gt, failArity);
+  e.ldrUoff(21, 19, 0);
+  e.ldrUoff(22, 19, 8);
+  e.cmpImm(21, static_cast<std::uint32_t>(kTagStr));
+  e.bCond(Encoder::Eq, haveMessage);
+  e.strUoff(21, 31, 0);
+  e.strUoff(22, 31, 8);
+  e.addImm(0, 31, 0);
+  e.movz(1, 1);
+  e.movz(2, 0);
+  e.bl(rt.toStr);
+  e.movReg(22, 1);
+  e.bind(haveMessage);
+  e.cmpImm(20, 2);
+  e.bCond(Encoder::Ne, defaultCode);
+  e.ldrUoff(21, 19, static_cast<std::uint32_t>(kSlotSize));
+  e.ldrUoff(24, 19, static_cast<std::uint32_t>(kSlotSize + kSlotPayload));
+  e.cmpImm(21, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failCode);
+  e.movReg(23, 24);
+  e.b(haveCode);
+  e.bind(defaultCode);
+  e.movz(23, 0);
+  e.bind(haveCode);
+  e.movImm64(0, static_cast<std::uint64_t>(kAotErrorHeaderSize));
+  const std::size_t mallocCall = e.blExternal();
+  e.strUoff(22, 0, static_cast<std::uint32_t>(offsetof(AotError, message)));
+  e.strUoff(23, 0, static_cast<std::uint32_t>(offsetof(AotError, code)));
+  e.movReg(1, 0);
+  e.movz(0, static_cast<std::uint16_t>(kTagError));
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+  e.bind(failCode);
+  emitTypeFail(e, rt, 21, 24, codeType);
+  return mallocCall;
+}
+
+// `assert(cond[, msg])`: raises with the message (or `assertion failed`) when
+// the condition is not truthy, and answers nil otherwise.
+void emitAssertBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const Message& arity,
+                       const Message& failed) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failMessage = e.newLabel();
+  Encoder::Label finish = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);
+  e.movReg(20, 1);
+  e.cmpImm(20, 1);
+  e.bCond(Encoder::Lt, failArity);
+  e.cmpImm(20, 2);
+  e.bCond(Encoder::Gt, failArity);
+  e.ldrUoff(21, 19, 0);
+  e.ldrUoff(22, 19, 8);
+  emitTruthiness(e, 9, 21, 22);
+  e.cbnz(9, finish);
+  e.cmpImm(20, 2);
+  e.bCond(Encoder::Eq, failMessage);
+  emitFailCall(e, rt.fail, failed);
+  e.bind(failMessage);
+  e.ldrUoff(21, 19, static_cast<std::uint32_t>(kSlotSize));
+  e.ldrUoff(22, 19, static_cast<std::uint32_t>(kSlotSize + kSlotPayload));
+  emitFailWithValue(e, rt, 21, 22);
+  e.bind(finish);
+  e.movz(0, static_cast<std::uint16_t>(kTagNil));
+  e.movz(1, 0);
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+}
+
 void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, const Runtime& rt) {
   e.stpPre(29, 30, 31, -2);
   e.addImm(29, 31, 0);
@@ -7621,6 +8107,14 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
     if (globals.powSlot >= 0) ++closures;
     if (globals.doubleSlot >= 0) ++closures;
     if (globals.panicSlot >= 0) ++closures;
+    if (globals.boolSlot >= 0) ++closures;
+    if (globals.isErrorSlot >= 0) ++closures;
+    if (globals.dollarIsErrorSlot >= 0) ++closures;
+    if (globals.nonNullSlot >= 0) ++closures;
+    if (globals.rangeSlot >= 0) ++closures;
+    if (globals.rangeFnSlot >= 0) ++closures;
+    if (globals.errorSlot >= 0) ++closures;
+    if (globals.assertSlot >= 0) ++closures;
     closures += static_cast<int>(globals.externs.size());
     globalsFrame = globalsBytes + 32 * static_cast<std::uint32_t>(closures);
     adjustStack(e, globalsFrame, false);  // the table and the builtin closures
@@ -7659,6 +8153,14 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
     if (globals.powSlot >= 0) seed(globals.powSlot, rt.powBody);
     if (globals.doubleSlot >= 0) seed(globals.doubleSlot, rt.doubleBody);
     if (globals.panicSlot >= 0) seed(globals.panicSlot, rt.panicBody);
+    if (globals.boolSlot >= 0) seed(globals.boolSlot, rt.boolBody);
+    if (globals.isErrorSlot >= 0) seed(globals.isErrorSlot, rt.isErrorBody);
+    if (globals.dollarIsErrorSlot >= 0) seed(globals.dollarIsErrorSlot, rt.dollarIsErrorBody);
+    if (globals.nonNullSlot >= 0) seed(globals.nonNullSlot, rt.nonNullBody);
+    if (globals.rangeSlot >= 0) seed(globals.rangeSlot, rt.rangeBody);
+    if (globals.rangeFnSlot >= 0) seed(globals.rangeFnSlot, rt.rangeFnBody);
+    if (globals.errorSlot >= 0) seed(globals.errorSlot, rt.errorBody);
+    if (globals.assertSlot >= 0) seed(globals.assertSlot, rt.assertBody);
     for (const ExternThunk& thunk : globals.externs) seed(thunk.globalSlot, thunk.body);
   }
   e.bl(program);
@@ -7831,6 +8333,15 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.powBody = e.newLabel();
   rt.doubleBody = e.newLabel();
   rt.panicBody = e.newLabel();
+  rt.boolBody = e.newLabel();
+  rt.isErrorBody = e.newLabel();
+  rt.dollarIsErrorBody = e.newLabel();
+  rt.nonNullBody = e.newLabel();
+  rt.rangeBody = e.newLabel();
+  rt.rangeFnBody = e.newLabel();
+  rt.errorBody = e.newLabel();
+  rt.assertBody = e.newLabel();
+  rt.rangeNew = e.newLabel();
   rt.typeNameOf = e.newLabel();
 
   std::vector<Blob> blobs;
@@ -7904,6 +8415,27 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
     rt.panicArity = addMessage(e, blobs, "panic() expects between 0 and 1 arguments");
     rt.panicWord = addMessage(e, blobs, "panic");
   }
+  // The value builtins' messages are interned unconditionally, like the string
+  // methods' arity prefixes: a body that fails needs the text even when no
+  // other name of the family is read.
+  rt.boolArity = addMessage(e, blobs, "bool() expects 1 argument");
+  rt.isErrorArity = addMessage(e, blobs, "isError() expects 1 argument");
+  rt.dollarIsErrorArity = addMessage(e, blobs, "$isError() expects 1 argument");
+  rt.nonNullArity = addMessage(e, blobs, "$nonNull() expects 1 argument");
+  rt.rangeArity = addMessage(e, blobs, "$range() expects 3 arguments");
+  rt.rangeFnArity = addMessage(e, blobs, "range() expects between 1 and 2 arguments");
+  rt.errorArity = addMessage(e, blobs, "error() expects between 1 and 2 arguments");
+  rt.errorCodeType = addStringMessage(
+      e, blobs, std::string(native::messages::kErrorExpectsAnIntegerCode) + ", got '");
+  rt.assertArity = addMessage(e, blobs, "assert() expects between 1 and 2 arguments");
+  rt.assertionFailed = addMessage(e, blobs, native::messages::kAssertionFailed);
+  rt.unexpectedNil =
+      addMessage(e, blobs, native::messages::kUnexpectedNilNonNullAssertionFailed);
+  rt.rangeBounds = addMessage(e, blobs, native::messages::kRangeBoundsMustBeIntegers);
+  // These three end in the opening quote because `emitTypeFail` concatenates
+  // the type name and the shared closing quote after them.
+  rt.rangeStartType = addStringMessage(e, blobs, "range() expects an integer start, got '");
+  rt.rangeEndType = addStringMessage(e, blobs, "range() expects an integer end, got '");
   if (globals.mathSlots[static_cast<std::size_t>(MathShape::Sqrt)] >= 0)
     rt.sqrtNegative = addMessage(e, blobs, native::messages::kSqrtOfANegativeNumber);
   if (globals.mathSlots[static_cast<std::size_t>(MathShape::Log)] >= 0)
@@ -8131,10 +8663,17 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   for (int slot : globals.mathSlots) {
     if (slot >= 0) usesMath = true;
   }
-  // The type-name table also backs every string method's argument tail, so a
-  // program that calls one of them emits it even without `type()`.
+  // The type-name table also backs every string method's argument tail and the
+  // `range()`/`error()` argument errors, so a program that reaches one of them
+  // emits it even without `type()`. The key/value rejection's prefix is
+  // interned unconditionally: the ITER lowering emits that path whether or not
+  // the program reaches it.
+  const bool usesKeyValueIter = hasKeyValueIteration(proto);
+  rt.keyValuePrefix =
+      addStringMessage(e, blobs, "key/value iteration ('for k, v in ...') requires a map, got '");
   const bool usesTypeTail =
-      usesCoreBuiltins || usesMath || chunkMentions(proto, "contains") ||
+      usesCoreBuiltins || usesMath || usesKeyValueIter || globals.rangeFnSlot >= 0 ||
+      globals.errorSlot >= 0 || chunkMentions(proto, "contains") ||
       chunkMentions(proto, "startsWith") || chunkMentions(proto, "endsWith") ||
       chunkMentions(proto, "indexOf") || chunkMentions(proto, "repeat") ||
       chunkMentions(proto, "substr") || chunkMentions(proto, "replace") ||
@@ -8171,6 +8710,28 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
     if (globals.doubleSlot >= 0) rt.parseCall = emitDoubleBuiltin(e, rt);
   }
   if (globals.panicSlot >= 0) emitPanicBuiltin(e, rt);
+
+  // `bool`, `isError`/`$isError`, `$nonNull`, `$range`/`range`, `error` and
+  // `assert`: the value builtins a `try`/`catch`, a `!!` or a range literal
+  // reaches. The range and error headers are `malloc`ed, so their externals are
+  // collected below with the rest.
+  const bool usesRanges = globals.rangeSlot >= 0 || globals.rangeFnSlot >= 0;
+  std::size_t rangeMalloc = 0;
+  std::size_t errorMalloc = 0;
+  if (globals.boolSlot >= 0) emitBoolBuiltin(e, rt, rt.boolBody, rt.boolArity);
+  if (globals.isErrorSlot >= 0) emitIsErrorBuiltin(e, rt, rt.isErrorBody, rt.isErrorArity);
+  if (globals.dollarIsErrorSlot >= 0)
+    emitIsErrorBuiltin(e, rt, rt.dollarIsErrorBody, rt.dollarIsErrorArity);
+  if (globals.nonNullSlot >= 0)
+    emitNonNullBuiltin(e, rt, rt.nonNullBody, rt.nonNullArity, rt.unexpectedNil);
+  if (usesRanges) rangeMalloc = emitRangeNew(e, rt.rangeNew);
+  if (globals.rangeSlot >= 0) emitRangeBuiltin(e, rt, rt.rangeBody, rt.rangeArity, rt.rangeBounds);
+  if (globals.rangeFnSlot >= 0)
+    emitRangeFnBuiltin(e, rt, rt.rangeFnBody, rt.rangeFnArity, rt.rangeStartType, rt.rangeEndType);
+  if (globals.errorSlot >= 0)
+    errorMalloc = emitErrorBuiltin(e, rt, rt.errorBody, rt.errorArity, rt.errorCodeType);
+  if (globals.assertSlot >= 0)
+    emitAssertBuiltin(e, rt, rt.assertBody, rt.assertArity, rt.assertionFailed);
 
   const Encoder::Label program = e.newLabel();
   e.bind(program);
@@ -8230,6 +8791,10 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   if (usesLower) externals.push_back(ExternalRef{lowerMalloc, "malloc", true, RelocKind::Branch26});
   if (usesCoreBuiltins)
     externals.push_back(ExternalRef{chrMalloc, "malloc", true, RelocKind::Branch26});
+  if (usesRanges)
+    externals.push_back(ExternalRef{rangeMalloc, "malloc", true, RelocKind::Branch26});
+  if (globals.errorSlot >= 0)
+    externals.push_back(ExternalRef{errorMalloc, "malloc", true, RelocKind::Branch26});
   if (usesMath) {
     for (const MathBuiltin& entry : rt.math) {
       if (entry.host != nullptr && entry.call != 0)

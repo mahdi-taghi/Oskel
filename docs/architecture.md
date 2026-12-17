@@ -887,6 +887,23 @@ exit-65 refusal rather than an incomplete image.
   `(use inf, -inf or nan)` error. The buffer's `add sp, sp, xN` is the
   extended-register form of `add`: in the shifted form register 31 is `XZR`,
   never `sp`.
+- The value and error builtins are bound too: `bool()` answers the VM's
+  truthiness (a `bool` is itself, `nil` is false, everything else -- an empty
+  string, a zero, an empty array -- is true), `isError`/`$isError` read the tag,
+  `$nonNull` (the `!!` operator) raises `unexpected nil (non-null assertion
+  '!!' failed)`, `$range`/`range(start, end)` build the 24-byte `AotRange` (the
+  literal's inclusive flag travels in the hidden third argument, so `0..3` and
+  `0..=3` differ only there), `len()` counts a range's span with the same
+  unsigned magnitude `toArray` uses, `error(message[, code])` allocates the
+  `AotError` header with the message rendered by `str()` and `assert(cond[,
+  message])` raises the message or `assertion failed`. A `for-in` over a range
+  keeps the cursor inline -- it reads `start`/`end` from the header each turn,
+  so a body that reassigns the loop variable neither corrupts the walk nor
+  overruns a descending one, and a range that does not hold two integers fails
+  iteration the way the VM does -- and a key/value loop over anything but a map
+  raises `key/value iteration ('for k, v in ...') requires a map, got
+  '<type>'` instead of answering a nil value, which is what the backend used to
+  do for arrays and strings as well.
 - Every lowered function is recorded (`Arm64Image::functions`) and becomes a
   local `__text` symbol plus a `__LD,__compact_unwind` entry, so the executable
   carries `LC_FUNCTION_STARTS` and `__TEXT,__unwind_info`. The prologue is the
@@ -899,15 +916,15 @@ exit-65 refusal rather than an incomplete image.
   the host C compiler (`-arch arm64`) or `--linker own`. The mode is
   hosted-only, and an `export fn` is refused with the freestanding wording
   until the wrapper exists.
-- **Still missing:** the numeric conversions (`int`/`double`/`float`/`bool` as
-  builtins), `repr`, `isError`, `error`/`assert`, `$range`, `$nonNull`, `len()`
-  over a range, non-string map keys, the source-position tracking the x86-64
-  image carries, the AAPCS64 extern thunk (callbacks and struct-by-value) and
-  the `-r` relocatable merge. A shape the lowering cannot handle throws
-  instead of emitting a wrong image; an argument of the wrong type now quotes
-  the VM's wording, and the type-name table is emitted only when a program
-  reaches it (`type()`/`len()`/`ord()`/`chr()` or a string method that checks
-  its argument).
+- **Still missing:** the numeric conversions (`int`/`double`/`float` as
+  builtins), `repr`, `pcall` (so `try`/`catch` does not lower), the collection
+  methods, non-string map keys, the source-position tracking the x86-64 image
+  carries, the struct/callback/variadic half of the `extern "C"` thunk and the
+  `-r` relocatable merge. A shape the lowering cannot handle throws instead of
+  emitting a wrong image; an argument of the wrong type now quotes the VM's
+  wording, and the type-name table is emitted only when a program reaches it
+  (`type()`/`len()`/`ord()`/`chr()` or a string method that checks its
+  argument).
 
 The plan is [`phase10-arm64-design.md`](phase10-arm64-design.md); the live gap
 list is the ARM64 paragraph of [`BACKLOG.md`](BACKLOG.md) §6 item 30, with the
