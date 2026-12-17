@@ -403,9 +403,6 @@ std::vector<std::uint8_t> linkMachOExecutable(
   const bool hasImports = !imports.empty();
   const bool hasData = !object.data.empty();
   const bool hasUnwind = !object.compact.empty();
-  if (arm64 && hasUnwind) {
-    throw LinkError("arm64 compact unwind is not supported yet");
-  }
   const std::string dylinkerName = "/usr/lib/dyld";
   const std::string dylibName = "/usr/lib/libSystem.B.dylib";
 

@@ -173,7 +173,7 @@ C enum values.
 `clipboardText()` copies SDL's C string into an Oskel `string`. SDL owns the
 original allocation, and a returned `cstring` does not expose its source
 address, so the module cannot call `SDL_free`; that allocation lives until the
-process exits (BACKLOG §6 item 56).
+process exits (BACKLOG §6 item 57).
 
 ## Events
 

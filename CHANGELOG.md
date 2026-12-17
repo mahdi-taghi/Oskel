@@ -10,6 +10,30 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections.concurrent` gains copy-on-write and linked queues.**
+  `CopyOnWriteArrayList` and `CopyOnWriteArraySet` publish a fresh snapshot on
+  every mutation under one mutex, so a reader that took `snapshot()` never sees
+  a half-written change. `ConcurrentLinkedQueue` and `ConcurrentLinkedDeque`
+  are mutex-protected, unbounded FIFO/deque structures; `ArrayBlockingQueue`
+  is the conventional bounded spelling over `BlockingQueue`, and
+  `LinkedBlockingDeque` is a bounded or unbounded blocking deque. All are plain
+  Oskel over `std.thread`, so they run on the VM and a hosted AOT image and a
+  freestanding/WebAssembly destination refuses them with the thread module's
+  error. `tests/native_build_concurrent_collections.oskl` covers the new
+  surface on both engines, including four workers appending to one list and
+  one queue.
+- **`std.http` gains media types and RFC 6265 cookies.** `std.http.mime` maps
+  file names and URL paths to media types (`typeFor`), does the reverse
+  (`extensionFor`), parses and formats `type/subtype; parameter=value`
+  (`parseType`/`formatType`), reads `charsetOf` and classifies textual types
+  with `isTextual`. `std.http.cookie` parses the request `Cookie` field and a
+  response `Set-Cookie` with `Expires`, `Max-Age`, `Path`, `Domain`, `Secure`,
+  `HttpOnly` and `SameSite`, and writes both back; `std.http.CookieJar` stores
+  the cookies per domain and path and builds the request header, with the
+  `Expires` HTTP-date forms and the `Max-Age` deletion rule. Both modules are
+  plain Oskel over the portable primitive surface, so the VM, the AOT backend
+  and WebAssembly agree; fixtures `tests/162_std_http_cookie_mime.oskl` and
+  `tests/native_build_http_cookie_mime.oskl` pin the behavior.
 - **The arm64 backend lowers `type`, `len`, `ord` and `chr`.** `type()`
   answers the VM's own type names from an interned table, and a class instance
   answers its class name, read from the map's `className`; `len()` counts a
@@ -72,8 +96,53 @@ may change between minor versions.
   the rows it paints. Selection, expansion, lazy loading, drag and rename keep
   reading a row by index without materializing the rows above it. Fixture:
   `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM).
+- **`std.ui`: a `Table` header can stay pinned while the rows scroll.**
+  `withStickyHeader(true)` draws the header at the top of the enclosing
+  `Scroll` viewport, after the rows, so a sort click and a divider drag remain
+  reachable without scrolling back. The header starts at the table's top edge,
+  so the first scroll step does not move it. The option is off by default and
+  leaves the display list of a table that does not use it unchanged. Fixture:
+  `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM); example:
+  `examples/ui/table_sticky.oskl`.
 
+- **The VM's bound-method vocabulary is the shared catalogue.** `bindArray`,
+  `bindString`, `bindMap` and `bindRange` answer a name only when
+  `native/methods.h` carries it, so the table a member is checked against at
+  compile time and the table the VM binds from are the same one in both
+  directions: a method the catalogue drops stops binding, and
+  a name it never carried cannot bind. `vm_test`'s
+  `testBoundMethodVocabularyIsTheSharedCatalogue` binds every catalogue entry on
+  the VM and asserts the name a bound method reports, which is the check that
+  was missing when `parseIntAt`/`parseDoubleAt` shipped in one engine's string
+  binder and not the other's.
+
+### Added
+- **arm64 unwind and function-start tables.** `Arm64Image` records every lowered
+  function, and the Mach-O object turns each into a local `__text` symbol plus a
+  `__LD,__compact_unwind` entry, so `oskelld` and `ld64` close the image with a
+  real `LC_FUNCTION_STARTS` and a `__TEXT,__unwind_info`. The prologue every
+  proto shares (`stp x29, x30, [sp, #-16]!; mov x29, sp`, then the x19/x20 pair)
+  is `UNWIND_ARM64_MODE_FRAME`, and the unwinder's `sp = x29` rule means the
+  encoding needs no stack size, so a frame of any size is described exactly. The
+  x86-64 object and image stay byte for byte.
 ### Fixed
+- **`type()` answered `nil` for every value on arm64, and the type-quoting
+  failure messages were malformed.** `emitTypeNameOf` compared a tag and bound
+  its branch target on the very next instruction, so the chain fell through
+  into the first entry and `type(1)` printed `nil`; the loop now jumps over the
+  entry it did not match. The four message prefixes and the closing-quote tail
+  that `emitTypeFail` concatenates were raw `addMessage` blobs read as
+  `AotString` headers, and the closing quote was concatenated *before* the
+  prefix, so `ord(1)` printed `'ord() expects ... got 'int`; the prefixes now
+  come from `addStringMessage` and the tail is the second operand. `ord()` and
+  `chr()` also read their argument's payload before loading it, so the failure
+  path quoted an uninitialised register. The string methods' argument errors
+  now carry the VM's full wording (`contains() expects a string text, got
+  'int'`, `substr() expects an integer length, got 'string'`) instead of the
+  shared `string method argument must be a string`, and every method checks
+  its arity before reading an argument (`chars() expects 0 arguments, got 1`,
+  `substr() expects between 1 and 2 arguments, got 0`). `arm64_runtime_test`
+  carries the VM's text for all of them.
 - **`bindgen --cxx` no longer ends the generated module with a blank line.**
   The trailing separator after the last function failed `oskel-fmt --check`
   and was only invisible because the checked-in `std/internal/skia.oskl` had
@@ -1391,6 +1460,28 @@ may change between minor versions.
   way.
 
 ### Changed
+- **A `for-in` over a range steps the cursor inline.** The array walk (14.7) had
+  no range sibling, so `for i in 0..n` -- the loop a program actually writes --
+  called `oskel_iter_next` on every turn, and the helper recomputed the
+  direction, the bound, the inclusiveness and the step behind that call. The
+  ITER site now steps a range itself, following the helper's own rules: the
+  cursor is the current value, `start <= end` decides the direction, an
+  exclusive range stops before its bound and an inclusive one after it, and a
+  `for k, v in range` or a cursor of any other type still takes the helper and
+  its diagnostics. A loop that reads its variable goes 7.9 -> 5.0 ns per turn
+  and one that does not 6.5 -> 4.3, a nested pair 4.4 -> 3.2 (median of nine,
+  2 000 000 iterations, the compiler rebuilt with only this change swapped);
+  the equivalent `while` is 0.7, unmoved, so what is left is the slot traffic,
+  not the dispatch. Fixture: `tests/native_build_range_iter.oskl`.
+- **A construction reads the shared method table instead of calling for it.**
+  The constructor fusion (14.17) removed the field-builder and `$setClass`
+  calls and left `$class$methods$Name(self)` standing, a cache hit after the
+  first instance: the builder stores its table in a hidden slot and every later
+  call returns it. The site now reads that slot and calls the builder only while
+  it is empty, which takes a call, an arity check and a dispatch out of every
+  construction: a one-field instance 28.4 -> 26.6 ns, with an empty map, a
+  map literal and the field and method inline caches unmoved. A class whose
+  builder is not shareable keeps its old code.
 - **One allocation per instance.** `oskel_table_new` allocated a map's header
   and its entries block in two arena calls, so a one-field instance cost 38 ns
   of which only 10 were the map itself. A literal already knows how many slots
@@ -1697,7 +1788,8 @@ may change between minor versions.
   the stored callback, the callback struct return, the register file, the
   thread-handle value, `std.zstd` and the PostgreSQL driver, so a reference was
   ambiguous; §20 collided on 19 and carried two items numbered 18 and two
-  numbered 32. The closed side moved to §6 56-62 and §20 51-53, every reference
+  numbered 32. The closed side moved to §6 57-63 and §20 51-53 (56 went to an
+  active item that landed while the sweep was in review), every reference
   that meant a closed item was repointed (`AGENTS.md`, `DEVELOPMENT.md`,
   `docs/`, the source comments and the fixtures) and the hundred-odd
   `BACKLOG item 43` markers, which mean the signature rule, were left alone.

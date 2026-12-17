@@ -26,7 +26,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 6 | 9 | 1 | 50 | 16 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 6 | 10 | 1 | 50 | 17 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -41,7 +41,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
 | 20 | Tooling and project | 0 | 0 | 3 | 0 | 38 | 3 |
-| | **Total** | **0** | **9** | **34** | **16** | **227** | **59** |
+| | **Total** | **0** | **9** | **35** | **16** | **227** | **60** |
 
 <!-- backlog-dashboard:end -->
 
@@ -300,10 +300,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     method, and both passes (measure, then write) re-encode the mapped code
     point, so a mapping that changes the byte length is exact. Any method the
     backend does not lower yet exits 70 with a dedicated message rather than
-    mis-compiling; an argument of the wrong type still reports the shared
-    `string method argument must be a string` rather than the VM's
-    `<name>() expects a string <what>, got '<type>'`, the one wording gap left
-    on this surface.
+    mis-compiling. A wrong argument type builds the VM's own tail
+    (`<name>() expects a <what>, got '<type>'`) from the type-name table the
+    `Core` builtins share, and every method checks its arity before reading an
+    argument; `type()`, `len()`, `ord()` and `chr()` use the same table, which
+    is emitted only for a program that reaches it.
     The `Core` builtin catalogue is growing: `type()` answers the VM's own
     type names from an interned table (a class instance reports its class,
     read from the map's `className`), `len()` counts a string's code points,
@@ -327,9 +328,21 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `$str`, `$slice`, `type`, `len`, `ord`, `chr` and the string methods --
     `abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
     `$range` and `$nonNull` are still missing), `len()` over a range, the
-    source-position tracking the x86-64 image carries, and the shared
-    `string method argument must be a string` wording the *methods* still use
-    (the builtins now carry the full tail).
+    source-position tracking the x86-64 image carries, and the AAPCS64
+    `extern "C"` thunk. That last one is a subsystem, not a switch:
+    `collectExternThunks` classifies for System V (6 GPR / 8 SSE) and Win64
+    (4/4, by argument position), while AAPCS64 needs 8 GPR and 8 SIMD, the HFA
+    rule (1-4 floats travel in v0-v3), a 16-byte-or-smaller non-HFA struct in
+    x0/x1 and a larger one through memory or a hidden x8 `sret`; a callback
+    needs executable memory at run time, which on arm64 macOS is
+    `mmap(MAP_JIT)` plus `pthread_jit_write_protect_np` (W^X), and
+    `lowerArm64Program` must seed each used symbol's global slot with the
+    thunk's closure the way it seeds the builtins. Until it lands a used
+    `extern "C"` symbol keeps its clean failure (`undefined variable 'X'`),
+    never a mis-compiled call. Unblocked by: an AAPCS64 classification in (or
+    beside) `collectExternThunks`, `emitArm64ExternThunk`, the JIT page helper,
+    and a fixture whose scalar shapes run on the emulator while the callback
+    and struct shapes run on the arm64 runner.
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
@@ -411,8 +424,10 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     and formatting, CIDR arithmetic and `host:port` text, all pure Oskel over
     the portable primitive surface, so the VM, `oskel build` and WebAssembly
     agree byte for byte. The HTTP *message* half landed as `std.http`
-    (request/response classes, the wire form and a parser), which is pure Oskel
-    and runs on all three engines. The first socket slice is now
+    (request/response classes, the wire form and a parser), with media types in
+    `std.http.mime` and RFC 6265 cookies plus `std.http.CookieJar` in
+    `std.http.cookie`; all of it is pure Oskel and runs on all three engines.
+    The first socket slice is now
     `std.internal.net`: a hosted IPv4 TCP binding over `extern "C"`
     (`socket`/`bind`/`listen`/`accept`/`connect`/`send`/`recv`/`getsockname`/
     `shutdown`/`close`), with a loopback server and client in
@@ -992,6 +1007,23 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     out of PHASE 14.15 because that change is a construction fast path and this
     is a printer defect in a different code path; `tests/native_build_ctor.oskl`
     deliberately prints only `len`/`type`/a method for its empty class.
+
+56. **[P2] The arm64 backend has no bound-method surface beyond the inlined
+    string fast path.**
+    `GETTABLE` in `arm64_lower.cpp` answers `length`, `byteLength` and the index
+    forms; every other member name reaches `arm64: this member is not lowered
+    yet`, so `let f = xs.push` fails on `arm64-macos-aapcs64`. A fused
+    `xs.push(1)` is worse: `fusedMemberCalls` elides the pair's `GETTABLE` and
+    the inlined `CALL` compares the receiver against `Str` only, so a non-string
+    receiver -- and the five string names the fast path does not inline
+    (`byteAt`, `byteIndexOf`, `byteSlice`, `parseIntAt`, `parseDoubleAt`) --
+    reaches `arm64: this method is not lowered yet`. Both fail cleanly with a
+    dedicated message and exit 70, never a mis-compiled image, and the CLI still
+    rejects the target, so nothing a user can run is affected. Unblocked by an
+    arm64 `member_get`/`bound_call` pair over `native/methods.h` -- the two
+    runtime helpers the x86-64 backend already emits -- so the fast path stays a
+    fast path and every other name falls back to the generic call instead of
+    failing. Item 50 (map keys) is the same shape of gap in the same backend.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 

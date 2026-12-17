@@ -4,18 +4,24 @@
 - [std.cli](std.cli.md) — Standard library: command-line argument parsing.
 - [std.clib](std.clib.md) — Standard library: the C error surface.
 - [std.collections](std.collections.md) — Standard library: array helpers and collection classes.
+- [std.collections.ArrayBlockingQueue](std.collections.ArrayBlockingQueue.md) — `std.collections.ArrayBlockingQueue` is a class module: one file, one public class.
 - [std.collections.ArrayDeque](std.collections.ArrayDeque.md) — `std.collections.ArrayDeque` is a class module: one file, one public class.
 - [std.collections.ArrayList](std.collections.ArrayList.md) — `std.collections.ArrayList` is a class module: one file, one public class.
 - [std.collections.Bag](std.collections.Bag.md) — `std.collections.Bag` is a class module: one file, one public class.
 - [std.collections.BitSet](std.collections.BitSet.md) — `std.collections.BitSet` is a class module: one file, one public class.
 - [std.collections.BlockingQueue](std.collections.BlockingQueue.md) — `std.collections.BlockingQueue` is a class module: one file, one public class.
 - [std.collections.ConcurrentHashMap](std.collections.ConcurrentHashMap.md) — `std.collections.ConcurrentHashMap` is a class module: one file, one public class.
+- [std.collections.ConcurrentLinkedDeque](std.collections.ConcurrentLinkedDeque.md) — `std.collections.ConcurrentLinkedDeque` is a class module: one file, one public class.
+- [std.collections.ConcurrentLinkedQueue](std.collections.ConcurrentLinkedQueue.md) — `std.collections.ConcurrentLinkedQueue` is a class module: one file, one public class.
 - [std.collections.ConcurrentMap](std.collections.ConcurrentMap.md) — `std.collections.ConcurrentMap` is a class module: one file, one public class.
+- [std.collections.CopyOnWriteArrayList](std.collections.CopyOnWriteArrayList.md) — `std.collections.CopyOnWriteArrayList` is a class module: one file, one public class.
+- [std.collections.CopyOnWriteArraySet](std.collections.CopyOnWriteArraySet.md) — `std.collections.CopyOnWriteArraySet` is a class module: one file, one public class.
 - [std.collections.Deque](std.collections.Deque.md) — `std.collections.Deque` is a class module: one file, one public class.
 - [std.collections.Digraph](std.collections.Digraph.md) — `std.collections.Digraph` is a class module: one file, one public class.
 - [std.collections.Graph](std.collections.Graph.md) — `std.collections.Graph` is a class module: one file, one public class.
 - [std.collections.HashMap](std.collections.HashMap.md) — `std.collections.HashMap` is a class module: one file, one public class.
 - [std.collections.HashSet](std.collections.HashSet.md) — `std.collections.HashSet` is a class module: one file, one public class.
+- [std.collections.LinkedBlockingDeque](std.collections.LinkedBlockingDeque.md) — `std.collections.LinkedBlockingDeque` is a class module: one file, one public class.
 - [std.collections.LinkedHashMap](std.collections.LinkedHashMap.md) — `std.collections.LinkedHashMap` is a class module: one file, one public class.
 - [std.collections.LinkedHashSet](std.collections.LinkedHashSet.md) — `std.collections.LinkedHashSet` is a class module: one file, one public class.
 - [std.collections.LinkedList](std.collections.LinkedList.md) — `std.collections.LinkedList` is a class module: one file, one public class.
@@ -56,11 +62,14 @@
 - [std.glob](std.glob.md) — Standard library: glob patterns.
 - [std.hash](std.hash.md) — Standard library: hashes and message authentication.
 - [std.http](std.http.md) — HTTP/1.1 messages.
+- [std.http.CookieJar](std.http.CookieJar.md) — `std.http.CookieJar` is a class module: one file, one public class.
 - [std.http.Request](std.http.Request.md) — `std.http.Request` is a class module: one file, one public class.
 - [std.http.Response](std.http.Response.md) — `std.http.Response` is a class module: one file, one public class.
 - [std.http.client](std.http.client.md) — The transport half of HTTP: the piece that moves `std.http` messages over a TCP connection.
+- [std.http.cookie](std.http.cookie.md) — Standard library: HTTP cookies (RFC 6265).
 - [std.http.headers](std.http.headers.md) — Standard library: HTTP field lines (RFC 9110 §5).
 - [std.http.message](std.http.message.md) — Standard library: HTTP/1.1 message parsing.
+- [std.http.mime](std.http.mime.md) — Standard library: MIME media types.
 - [std.http.status](std.http.status.md) — Standard library: HTTP status codes (RFC 9110 §15).
 - [std.http.target](std.http.target.md) — Standard library: the request-target forms of RFC 9112 §3.2.
 - [std.ini](std.ini.md) — Standard library: INI configuration files.

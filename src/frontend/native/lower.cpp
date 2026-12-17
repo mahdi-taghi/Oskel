@@ -5117,12 +5117,13 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
       // neither nil nor an int -- takes the generic path and its diagnostics.
       {
         CodeGen::Label generic = cg.newLabel();
+        CodeGen::Label notArray = cg.newLabel();
         CodeGen::Label zeroIndex = cg.newLabel();
         CodeGen::Label haveIndex = cg.newLabel();
         CodeGen::Label exhausted = cg.newLabel();
         CodeGen::Label finish = cg.newLabel();
         cg.cmpImm32(X64Reg::Rsi, static_cast<std::int32_t>(AotTag::Array));
-        cg.jcc(Jcc::Ne, generic);
+        cg.jcc(Jcc::Ne, notArray);
         if (instr.d >= 0) cg.jmp(generic);  // only a map fills the value slot
         loadValue(cg, instr.c, X64Reg::R8, X64Reg::R9);
         cg.cmpImm32(X64Reg::R8, static_cast<std::int32_t>(AotTag::Nil));
@@ -5160,6 +5161,79 @@ void lowerInstruction(std::size_t index, const Instruction& instr, const Bytecod
         cg.movImm(X64Reg::Rdx, 1);
         storeValue(cg, instr.e, kTmpTag, X64Reg::Rdx);
         cg.jmp(finish);
+        // PHASE 14.19: a `for-in` over a range steps the cursor inline. The
+        // generic helper recomputes the direction, the bound and the step on
+        // every turn behind a call, which is what made `for i in 0..n` cost ten
+        // times the equivalent `while`. The rules are the helper's own: the
+        // cursor holds the current value, the direction follows `start` versus
+        // `end`, and an exclusive range stops before its bound while an
+        // inclusive one stops after it. The tag is re-checked every turn
+        // because the body may reassign the iterated variable, and a cursor
+        // that is neither nil nor an int still reaches the generic path.
+        cg.bind(notArray);
+        cg.cmpImm32(X64Reg::Rsi, static_cast<std::int32_t>(AotTag::Range));
+        cg.jcc(Jcc::Ne, generic);
+        if (instr.d >= 0) cg.jmp(generic);  // a value variable is never a range
+        {
+          CodeGen::Label rangeStart = cg.newLabel();
+          CodeGen::Label rangeHave = cg.newLabel();
+          CodeGen::Label rangeDescending = cg.newLabel();
+          CodeGen::Label rangeAscIncl = cg.newLabel();
+          CodeGen::Label rangeDescIncl = cg.newLabel();
+          CodeGen::Label rangeEmit = cg.newLabel();
+          loadValue(cg, instr.c, X64Reg::R8, X64Reg::R9);
+          cg.cmpImm32(X64Reg::R8, static_cast<std::int32_t>(AotTag::Nil));
+          cg.jcc(Jcc::Eq, rangeStart);
+          cg.cmpImm32(X64Reg::R8, static_cast<std::int32_t>(AotTag::Int));
+          cg.jcc(Jcc::Ne, generic);
+          cg.jmp(rangeHave);
+          cg.bind(rangeStart);
+          cg.movFromMem(X64Reg::R9, X64Reg::Rdx, static_cast<std::int64_t>(kAotRangeStartOffset));
+          // r9 is the current value and rdx the range; r10 takes the step
+          // (+1 or -1) once the direction is known, so the emit needs no
+          // second comparison.
+          cg.bind(rangeHave);
+          cg.movFromMem(X64Reg::R10, X64Reg::Rdx, static_cast<std::int64_t>(kAotRangeStartOffset));
+          cg.movFromMem(X64Reg::R11, X64Reg::Rdx, static_cast<std::int64_t>(kAotRangeEndOffset));
+          cg.movFromMem(X64Reg::R8, X64Reg::Rdx,
+                        static_cast<std::int64_t>(kAotRangeInclusiveOffset));
+          cg.cmpReg(X64Reg::R10, X64Reg::R11);
+          cg.jcc(Jcc::Gt, rangeDescending);
+          cg.movImm(X64Reg::R10, 1);
+          cg.testReg(X64Reg::R8);
+          cg.jcc(Jcc::Ne, rangeAscIncl);
+          cg.cmpReg(X64Reg::R9, X64Reg::R11);
+          cg.jcc(Jcc::Ge, exhausted);  // exclusive: value < end required
+          cg.jmp(rangeEmit);
+          cg.bind(rangeAscIncl);
+          cg.cmpReg(X64Reg::R9, X64Reg::R11);
+          cg.jcc(Jcc::Gt, exhausted);  // inclusive: value <= end required
+          cg.jmp(rangeEmit);
+          cg.bind(rangeDescending);
+          cg.movImm(X64Reg::R10, -1);
+          cg.testReg(X64Reg::R8);
+          cg.jcc(Jcc::Ne, rangeDescIncl);
+          cg.cmpReg(X64Reg::R9, X64Reg::R11);
+          cg.jcc(Jcc::Le, exhausted);  // exclusive: value > end required
+          cg.jmp(rangeEmit);
+          cg.bind(rangeDescIncl);
+          cg.cmpReg(X64Reg::R9, X64Reg::R11);
+          cg.jcc(Jcc::Lt, exhausted);  // inclusive: value >= end required
+          cg.bind(rangeEmit);
+          // The next cursor is computed before either store: a promoted slot
+          // can move its payload register, so neither value may be re-derived
+          // from a register the store may have overwritten.
+          cg.movReg(X64Reg::R11, X64Reg::R9);
+          cg.addReg(X64Reg::R11, X64Reg::R10);
+          cg.movImm(kTmpTag, static_cast<std::int64_t>(AotTag::Int));
+          storeValue(cg, instr.a, kTmpTag, X64Reg::R9);
+          cg.movImm(kTmpTag, static_cast<std::int64_t>(AotTag::Int));
+          storeValue(cg, instr.c, kTmpTag, X64Reg::R11);
+          cg.movImm(kTmpTag, static_cast<std::int64_t>(AotTag::Bool));
+          cg.xorReg(X64Reg::Rdx, X64Reg::Rdx);
+          storeValue(cg, instr.e, kTmpTag, X64Reg::Rdx);
+          cg.jmp(finish);
+        }
         cg.bind(generic);
         materializeValue(cg, instr.c);
         cg.leaMem(X64Reg::Rdi, kFileBase, slotOffset(instr.c));
@@ -6552,6 +6626,14 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     ConstructorShape constructor;
     const bool fusedConstructor =
         firstInstruction == 0 && analyzeConstructor(fn, proto, jumpTargets, constructor);
+    if (fusedConstructor && constructor.methodsBuilder != nullptr) {
+      // PHASE 14.18: the builder caches its shared table in a hidden slot on the
+      // first call, so every later construction can read it instead of calling.
+      const auto shared = sharedTableOf.find(constructor.methodsBuilder);
+      if (shared != sharedTableOf.end()) {
+        constructor.methodsCacheSlot = sharedTables[shared->second].cacheSlot;
+      }
+    }
     for (std::size_t i = firstInstruction; i < fn.code.size(); ++i) {
       const PromotedLoop* entering = promotedLoopEntering(promoted, i);
       const PromotedLoop* leaving = promotedLoopLeaving(promoted, i);
@@ -6622,6 +6704,34 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
         emitFieldBuilderBody(cg, *constructor.fieldsBuilder, fill, rt, stringConstants);
         ++instanceBuilds;
         i = constructor.bodyStart + 1;  // the `++i` lands after the `CALL`
+        carrySlot = -1;
+        continue;
+      }
+      if (fusedConstructor && constructor.methodsCacheSlot >= 0 && i == constructor.bodyStart + 5) {
+        // PHASE 14.18: `$class$methods$Name(self)` is a cache hit after the
+        // first instance -- the builder stored its table in a hidden slot -- so
+        // read the slot and only call the builder when it is still empty. The
+        // value is the same table the call would return, unbound bodies
+        // included, because the sharing analysis is what gates the slot.
+        CodeGen::Label callBuilder = cg.newLabel();
+        CodeGen::Label methodsDone = cg.newLabel();
+        cg.movFromMem(X64Reg::R10, X64Reg::R15,
+                      kSlotSize * constructor.methodsCacheSlot + kSlotPayload);
+        cg.testReg(X64Reg::R10);
+        cg.jcc(Jcc::Eq, callBuilder);
+        cg.movImm(kTmpTag, static_cast<std::int64_t>(AotTag::Map));
+        storeValue(cg, fn.code[i].a, kTmpTag, X64Reg::R10);
+        cg.jmp(methodsDone);
+        cg.bind(callBuilder);
+        loadValue(cg, fn.code[i].a, X64Reg::Rdi, X64Reg::Rsi);
+        cg.movImm(X64Reg::Rdx, fn.code[i].b);
+        for (int reg = fn.code[i].a + 1; reg <= fn.code[i].a + fn.code[i].b; ++reg) {
+          materializeValue(cg, reg);
+        }
+        cg.leaMem(X64Reg::Rcx, kFileBase, slotOffset(fn.code[i].a + 1));
+        cg.callLabel(rt.call);
+        storeValue(cg, fn.code[i].a, X64Reg::Rax, X64Reg::Rdx);
+        cg.bind(methodsDone);
         carrySlot = -1;
         continue;
       }

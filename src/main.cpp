@@ -117,7 +117,7 @@ int runChunk(const Bytecode &bytecode, const std::string &name,
              const std::vector<std::string> &scriptArgs, bool useJit) {
   // A C callback may be stored and invoked after the chunk returns (an
   // `atexit` handler), so the engine outlives this function for the whole
-  // process, exactly like the AOT image's runtime (BACKLOG §6 item 56). The
+  // process, exactly like the AOT image's runtime (BACKLOG §6 item 57). The
   // static pointer keeps it reachable, so a leak checker does not report it.
   static VM *const processVm = new VM();
   VM &vm = *processVm;
