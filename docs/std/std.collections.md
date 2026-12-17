@@ -40,6 +40,7 @@ imported directly and binds the class itself (docs/language.md §18.6):
   import std.collections.SortedBag;
   import std.collections.TreeBag;
   import std.collections.MultiMap;
+  import std.collections.TreeMultiMap;
   import std.collections.Trie;
   import std.collections.UnionFind;
   import std.collections.BitSet;
@@ -352,6 +353,10 @@ let
 let
 
 ### `MultiMap`
+
+let
+
+### `TreeMultiMap`
 
 let
 

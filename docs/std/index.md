@@ -45,6 +45,7 @@
 - [std.collections.SynchronousQueue](std.collections.SynchronousQueue.md) — `std.collections.SynchronousQueue` is a class module: one file, one public class.
 - [std.collections.TreeBag](std.collections.TreeBag.md) — `std.collections.TreeBag` is a class module: one file, one public class.
 - [std.collections.TreeMap](std.collections.TreeMap.md) — `std.collections.TreeMap` is a class module: one file, one public class.
+- [std.collections.TreeMultiMap](std.collections.TreeMultiMap.md) — `std.collections.TreeMultiMap` is a class module: one file, one public class.
 - [std.collections.TreeSet](std.collections.TreeSet.md) — `std.collections.TreeSet` is a class module: one file, one public class.
 - [std.collections.Trie](std.collections.Trie.md) — `std.collections.Trie` is a class module: one file, one public class.
 - [std.collections.UnionFind](std.collections.UnionFind.md) — `std.collections.UnionFind` is a class module: one file, one public class.

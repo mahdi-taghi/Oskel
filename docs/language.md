@@ -4762,6 +4762,7 @@ import std.collections.SkipListMap;
 import std.collections.SortedBag;
 import std.collections.TreeBag;
 import std.collections.MultiMap;
+import std.collections.TreeMultiMap;
 import std.collections.Trie;
 import std.collections.UnionFind;
 import std.collections.BitSet;
@@ -4771,7 +4772,8 @@ import std.collections.Digraph;
 
 The ordered classes implement the compile-time contracts in
 `std.collections.contracts`: `NavigableSet` for `SortedSet`/`TreeSet`/
-`SkipListSet` and `NavigableMap` for `SortedMap`/`TreeMap`/`SkipListMap`. The
+`SkipListSet` and `NavigableMap` for `SortedMap`/`TreeMap`/`SkipListMap` and
+`TreeMultiMap`. The
 contracts carry `floor`/`ceiling`/`lower`/`higher`, the `poll*` forms and the
 inclusive `range`/`rangeEntries` methods; import the module selectively to
 name the contract in an annotation. An interface adds no runtime value, so
@@ -4820,6 +4822,7 @@ or WebAssembly program must not import the concurrent facade.
 | `Graph()` | undirected weighted graph | `addVertex`, `addEdge`, `addWeightedEdge`, `hasVertex`, `hasEdge`, `weight`, `removeVertex`, `removeEdge`, `vertices`, `neighbors`, `degree`, `bfs`, `dfs`, `hasPath`, `components`, `shortestDistance`, `shortestPath`, `size`, `edgeCount`, `isEmpty`, `clear` |
 | `Digraph()` | directed weighted graph | the `Graph` surface plus `inNeighbors`, `inDegree` and `topologicalSort`; `components` is weak |
 | `MultiMap()` | key to many values | `put`/`add`, `get`, `getOr`, `containsKey`, `containsEntry`, `remove`, `removeValue`, `keys`, `values`, `entries`, `size`, `keyCount`, `isEmpty`, `clear`, `each` |
+| `TreeMultiMap(less)` | comparator-ordered key to many values | `put`/`add`, `get`, `getOr`, `containsKey`, `containsEntry`, `remove`, `removeValue`, `keys`, `values`, `entries` (`[key, values]`), `pairs` (`[key, value]`), `firstKey`, `lastKey`, `firstEntry`, `lastEntry`, `size`, `keyCount`, `isEmpty`, `height`, `clear`, `each`, plus the `NavigableMap` key/entry and range forms |
 | `Trie()` | string prefix tree | `insert`, `contains`, `startsWith`, `remove`, `words`/`keys`, `size`, `isEmpty`, `clear`, `each` |
 | `UnionFind()` | disjoint sets | `add`, `find`, `union`, `connected`, `componentSize`, `componentCount`, `size`, `groups`, `clear` |
 | `BitSet()` | integer bit set | `add`, `addAll`, `remove`, `toggle`, `has`, `count`/`size`, `isEmpty`, `union`, `intersection`, `difference`, `isSubsetOf`, `equals`, `clear`, `toArray`, `each` |

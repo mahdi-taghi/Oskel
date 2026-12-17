@@ -674,6 +674,31 @@ A map from a key to the list of values stored under it.
 
 Keys use the private type-tagged index, so `1` and `"1"` are distinct.
 
+## `TreeMultiMap`
+
+A map from a key to the list of values stored under it, with the keys kept in
+the order of a caller-supplied comparator. It implements `NavigableMap`, so the
+key navigation methods work over the distinct keys.
+
+| Method | Result |
+| --- | --- |
+| `put(key, value)` / `add(key, value)` | Appends one value and returns the map. |
+| `get(key)` / `getOr(key, fallback)` | A copy of the values, or `[]`/`fallback`. |
+| `containsKey(key)`, `containsEntry(key, value)` | Key and entry membership. |
+| `remove(key)`, `removeValue(key, value)` | Remove every value under a key, or one value. |
+| `keys()` | The distinct keys, in comparator order. |
+| `values()` | Every value, flattened in key order. |
+| `entries()` | Every `[key, values]` entry, in key order. |
+| `pairs()` | Every `[key, value]` pair, flattened in key order. |
+| `firstKey()`, `lastKey()`, `firstEntry()`, `lastEntry()` | The first/last key or `[key, values]` entry. |
+| `floorKey`, `ceilingKey`, `lowerKey`, `higherKey` | The `NavigableMap` key navigation forms. |
+| `floorEntry`, `ceilingEntry`, `lowerEntry`, `higherEntry`, `pollFirstEntry`, `pollLastEntry`, `rangeEntries` | The `NavigableMap` entry and range forms; each entry carries the key's value array. |
+| `size()`, `keyCount()`, `isEmpty()`, `height()`, `clear()`, `each(f)` | Values / distinct keys and the usual shape. |
+
+Values under one key keep insertion order. The tree stores one array per key,
+so a lookup is `O(log n)` and appending a value is `O(log n)` plus the array
+append.
+
 ## `Trie`
 
 A prefix tree over strings.
