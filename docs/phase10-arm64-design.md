@@ -158,7 +158,7 @@ model and standard library are unchanged.
    not a string needs `§6 #50`, and the remaining string methods, float/double
    printing and the parity fixtures follow. The numeric builtins landed here:
    `sqrt`/`floor`/`ceil`/`round` (`fsqrt`, `frintm`/`frintp`/`frinta`), the
-   five libSystem primitives, `double()` over every type it accepts and
+   six libSystem primitives, `double()` over every type it accepts and
    `panic()`, which is what makes `std.math` run in an arm64 image.
    printing and the parity fixtures follow.
 5. (done) The AAPCS64 `extern "C"` thunk for the scalar surface:

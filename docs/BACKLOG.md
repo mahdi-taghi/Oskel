@@ -339,7 +339,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     declaration; an unused one stays harmless.
     The numeric half of `std.math` is bound too: `sqrt` (`fsqrt`),
     `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, an `int` argument
-    answered unchanged), the five libSystem calls (`pow`, `log`, `exp`, `sin`,
+    answered unchanged), the six libSystem calls (`pow`, `log`, `exp`, `sin`,
     `cos`, `tan`), `double()` over `int`/`bool`/`float`/`double`/`string` and
     `panic()`/`panic(value)`, so `abs`, `min`, `max`, `clamp`, `sign`, `log2`,
     `log10`, `hypot`, `lerp`, `approxEqual`, `isNaN`, `isFinite`,
@@ -359,13 +359,13 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     Still open: the rest of the `Core` builtin catalogue (`int`/`double`/
     `float`/`bool` as conversions, `repr`, `isError`, `error`/`assert`,
     `$range` and `$nonNull`), `len()` over a range, non-string map keys
-    (item 50), the bound-method
-    surface beyond the inlined string fast path (item 56), the source-position
-    tracking the x86-64 image carries, the struct/callback/variadic half of the
-    extern thunk (HFA, a small non-HFA struct in x0/x1, a larger one through
-    memory or a hidden x8 `sret`, and `mmap(MAP_JIT)` plus
-    `pthread_jit_write_protect_np` for a callback's executable page), and the
-    `-r` relocatable merge with the arm64 library block (item 28).
+    (item 50), the bound-method surface beyond the inlined string fast path
+    (item 56), the source-position tracking the x86-64 image carries, the
+    struct/callback/variadic half of the extern thunk (HFA, a small non-HFA
+    struct in x0/x1, a larger one through memory or a hidden x8 `sret`, and
+    `mmap(MAP_JIT)` plus `pthread_jit_write_protect_np` for a callback's
+    executable page), and the `-r` relocatable merge with the arm64 library
+    block (item 28).
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`

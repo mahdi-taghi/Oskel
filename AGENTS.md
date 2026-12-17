@@ -2028,7 +2028,7 @@ corpus are clean.
   emitter carries is unreachable from Oskel source today; it exists so a
   widened bound stays correct. The numeric half of `std.math` is bound too:
   `sqrt` (`fsqrt`), `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, an
-  `int` argument answered unchanged), the five libSystem calls (`pow`, `log`,
+  `int` argument answered unchanged), the six libSystem calls (`pow`, `log`,
   `exp`, `sin`, `cos`, `tan`), `double()` over
   `int`/`bool`/`float`/`double`/`string` and `panic()`/`panic(value)`, so
   `abs`, `min`, `max`, `clamp`, `sign`, `log2`, `log10`, `hypot`, `lerp`,

@@ -878,7 +878,7 @@ exit-65 refusal rather than an incomplete image.
   names the value's type, and `ord()`/`chr()` carry the same tail.
 - The numeric half of `std.math` is bound: `sqrt` (`fsqrt`, exactly rounded),
   `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, with an `int` argument
-  answered unchanged rather than converted), the five libSystem calls (`pow`,
+  answered unchanged rather than converted), the six libSystem calls (`pow`,
   `log`, `exp`, `sin`, `cos`, `tan`), `double()` over `int`, `bool`, `float`,
   `double` and `string`, and `panic()`/`panic(value)`. `double(string)` trims
   the text into a dynamically sized stack buffer, calls `strtod` and requires
@@ -904,10 +904,10 @@ exit-65 refusal rather than an incomplete image.
   over a range, non-string map keys, the source-position tracking the x86-64
   image carries, the AAPCS64 extern thunk (callbacks and struct-by-value) and
   the `-r` relocatable merge. A shape the lowering cannot handle throws
-  instead of emitting a wrong image; an argument of the wrong type now quotes the VM's
-  wording, and the type-name table is emitted only when a program reaches it
-  (`type()`/`len()`/`ord()`/`chr()` or a string method that checks its
-  argument).
+  instead of emitting a wrong image; an argument of the wrong type now quotes
+  the VM's wording, and the type-name table is emitted only when a program
+  reaches it (`type()`/`len()`/`ord()`/`chr()` or a string method that checks
+  its argument).
 
 The plan is [`phase10-arm64-design.md`](phase10-arm64-design.md); the live gap
 list is the ARM64 paragraph of [`BACKLOG.md`](BACKLOG.md) §6 item 30, with the
