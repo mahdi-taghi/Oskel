@@ -6552,6 +6552,14 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
     ConstructorShape constructor;
     const bool fusedConstructor =
         firstInstruction == 0 && analyzeConstructor(fn, proto, jumpTargets, constructor);
+    if (fusedConstructor && constructor.methodsBuilder != nullptr) {
+      // PHASE 14.18: the builder caches its shared table in a hidden slot on the
+      // first call, so every later construction can read it instead of calling.
+      const auto shared = sharedTableOf.find(constructor.methodsBuilder);
+      if (shared != sharedTableOf.end()) {
+        constructor.methodsCacheSlot = sharedTables[shared->second].cacheSlot;
+      }
+    }
     for (std::size_t i = firstInstruction; i < fn.code.size(); ++i) {
       const PromotedLoop* entering = promotedLoopEntering(promoted, i);
       const PromotedLoop* leaving = promotedLoopLeaving(promoted, i);
@@ -6622,6 +6630,34 @@ LoweredChunk lowerToX64(const Target& target, const Bytecode& proto, const CodeG
         emitFieldBuilderBody(cg, *constructor.fieldsBuilder, fill, rt, stringConstants);
         ++instanceBuilds;
         i = constructor.bodyStart + 1;  // the `++i` lands after the `CALL`
+        carrySlot = -1;
+        continue;
+      }
+      if (fusedConstructor && constructor.methodsCacheSlot >= 0 && i == constructor.bodyStart + 5) {
+        // PHASE 14.18: `$class$methods$Name(self)` is a cache hit after the
+        // first instance -- the builder stored its table in a hidden slot -- so
+        // read the slot and only call the builder when it is still empty. The
+        // value is the same table the call would return, unbound bodies
+        // included, because the sharing analysis is what gates the slot.
+        CodeGen::Label callBuilder = cg.newLabel();
+        CodeGen::Label methodsDone = cg.newLabel();
+        cg.movFromMem(X64Reg::R10, X64Reg::R15,
+                      kSlotSize * constructor.methodsCacheSlot + kSlotPayload);
+        cg.testReg(X64Reg::R10);
+        cg.jcc(Jcc::Eq, callBuilder);
+        cg.movImm(kTmpTag, static_cast<std::int64_t>(AotTag::Map));
+        storeValue(cg, fn.code[i].a, kTmpTag, X64Reg::R10);
+        cg.jmp(methodsDone);
+        cg.bind(callBuilder);
+        loadValue(cg, fn.code[i].a, X64Reg::Rdi, X64Reg::Rsi);
+        cg.movImm(X64Reg::Rdx, fn.code[i].b);
+        for (int reg = fn.code[i].a + 1; reg <= fn.code[i].a + fn.code[i].b; ++reg) {
+          materializeValue(cg, reg);
+        }
+        cg.leaMem(X64Reg::Rcx, kFileBase, slotOffset(fn.code[i].a + 1));
+        cg.callLabel(rt.call);
+        storeValue(cg, fn.code[i].a, X64Reg::Rax, X64Reg::Rdx);
+        cg.bind(methodsDone);
         carrySlot = -1;
         continue;
       }

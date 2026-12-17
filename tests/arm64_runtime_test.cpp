@@ -295,8 +295,9 @@ static void testExecution() {
 #endif
 
 static std::vector<std::uint8_t> linkProgram(const arm64::Arm64Image& lowered) {
-  const std::vector<std::uint8_t> object = buildRelocatableObject(
-      Target::macArm64(), lowered.text, {}, lowered.externals, lowered.exports);
+  const std::vector<std::uint8_t> object =
+      buildRelocatableObject(Target::macArm64(), lowered.text, {}, lowered.externals,
+                             lowered.exports, {}, {}, lowered.functions);
   LinkOptions options;
   options.target = Target::macArm64();
   std::vector<LinkInput> inputs = {{"object", object}};
@@ -314,6 +315,16 @@ static void testProgram() {
     return;
   }
   check(!helloImage.text.empty(), "the hello program lowers to code");
+  const Bytecode withFunction =
+      compileSource("fn add(a: int, b: int): int { return a + b; }\nprint(add(1, 2));\n");
+  const arm64::Arm64Image functionImage = arm64::lowerArm64Program(withFunction);
+  check(functionImage.functions.size() == 1, "the image records the lowered function");
+  if (functionImage.functions.size() == 1) {
+    const Arm64Function& f = functionImage.functions.front();
+    check(f.start < f.end, "the recorded function has a non-empty range");
+    check(f.end <= functionImage.text.size(), "the recorded range stays inside __text");
+    check(f.frame, "a function body with locals records a frame");
+  }
   check(helloImage.exports.size() == 1 && helloImage.exports[0].name == "main",
         "the hello program exports main");
   check(helloImage.externals.size() == 29,
@@ -742,6 +753,56 @@ static void testProgram() {
   const std::vector<std::uint8_t> splitArityExecutable = linkProgram(splitArityImage);
   check(read32(splitArityExecutable, 12) == 2u, "the split arity image is MH_EXECUTE");
 
+  // Every argument error quotes the VM's own wording: the method, the expected
+  // shape and the actual type, which the type-name helper renders from the tag.
+  const auto failureImage = [](const char* source) {
+    const Bytecode code = compileSource(source);
+    return linkProgram(arm64::lowerArm64Program(code));
+  };
+  const std::vector<std::uint8_t> containsTypeExecutable = failureImage("\"a\".contains(1);\n");
+  check(read32(containsTypeExecutable, 12) == 2u, "the contains type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> repeatTypeExecutable = failureImage("\"a\".repeat(\"x\");\n");
+  check(read32(repeatTypeExecutable, 12) == 2u, "the repeat type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> substrTypeExecutable = failureImage("\"a\".substr(0, \"x\");\n");
+  check(read32(substrTypeExecutable, 12) == 2u, "the substr type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> padFillTypeExecutable = failureImage("\"a\".padStart(3, 1);\n");
+  check(read32(padFillTypeExecutable, 12) == 2u, "the pad fill type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> splitTypeExecutable = failureImage("\"a\".split(1);\n");
+  check(read32(splitTypeExecutable, 12) == 2u, "the split type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> charsArityExecutable = failureImage("\"a\".chars(1);\n");
+  check(read32(charsArityExecutable, 12) == 2u, "the chars arity image is MH_EXECUTE");
+  const std::vector<std::uint8_t> substrArityExecutable = failureImage("\"a\".substr();\n");
+  check(read32(substrArityExecutable, 12) == 2u, "the substr arity image is MH_EXECUTE");
+
+  // The `Core` builtins the fixture file exercises only on the happy path: the
+  // type-name table, its map branch and the three argument tails.
+  const Bytecode coreBuiltins = compileSource(
+      "print(type(1));\n"
+      "print(type(\"a\"));\n"
+      "print(type([1]));\n"
+      "print(type({}));\n"
+      "print(type(nil));\n"
+      "print(type(true));\n"
+      "print(type(1.5));\n"
+      "print(len(\"h\xC3\xA9llo\"));\n"
+      "print(len([1, 2, 3]));\n"
+      "print(len({\"a\": 1}));\n"
+      "print(ord(\"A\"));\n"
+      "print(ord(\"\xE2\x82\xAC\"));\n"
+      "print(chr(65));\n"
+      "print(chr(8364));\n");
+  const arm64::Arm64Image coreBuiltinsImage = arm64::lowerArm64Program(coreBuiltins);
+  const std::vector<std::uint8_t> coreBuiltinsExecutable = linkProgram(coreBuiltinsImage);
+  check(read32(coreBuiltinsExecutable, 12) == 2u, "the core builtins image is MH_EXECUTE");
+  const std::vector<std::uint8_t> ordTypeExecutable = failureImage("ord(1);\n");
+  check(read32(ordTypeExecutable, 12) == 2u, "the ord type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> lenTypeExecutable = failureImage("len(1.5);\n");
+  check(read32(lenTypeExecutable, 12) == 2u, "the len type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> chrTypeExecutable = failureImage("chr(\"x\");\n");
+  check(read32(chrTypeExecutable, 12) == 2u, "the chr type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> ordSingleExecutable = failureImage("ord(\"ab\");\n");
+  check(read32(ordSingleExecutable, 12) == 2u, "the ord single-character image is MH_EXECUTE");
+
 #if defined(__APPLE__) && defined(__aarch64__)
   runImage(helloExecutable, "hello from arm64\n", "the hello program prints its string");
   runImage(arithmeticExecutable, "7\n", "the arithmetic program prints 7");
@@ -804,7 +865,7 @@ static void testProgram() {
            "bANana\n"
            "    x\n"
            "ababx\n"
-           "xαβαβ\n"
+           "xαβαβ\n",
            "upper/lower, split, lines, replace and pad match the VM");
   runImage(stringEdgesExecutable,
            "\n"
@@ -839,7 +900,7 @@ static void testProgram() {
            "\n"
            "0\n"
            "1\n"
-           "a\n"
+           "a\n",
            "the string edge cases match the VM");
   runImageFailure(replaceEmptyExecutable, 70, "replace() search text cannot be empty",
                   "an empty search text names the method and the rule");
@@ -847,6 +908,31 @@ static void testProgram() {
                   "an empty fill names the method and the rule");
   runImageFailure(splitArityExecutable, 70, "split() expects between 0 and 1 arguments, got 2",
                   "a wrong split arity reports the range and the count");
+  runImageFailure(containsTypeExecutable, 70, "contains() expects a string text, got 'int'",
+                  "a wrong contains argument quotes the method and the type");
+  runImageFailure(repeatTypeExecutable, 70, "repeat() expects an integer count, got 'string'",
+                  "a wrong repeat argument quotes the method and the type");
+  runImageFailure(substrTypeExecutable, 70, "substr() expects an integer length, got 'string'",
+                  "a wrong substr length quotes the method and the type");
+  runImageFailure(padFillTypeExecutable, 70, "padStart() expects a string fill, got 'int'",
+                  "a wrong pad fill quotes the method and the type");
+  runImageFailure(splitTypeExecutable, 70, "split() expects a string separator, got 'int'",
+                  "a wrong split separator quotes the method and the type");
+  runImageFailure(charsArityExecutable, 70, "chars() expects 0 arguments, got 1",
+                  "a wrong chars arity reports the count");
+  runImageFailure(substrArityExecutable, 70, "substr() expects between 1 and 2 arguments, got 0",
+                  "a wrong substr arity reports the range and the count");
+  runImage(coreBuiltinsExecutable,
+           "int\nstring\narray\nmap\nnil\nbool\ndouble\n5\n3\n1\n65\n8364\nA\n\xE2\x82\xAC\n",
+           "type(), len(), ord() and chr() match the VM");
+  runImageFailure(ordTypeExecutable, 70, "ord() expects a string argument, got 'int'",
+                  "a wrong ord argument quotes the method and the type");
+  runImageFailure(lenTypeExecutable, 70, "len() is not defined for values of type 'double'",
+                  "len() names the value's type");
+  runImageFailure(chrTypeExecutable, 70, "chr() expects an integer argument, got 'string'",
+                  "a wrong chr argument quotes the method and the type");
+  runImageFailure(ordSingleExecutable, 70, "ord() expects a single-character string",
+                  "ord() rejects a multi-character string");
   runImage(slicesExecutable,
            "2\n20\n30\n5\n50\n10\n3\n10\n30\n50\n2\n40\n50\nel\nhe\nllo\nlo\nolleh\nhlo\n",
            "array and string slicing matches the VM");

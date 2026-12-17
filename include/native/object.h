@@ -45,10 +45,23 @@ inline constexpr std::uint32_t kMachOTextSectionOrdinal = 1;
  * and the arm64 Mach-O writer rejects a block, because it addresses data
  * through an ADRP/PAGEOFF12 pair it does not emit (BACKLOG section 6 item 28).
  */
-std::vector<std::uint8_t> buildRelocatableObject(const Target& target,
-                                                 const std::vector<std::uint8_t>& text,
-                                                 const std::vector<std::uint8_t>& rodata,
-                                                 const std::vector<ExternalRef>& externals,
-                                                 const std::vector<ExportedSymbol>& exports,
-                                                 const std::vector<FunctionUnwind>& functions = {},
-                                                 const std::vector<std::uint8_t>& data = {});
+/**
+ * An arm64 function the Mach-O object describes: its `__text` range and whether
+ * its prologue builds a frame (`stp x29, x30, [sp, #-16]!; mov x29, sp`, plus
+ * the x19/x20 pair when the body needs registers). Every entry becomes a local
+ * `__text` symbol, which is what `LC_FUNCTION_STARTS` is rebuilt from, and a
+ * frame-based one also becomes a `__compact_unwind` entry: the unwinder reads
+ * the frame record through x29, so the encoding needs no stack size.
+ */
+struct Arm64Function {
+  std::uint64_t start = 0;
+  std::uint64_t end = 0;
+  bool frame = true;
+};
+
+std::vector<std::uint8_t> buildRelocatableObject(
+    const Target& target, const std::vector<std::uint8_t>& text,
+    const std::vector<std::uint8_t>& rodata, const std::vector<ExternalRef>& externals,
+    const std::vector<ExportedSymbol>& exports, const std::vector<FunctionUnwind>& functions = {},
+    const std::vector<std::uint8_t>& data = {},
+    const std::vector<Arm64Function>& arm64Functions = {});

@@ -87,8 +87,9 @@ may change between minor versions.
 - **`std.ui`: a `Table` header can stay pinned while the rows scroll.**
   `withStickyHeader(true)` draws the header at the top of the enclosing
   `Scroll` viewport, after the rows, so a sort click and a divider drag remain
-  reachable without scrolling back. The option is off by default and leaves the
-  display list of a table that does not use it unchanged. Fixture:
+  reachable without scrolling back. The header starts at the table's top edge,
+  so the first scroll step does not move it. The option is off by default and
+  leaves the display list of a table that does not use it unchanged. Fixture:
   `tests/native_build_ui_virtual_views.oskl` (VM, AOT and WASM); example:
   `examples/ui/table_sticky.oskl`.
 
@@ -103,7 +104,33 @@ may change between minor versions.
   was missing when `parseIntAt`/`parseDoubleAt` shipped in one engine's string
   binder and not the other's.
 
+### Added
+- **arm64 unwind and function-start tables.** `Arm64Image` records every lowered
+  function, and the Mach-O object turns each into a local `__text` symbol plus a
+  `__LD,__compact_unwind` entry, so `oskelld` and `ld64` close the image with a
+  real `LC_FUNCTION_STARTS` and a `__TEXT,__unwind_info`. The prologue every
+  proto shares (`stp x29, x30, [sp, #-16]!; mov x29, sp`, then the x19/x20 pair)
+  is `UNWIND_ARM64_MODE_FRAME`, and the unwinder's `sp = x29` rule means the
+  encoding needs no stack size, so a frame of any size is described exactly. The
+  x86-64 object and image stay byte for byte.
 ### Fixed
+- **`type()` answered `nil` for every value on arm64, and the type-quoting
+  failure messages were malformed.** `emitTypeNameOf` compared a tag and bound
+  its branch target on the very next instruction, so the chain fell through
+  into the first entry and `type(1)` printed `nil`; the loop now jumps over the
+  entry it did not match. The four message prefixes and the closing-quote tail
+  that `emitTypeFail` concatenates were raw `addMessage` blobs read as
+  `AotString` headers, and the closing quote was concatenated *before* the
+  prefix, so `ord(1)` printed `'ord() expects ... got 'int`; the prefixes now
+  come from `addStringMessage` and the tail is the second operand. `ord()` and
+  `chr()` also read their argument's payload before loading it, so the failure
+  path quoted an uninitialised register. The string methods' argument errors
+  now carry the VM's full wording (`contains() expects a string text, got
+  'int'`, `substr() expects an integer length, got 'string'`) instead of the
+  shared `string method argument must be a string`, and every method checks
+  its arity before reading an argument (`chars() expects 0 arguments, got 1`,
+  `substr() expects between 1 and 2 arguments, got 0`). `arm64_runtime_test`
+  carries the VM's text for all of them.
 - **`bindgen --cxx` no longer ends the generated module with a blank line.**
   The trailing separator after the last function failed `oskel-fmt --check`
   and was only invisible because the checked-in `std/internal/skia.oskl` had
@@ -1421,6 +1448,15 @@ may change between minor versions.
   way.
 
 ### Changed
+- **A construction reads the shared method table instead of calling for it.**
+  The constructor fusion (14.17) removed the field-builder and `$setClass`
+  calls and left `$class$methods$Name(self)` standing, a cache hit after the
+  first instance: the builder stores its table in a hidden slot and every later
+  call returns it. The site now reads that slot and calls the builder only while
+  it is empty, which takes a call, an arity check and a dispatch out of every
+  construction: a one-field instance 28.4 -> 26.6 ns, with an empty map, a
+  map literal and the field and method inline caches unmoved. A class whose
+  builder is not shareable keeps its old code.
 - **One allocation per instance.** `oskel_table_new` allocated a map's header
   and its entries block in two arena calls, so a one-field instance cost 38 ns
   of which only 10 were the map itself. A literal already knows how many slots
