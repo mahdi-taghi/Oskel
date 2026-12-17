@@ -2009,18 +2009,45 @@ corpus are clean.
   now the *methods*' wording only. A builtin's body is emitted only for a
   program that reads its name, so an image without it keeps its imports
   (`hello` still imports the same twenty-nine libSystem symbols) and its
-  bytes. What is still missing is the rest of the `Core` builtin catalogue
-  (`int`/`double`/`float`/`bool`, the transcendentals and `floor`/`ceil`/
-  `round` that `std.math` calls, `repr`, `isError`, `panic`/`error`/`assert`,
-  `$range`, `$nonNull`), `len()` over a range, non-string map keys, the
-  source-position tracking the x86-64 image carries, the AAPCS64 extern thunk and the `-r` relocatable
-  merge; the
+  bytes. An `extern "C"` declaration is a thunk too (AAPCS64): the integer and
+  pointer parameters take x0-x7 in declaration order, the floating ones v0-v7,
+  and the call is one `bl` to the symbol; every argument is *staged* into the
+  frame first and the ABI registers are loaded last, because marshalling a
+  string argument calls `malloc` and a copy that would clobber a register
+  already loaded is a mis-compile. The result is boxed per return class --
+  `int`/`bool` normalized to their declared width, `double`/`float` as
+  binary64/binary32, `cstring` as an `AotPtr` of kind `CString` that owns the
+  bytes and their terminator (`length` counts both, as `cstring(text)` does,
+  and NULL is `nil`), and `ptr` as a `Void` handle -- so `type()` reports
+  `cstring`/`ptr`, `print`/`str` render the text and `==` compares identity,
+  which is what the VM answers. A struct by value, a callback and a C variadic
+  are refused *by name* when the program reads the declaration (an unused one
+  stays harmless), because AAPCS64 marshals them through x8/HFA rules this
+  thunk does not implement yet. The compiler's eight-value cap
+  (`kMaxExternArgs`) coincides with x0-x7/v0-v7, so the outgoing-stack path the
+  emitter carries is unreachable from Oskel source today; it exists so a
+  widened bound stays correct. What is still missing is the rest of the `Core`
+  builtin catalogue (`int`/`double`/`float`/`bool`, the transcendentals and
+  `floor`/`ceil`/`round` that `std.math` calls, `repr`, `isError`,
+  `panic`/`error`/`assert`, `$range`, `$nonNull`), `len()` over a range,
+  non-string map keys, the source-position tracking the x86-64 image carries, a
+  struct/callback/variadic extern thunk and the `-r` relocatable merge; the
   fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
   its expectations are checked on every runner, and `arm64_runtime_test`'s
-  execution half pins the builtins (values and failure texts) on an Apple
-  Silicon host. `abs`, `min` and `max` are not builtins: they are ordinary
-  functions in `std/math.oskl`, so they start working when the builtins that
-  module calls do.
+  execution half pins the builtins, the extern thunks and the container
+  rendering (values and failure texts) on an Apple Silicon host. `abs`, `min`
+  and `max` are not builtins: they are ordinary functions in `std/math.oskl`,
+  so they start working when the builtins that module calls do.
+  `print`/`str` of an array or a map answers the whole text as one `AotString`
+  from `oskel_repr`, so the two share it: a string is *quoted* inside a
+  container (the VM's `repr` form) and bare at the top level (`print`'s display
+  form), and a value past depth 8 renders `...`, which is what keeps a nest
+  finite without a collector-aware cycle check. The pieces are joined with
+  `oskel_concat`, so a large container is quadratic -- acceptable while the
+  backend has no string builder, and the reason a `join`-shaped workload must
+  not be pointed at an arm64 image yet. The map key is the entry's *canonical*
+  key: the arm64 map stores no second copy of the original, and a string key's
+  canonical form is the text itself.
 - The multi-object e2e helper is an `OBJECT` library compiled with
   `-fno-sanitize=all` when the build is sanitized: the object is linked into a
   plain emitted binary that does not carry the ASan runtime. The archive test

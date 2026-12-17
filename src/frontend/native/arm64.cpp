@@ -355,6 +355,12 @@ void Encoder::fcvtToSingle(int rd, int rn) {
   emit(0x1E624000u | (static_cast<std::uint32_t>(rn) << 5) | static_cast<std::uint32_t>(rd));
 }
 
+void Encoder::fcvtzs(int rd, int rn) {
+  requireReg(rd);
+  requireReg(rn);
+  emit(0x9E780000u | (static_cast<std::uint32_t>(rn) << 5) | static_cast<std::uint32_t>(rd));
+}
+
 void Encoder::ldrUoff(int rt, int rn, std::uint32_t off) {
   requireReg(rt);
   requireReg(rn);

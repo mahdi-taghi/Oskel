@@ -4029,6 +4029,51 @@ one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
   function, the iterated variable reassigned inside the body, nested loops,
   `break`/`continue`, and `for k, v in range` through `pcall`, whose message the
   two engines must word identically.
+- **14.20 (done) — a range loop normalizes its header on the first turn.** 14.19
+  left the range step re-reading the iterable's tag, its three header words and
+  the inclusive flag on every turn, and the disassembly said what that costs:
+  about thirty-five instructions a turn where the equivalent `while` pays six.
+  Two things had to be true to stop paying it. The iterable's **static type**
+  had to be provable, and it was not: `SlotTy` knew `Int` and `Other`, and a
+  range literal is not an opcode but a `CALL` of the `$range` builtin
+  (`compileRange`), so `slotTypes` now recognizes that call exactly -- the
+  callee is the last write to `R[a]` before the `CALL`, and the scan stops at a
+  branch, so a callee it cannot name stays `Other` -- and carries
+  `SlotTy::Range` through `MOVE`, `GETLOCAL`, `SETLOCAL` and the joins. And the
+  normalized header needed somewhere to live: it goes in the loop's own **flag
+  slot**, whose tag word holds `kRangeModeBase + step` (100 or 102, above every
+  `AotTag`, which is how a normalized loop is told from one that has not run)
+  and whose payload holds the **last value the loop must visit** -- the bound
+  itself for an inclusive range and `end - step` for an exclusive one, which
+  cannot overflow because the exclusive direction always leaves room on the
+  `end` side. The flag is a compiler temporary, and `iterFlagBranch` proves the
+  fast path may jump over the branch that reads it: that branch is the next
+  instruction, it tests this `ITER`'s flag, the loop's back edge returns to this
+  `ITER`, and nothing between the two reads or rewrites the slot (a nested
+  `for-in` reusing it is exactly what the scan must catch, which is why
+  `iterWritesFlag` exists -- `instrWritesReg` leaves `ITER` to its default). The
+  hot turn then compares the cursor against the last value, steps it, and jumps
+  straight to the body or to the exit: no iterable read, no tag check, no header
+  load, no flag test. The cursor being nil is what says "first turn" -- and a
+  re-entry, which the loop's prologue resets to nil, is what keeps a stale
+  header from being paired with a cursor from another run.
+  Measured on the same tree, 2 000 000 turns, median of eleven: 5.05 -> 4.32
+  ns/turn for `for i in 0..n { acc = acc + i }` (-14%) and 4.37 -> 3.67 for
+  `for i in 0..n { n = n + 1 }` (-16%), with the hot path at ~22 instructions
+  against ~35. The gain is smaller than the instruction count predicts, and the
+  measurement says why: the loop is now **latency-bound**, not throughput-bound.
+  The cursor is stored to its slot and reloaded next turn, a store-to-load
+  forwarding round trip on the critical path, while the `while` equivalent
+  measures 0.72 ns because `promotedLoops` keeps its counter and accumulator in
+  registers across the back edge. Promoting the cursor (and the two header
+  words) needs `ITER` in `promotedOpcode` and a case in `emitPromotedRenamed`,
+  and the `SlotTy::Range` proof this phase adds is its precondition -- that is
+  the next step, and it is worth 3-5x where this was worth 1.2x. The fixture
+  gained the two cases this phase can get wrong: the same `ITER` site run twice
+  with different bounds (`twoRuns`) and the `int`-boundary bounds that make the
+  `end - step` arithmetic observable; the *inclusive* boundary is absent because
+  it never terminates in either engine today, which is BACKLOG §6 item 64.
+
 ### PHASE 15 — Real threads (`std.thread`) ✅
 
 `async fn` stays the cooperative layer: one interpreter thread, tasks that

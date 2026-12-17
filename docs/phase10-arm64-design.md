@@ -20,7 +20,9 @@ Each closes with its own fixture; the order is the "Order of work" list below.
   the `__const` data section and an ADRP/PAGEOFF12 reference to it, and a boxed
   upvalue needs the cell layout the x86-64 runtime uses. `§6 #50` is the map-key
   half: a literal or indexed key is still refused by the arm64 lowering.
-- **FFI** (step 5): an AAPCS64 extern thunk, callbacks and struct by value.
+- **FFI** (step 5, scalar surface done): the AAPCS64 extern thunk marshals
+  every scalar and pointer class; callbacks, a struct by value and a C variadic
+  are still refused by name.
 - **Unwind** (step 6, done): arm64 compact unwind and `LC_FUNCTION_STARTS`.
 - **The CLI** (step 7): route `aarch64-macos-aapcs64` to
   `arm64::lowerArm64Program` once the surface is complete, and re-enable the
@@ -155,19 +157,31 @@ model and standard library are unchanged.
    data section, a boxed upvalue needs the x86-64 cell layout, a map key that is
    not a string needs `§6 #50`, and the remaining string methods, float/double
    printing and the parity fixtures follow.
-5. FFI (next): AAPCS64 extern thunk, callbacks and struct-by-value. The
-   classification is the work: 8 GPR and 8 SIMD registers, HFA (1-4 floats in
-   v0-v3), a <=16-byte non-HFA struct in x0/x1, a larger one through memory or
-   x8, and callbacks through a `MAP_JIT` page
-   (`pthread_jit_write_protect_np`). `collectExternThunks` currently knows
-   System V and Win64 only, so passing `Abi::Aapcs64` would marshal the wrong
-   registers; the arm64 thunk needs its own classification before its emitter.
+5. (done) The AAPCS64 `extern "C"` thunk for the scalar surface:
+   `collectExternThunks`/`emitExternThunk` in `arm64_lower.cpp` classify the
+   parameters (x0-x7 integer and pointer, v0-v7 floating, stack from `sp + 0`
+   for whatever does not fit), stage every argument in the frame and load the
+   ABI registers last, call the symbol through one `bl`, and box the result per
+   return class (`cstring` as an `AotPtr` of kind `CString`, `ptr` as `Void`,
+   NULL as `nil`). Still open: a struct by value (the <=16-byte x0/x1 pair and
+   the larger one through memory or x8), HFA rules, callbacks through a
+   `MAP_JIT` page (`pthread_jit_write_protect_np`) and a C variadic -- each is
+   refused by name today, which is what keeps the wrong registers unreachable.
 6. (done) Unwind and function starts for arm64: every lowered function becomes a
    local `__text` symbol (rebuilt into `LC_FUNCTION_STARTS`) and a
    `__compact_unwind` entry (`UNWIND_ARM64_MODE_FRAME`), which `oskelld` and
    `ld64` close into `__TEXT,__unwind_info`. `arm64_object_test` and
    `link_macho_arm64_test` pin the entries, the encodings and the start table.
-7. Re-enable execution on the arm64 runner.
+7. (in progress) Container rendering: `oskel_repr` answers the whole text of an
+   array or a map as one `AotString`, and `print`/`str` both call it. A string
+   inside a container is quoted (the VM's `repr` form) while a bare `print` of
+   one is not, and a value past depth 8 renders `...`, which is the VM's rule
+   for a nest too deep to walk. The pieces are joined with `oskel_concat`, so a
+   large container is quadratic until the backend grows a string builder; the
+   map key is the entry's canonical key, which is the text itself for the only
+   key type the lowering accepts (a string). With this the acceptance fixture
+   `tests/native_build_arm64.oskl` runs end to end on an arm64 image.
+8. Re-enable execution on the arm64 runner.
 
 ## Invariants
 
