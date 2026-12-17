@@ -992,21 +992,38 @@ Current limitations:
 - The maximum call depth is 100000; interpreted frames live on the heap, so the guard is a runaway-recursion backstop rather than a small fixed stack limit.
 - Memory is managed with reference counting plus a cycle collector (`src/core/gc.h`) that reclaims unreachable cycles, including a bound native method stored in its own receiver (`a.f = a.push`).
 
-Ideas for future versions:
+### Public roadmap
 
-- **Parity before new surface.** The VM and the x86-64 AOT backend define the
-  language today. WebAssembly is closing the last host-backed gaps (the file
-  family, which a WASI or Node host can back, landed; the string methods and
-  the remaining builtin families follow) and arm64 is on the CLI now
-  (`--target macos-arm64`, hosted) with the rest of the `Core` builtin
-  catalogue, non-string map keys and source positions still to come. A
-  feature that does not run on all three engines is unfinished, and the JIT
-  stays inside its formal subset until the core is complete there.
-- Completing the remaining AOT targets and container work (PHASE 7/10):
+The numbered, item-level backlog is [`docs/BACKLOG.md`](docs/BACKLOG.md);
+this is the shape of it.
+
+Shipped:
+
+- [x] One front end, three destinations: the register VM, the x86-64 AOT
+  backend (freestanding, hosted and bare metal) and WebAssembly.
+- [x] The declarative UI toolkit (`std.ui`) over SDL3 and Skia, and the same
+  widget tree in a browser (see the two screenshots above).
+- [x] Real OS threads with `Mutex` and `Channel`, and `async`/`await`.
+- [x] The project's own linker (`--linker own`) for ELF, PE and Mach-O.
+- [x] Package manager (`oskelp`), documentation generator (`oskeldoc`),
+  linter (`oskelint`), formatter (`oskel fmt`) and language server.
+
+Next:
+
+- [ ] **Parity before new surface.** The VM and the x86-64 AOT backend define
+  the language today. WebAssembly is closing the last host-backed gaps (the
+  file family landed; the string methods and the remaining builtin families
+  follow) and arm64 is on the CLI now (`--target macos-arm64`, hosted) with
+  the rest of the `Core` builtin catalogue, non-string map keys and source
+  positions still to come. A feature that does not run on all three engines is
+  unfinished, and the JIT stays inside its formal subset until the core is
+  complete there.
+- [ ] Completing the remaining AOT targets and container work (PHASE 7/10):
   the portable language and library surface already compiles to native code.
-- User-defined methods on structs.
-- Better Unicode support (grapheme clusters and locale-aware case mapping).
-- More tooling: a debugger.
+- [ ] User-defined methods on structs.
+- [ ] Better Unicode support (grapheme clusters and locale-aware case
+  mapping).
+- [ ] More tooling: a debugger.
 
 Editor support: a VS Code extension lives in [`editors/vscode`](editors/vscode)
 and a NetBeans module in [`editors/netbeans`](editors/netbeans). Both use the
