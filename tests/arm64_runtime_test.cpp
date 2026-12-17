@@ -371,7 +371,7 @@ static const char* const kExternSource =
 
 // The container fixture: the shapes `print`/`str` bracket, including the
 // escapes and the ellipsis a cycle-less nest reaches at depth 8.
-static const char* const kContainerSource =
+[[maybe_unused]] static const char* const kContainerSource =
     "print([1, \"a\", nil, true, 1.5]);\n"
     "print({\"a\": [1, 2], \"b\": nil});\n"
     "print([]);\n"
@@ -383,14 +383,14 @@ static const char* const kContainerSource =
 
 // The failure fixtures: each program raises on its first statement, so the
 // expected text is the one `oskel_fail` writes.
-static const char* const kPanicSource = "panic(\"boom\");\n";
-static const char* const kPanicErrorSource = "panic(error(\"deep\", 7));\n";
-static const char* const kAssertSource = "assert(false, \"nope\");\n";
-static const char* const kNonNullSource = "let x = nil;\nprint(x!!);\n";
+[[maybe_unused]] static const char* const kPanicSource = "panic(\"boom\");\n";
+[[maybe_unused]] static const char* const kPanicErrorSource = "panic(error(\"deep\", 7));\n";
+[[maybe_unused]] static const char* const kAssertSource = "assert(false, \"nope\");\n";
+[[maybe_unused]] static const char* const kNonNullSource = "let x = nil;\nprint(x!!);\n";
 
 // The range fixture: construction, rendering, `len`/`length`, the structural
 // equality and iteration in both directions.
-static const char* const kRangeSource =
+[[maybe_unused]] static const char* const kRangeSource =
     "print(1..3, 1..=3, 5..1);\n"
     "print(len(1..=3), len(1..3), (1..=3).length);\n"
     "print(range(3), range(2, 5));\n"
