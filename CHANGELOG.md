@@ -10,6 +10,18 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections.concurrent` gains copy-on-write and linked queues.**
+  `CopyOnWriteArrayList` and `CopyOnWriteArraySet` publish a fresh snapshot on
+  every mutation under one mutex, so a reader that took `snapshot()` never sees
+  a half-written change. `ConcurrentLinkedQueue` and `ConcurrentLinkedDeque`
+  are mutex-protected, unbounded FIFO/deque structures; `ArrayBlockingQueue`
+  is the conventional bounded spelling over `BlockingQueue`, and
+  `LinkedBlockingDeque` is a bounded or unbounded blocking deque. All are plain
+  Oskel over `std.thread`, so they run on the VM and a hosted AOT image and a
+  freestanding/WebAssembly destination refuses them with the thread module's
+  error. `tests/native_build_concurrent_collections.oskl` covers the new
+  surface on both engines, including four workers appending to one list and
+  one queue.
 - **`std.http` gains media types and RFC 6265 cookies.** `std.http.mime` maps
   file names and URL paths to media types (`typeFor`), does the reverse
   (`extensionFor`), parses and formats `type/subtype; parameter=value`
