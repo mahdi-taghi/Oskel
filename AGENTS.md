@@ -2039,24 +2039,32 @@ corpus are clean.
   checks, because a non-finite value and an out-of-range one report different
   messages. The failure texts are the VM's word for word (`cannot convert
   '<text>' to int`, `float is out of the integer range`, `cannot convert an
-  empty string to float`), pinned by `arm64_runtime_test`'s
-  `runImageFailure`. What is still missing is the rest of the `Core`
-  builtin catalogue (`double`, the transcendentals and `floor`/`ceil`/`round`
-  that `std.math` calls, `repr`, `panic`/`error`/`assert`, `$range`,
-  `$nonNull`), `len()` over a range, non-string map keys, the source-position
-  tracking the x86-64 image carries, a struct/callback/variadic extern thunk
-  and the `-r` relocatable merge; the fixture is `tests/native_build_arm64.oskl`,
-  also on the x86-64 parity list so its expectations are checked on every
-  runner, and `arm64_runtime_test`'s execution half pins the builtins, the
-  extern thunks and the container rendering (values and failure texts) on an
-  Apple Silicon host. `abs`, `min` and `max` are not builtins: they are
-  ordinary functions in `std/math.oskl`, so they start working when the
-  builtins that module calls do.
-  `print`/`str` of an array or a map answers the whole text as one `AotString`
-  from `oskel_repr`, so the two share it: a string is *quoted* inside a
-  container (the VM's `repr` form) and bare at the top level (`print`'s display
-  form), and a value past depth 8 renders `...`, which is what keeps a nest
-  finite without a collector-aware cycle check. The pieces are joined with
+  empty string to float`), pinned by `arm64_runtime_test`'s `runImageFailure`.
+  The numeric half of `std.math` is bound too: `sqrt` (`fsqrt`),
+  `floor`/`ceil`/`round` (`frintm`/`frintp`/`frinta`, an `int` argument
+  answered unchanged), the six libSystem calls (`pow`, `log`, `exp`, `sin`,
+  `cos`, `tan`), `double()` over `int`/`bool`/`float`/`double`/`string` and
+  `panic()`/`panic(value)`, so `abs`, `min`, `max`, `clamp`, `sign`, `log2`,
+  `log10`, `hypot`, `lerp`, `approxEqual`, `isNaN`, `isFinite`, `isInfinite`,
+  `roundTo`, `gcd` and `lcm` -- ordinary functions in `std/math.oskl` over
+  those names -- now run in an arm64 image. `double(string)` trims the text
+  into a dynamically sized stack buffer and requires the whole trimmed text to
+  be consumed (`strtod`'s end pointer must land on the terminator);
+  `inf`/`infinity`/`nan` are accepted in any case and with a sign, and an
+  infinity the text did not spell is the VM's `(use inf, -inf or nan)` error.
+  What is still missing is the rest of the `Core` builtin catalogue (`repr`,
+  `error`/`assert`, `$range`, `$nonNull`), `len()` over a range, non-string map
+  keys, the source-position tracking the x86-64 image carries, a
+  struct/callback/variadic extern thunk and the `-r` relocatable merge; the
+  fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
+  its expectations are checked on every runner, and `arm64_runtime_test`'s
+  execution half pins the builtins, the extern thunks and the container
+  rendering (values and failure texts) on an Apple Silicon host. `print`/`str`
+  of an array or a map answers the whole text as one `AotString` from
+  `oskel_repr`, so the two share it: a string is *quoted* inside a container
+  (the VM's `repr` form) and bare at the top level (`print`'s display form),
+  and a value past depth 8 renders `...`, which is what keeps a nest finite
+  without a collector-aware cycle check. The pieces are joined with
   `oskel_concat`, so a large container is quadratic -- acceptable while the
   backend has no string builder, and the reason a `join`-shaped workload must
   not be pointed at an arm64 image yet. The map key is the entry's *canonical*

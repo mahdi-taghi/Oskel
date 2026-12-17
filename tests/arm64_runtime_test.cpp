@@ -986,6 +986,115 @@ static void testProgram() {
   const std::vector<std::uint8_t> ordSingleExecutable = failureImage("ord(\"ab\");\n");
   check(read32(ordSingleExecutable, 12) == 2u, "the ord single-character image is MH_EXECUTE");
 
+  // `std.math` (PHASE 10.3f.4): the ten numeric builtins, `double()` in each
+  // form it accepts and the Oskel layer over them. The fixture declares the
+  // bindings itself, because this harness compiles without a module resolver;
+  // the names are the ones `std/math.oskl` declares, so the seeded bodies are
+  // the ones the module reaches.
+  const Bytecode math = compileSource(
+      "native fn sqrt(x: double): double;\n"
+      "native fn floor(x: double): double;\n"
+      "native fn ceil(x: double): double;\n"
+      "native fn round(x: double): double;\n"
+      "native fn pow(base: double, exponent: double): double;\n"
+      "native fn log(x: double): double;\n"
+      "native fn exp(x: double): double;\n"
+      "native fn sin(x: double): double;\n"
+      "native fn cos(x: double): double;\n"
+      "native fn tan(x: double): double;\n"
+      "fn abs(x: any): any { return x < 0 ? -x : x; }\n"
+      "fn clamp(x: any, lo: any, hi: any): any {\n"
+      "  if (x < lo) { return lo; }\n"
+      "  if (x > hi) { return hi; }\n"
+      "  return x;\n"
+      "}\n"
+      "fn sign(x: any): int {\n"
+      "  if (x > 0) { return 1; }\n"
+      "  if (x < 0) { return -1; }\n"
+      "  return 0;\n"
+      "}\n"
+      "let INFINITY: double = double(\"inf\");\n"
+      "let NAN: double = double(\"nan\");\n"
+      "print(sqrt(2.0));\n"
+      "print(sqrt(0.0));\n"
+      "print(sqrt(1.0));\n"
+      "print(floor(2.7));\n"
+      "print(floor(-2.7));\n"
+      "print(ceil(2.1));\n"
+      "print(ceil(-2.1));\n"
+      "print(round(2.5));\n"
+      "print(round(-2.5));\n"
+      "print(round(2.4));\n"
+      "print(floor(3));\n"
+      "print(ceil(-3));\n"
+      "print(round(7));\n"
+      "print(pow(2.0, 10.0));\n"
+      "print(pow(2.0, 0.5));\n"
+      "print(log(1.0));\n"
+      "print(exp(0.0));\n"
+      "print(sin(0.0));\n"
+      "print(cos(0.0));\n"
+      "print(tan(0.0));\n"
+      "print(double(\"2.5\"));\n"
+      "print(double(\"  -1.25  \"));\n"
+      "print(double(\"42\"));\n"
+      "print(double(\"inf\"));\n"
+      "print(double(\"INFINITY\"));\n"
+      "print(double(\"-nan\") != double(\"-nan\"));\n"
+      "print(double(7));\n"
+      "print(double(true));\n"
+      "print(double(false));\n"
+      "print(double(2.5));\n"
+      "print(INFINITY > 1.0);\n"
+      "print(NAN != NAN);\n"
+      "print(abs(-3.5));\n"
+      "print(abs(-4));\n"
+      "print(clamp(5, 1, 3));\n"
+      "print(clamp(-1, 1, 3));\n"
+      "print(sign(-2));\n"
+      "print(sign(0));\n");
+  const arm64::Arm64Image mathImage = arm64::lowerArm64Program(math);
+  const std::vector<std::uint8_t> mathExecutable = linkProgram(mathImage);
+  check(read32(mathExecutable, 12) == 2u, "the math image is MH_EXECUTE");
+  bool mathHosts = false;
+  bool mathPow = false;
+  for (const ExternalRef& ref : mathImage.externals) {
+    if (ref.symbol == "pow") mathPow = true;
+    if (ref.symbol == "log" || ref.symbol == "exp" || ref.symbol == "sin" || ref.symbol == "cos" ||
+        ref.symbol == "tan")
+      mathHosts = true;
+  }
+  check(mathHosts && mathPow, "the math image imports pow and the five libSystem primitives");
+
+  // The failures quote the VM's wording: the range checks, the three conversion
+  // messages and the arity guard.
+  const std::vector<std::uint8_t> mathSqrtNegative = failureImage("sqrt(-1.0);\n");
+  check(read32(mathSqrtNegative, 12) == 2u, "the sqrt range image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathLogZero = failureImage("log(0.0);\n");
+  check(read32(mathLogZero, 12) == 2u, "the log range image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathArity = failureImage("sqrt();\n");
+  check(read32(mathArity, 12) == 2u, "the math arity image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathPowArity = failureImage("pow(1.0);\n");
+  check(read32(mathPowArity, 12) == 2u, "the pow arity image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathType = failureImage("sqrt(\"x\");\n");
+  check(read32(mathType, 12) == 2u, "the math type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathDoubleType = failureImage("double([1]);\n");
+  check(read32(mathDoubleType, 12) == 2u, "the double type image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathDoubleEmpty = failureImage("double(\"  \");\n");
+  check(read32(mathDoubleEmpty, 12) == 2u, "the double empty image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathDoubleText = failureImage("double(\"2.5x\");\n");
+  check(read32(mathDoubleText, 12) == 2u, "the double text image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathDoubleOverflow = failureImage("double(\"1e999\");\n");
+  check(read32(mathDoubleOverflow, 12) == 2u, "the double overflow image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathDoubleArity = failureImage("double(1, 2);\n");
+  check(read32(mathDoubleArity, 12) == 2u, "the double arity image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathPanic = failureImage("panic(\"boom\");\n");
+  check(read32(mathPanic, 12) == 2u, "the panic image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathPanicEmpty = failureImage("panic();\n");
+  check(read32(mathPanicEmpty, 12) == 2u, "the bare panic image is MH_EXECUTE");
+  const std::vector<std::uint8_t> mathPanicArity = failureImage("panic(1, 2);\n");
+  check(read32(mathPanicArity, 12) == 2u, "the panic arity image is MH_EXECUTE");
+
 #if defined(__APPLE__) && defined(__aarch64__)
   runImage(helloExecutable, "hello from arm64\n", "the hello program prints its string");
   runImage(arithmeticExecutable, "7\n", "the arithmetic program prints 7");
@@ -1125,6 +1234,35 @@ static void testProgram() {
                   "a wrong chr argument quotes the method and the type");
   runImageFailure(ordSingleExecutable, 70, "ord() expects a single-character string",
                   "ord() rejects a multi-character string");
+  runImage(mathExecutable,
+           "1.4142135623730951\n0\n1\n2\n-3\n3\n-2\n3\n-3\n2\n3\n-3\n7\n1024\n1."
+           "4142135623730951\n0\n1\n0\n1\n0\n2.5\n-1.25\n42\ninf\ninf\ntrue\n7\n1\n0\n2."
+           "5\ntrue\ntrue\n3.5\n4\n3\n1\n-1\n0\n",
+           "the math program matches the VM on the ten builtins and double()");
+  runImageFailure(mathSqrtNegative, 70, "sqrt() of a negative number",
+                  "sqrt rejects a negative argument");
+  runImageFailure(mathLogZero, 70, "log() of a non-positive number",
+                  "log rejects a non-positive argument");
+  runImageFailure(mathArity, 70, "sqrt() expects 1 argument, got 0",
+                  "a math builtin reports its own arity");
+  runImageFailure(mathPowArity, 70, "pow() expects 2 arguments, got 1",
+                  "pow reports its own arity");
+  runImageFailure(mathType, 70, "sqrt() expects a number argument, got 'string'",
+                  "a math builtin quotes the argument type");
+  runImageFailure(mathDoubleType, 70, "cannot convert 'array' to double",
+                  "double() quotes the type it cannot convert");
+  runImageFailure(mathDoubleEmpty, 70, "cannot convert an empty string to double",
+                  "double() rejects an empty string");
+  runImageFailure(mathDoubleText, 70, "cannot convert '2.5x' to double",
+                  "double() rejects trailing text");
+  runImageFailure(mathDoubleOverflow, 70, "cannot convert '1e999' to double (use inf, -inf or nan)",
+                  "double() rejects an overflow that is not spelled inf");
+  runImageFailure(mathDoubleArity, 70, "double() expects 1 argument, got 2",
+                  "double() reports its own arity");
+  runImageFailure(mathPanic, 70, "boom", "panic reports the value's text");
+  runImageFailure(mathPanicEmpty, 70, "panic", "a bare panic reports the word");
+  runImageFailure(mathPanicArity, 70, "panic() expects between 0 and 1 arguments, got 2",
+                  "panic reports its own arity");
   runImage(slicesExecutable,
            "2\n20\n30\n5\n50\n10\n3\n10\n30\n50\n2\n40\n50\nel\nhe\nllo\nlo\nolleh\nhlo\n",
            "array and string slicing matches the VM");
