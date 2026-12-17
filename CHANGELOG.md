@@ -1473,6 +1473,21 @@ may change between minor versions.
   2 000 000 iterations, the compiler rebuilt with only this change swapped);
   the equivalent `while` is 0.7, unmoved, so what is left is the slot traffic,
   not the dispatch. Fixture: `tests/native_build_range_iter.oskl`.
+- **A range loop normalizes its header on the first turn.** 14.19 still
+  re-read the iterable's tag, its three header words and the inclusive flag on
+  every turn, about thirty-five instructions where the equivalent `while` pays
+  six. `slotTypes` now proves `Range` -- a range literal is a `CALL` of the
+  `$range` builtin, recognized exactly by the last write to the callee register
+  before the call -- and the first turn stores the normalized header (the step
+  and the last value the loop must visit) in the loop's own flag slot, which the
+  fast path then jumps over: no iterable read, no tag check, no header load, no
+  flag test. 5.05 -> 4.32 ns per turn for a loop that reads its variable and
+  4.37 -> 3.67 for one that does not (median of eleven, 2 000 000 turns). The
+  gain is smaller than the instruction count because the loop is now
+  latency-bound on the cursor's store-to-load round trip; keeping it in a
+  register is the promoted-loop path and the next step. A range whose last
+  value is the end of the `int` range still never terminates, in either engine
+  (BACKLOG §6 item 57). Fixture: `tests/native_build_range_iter.oskl`.
 - **A construction reads the shared method table instead of calling for it.**
   The constructor fusion (14.17) removed the field-builder and `$setClass`
   calls and left `$class$methods$Name(self)` standing, a cache hit after the

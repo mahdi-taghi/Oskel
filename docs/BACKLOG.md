@@ -26,7 +26,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 3 | Compiler (`src/frontend/compiler.cpp`) | 0 | 0 | 5 | 0 | 13 | 5 |
 | 4 | AST (`src/frontend/ast.h`) | 0 | 2 | 5 | 1 | 1 | 8 |
 | 5 | JIT (`src/runtime/jit/jit.cpp`) | 0 | 1 | 2 | 0 | 11 | 3 |
-| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 6 | 10 | 1 | 50 | 17 |
+| 6 | AOT backend (`src/frontend/native/lower.cpp`, `src/frontend/native/runtime.cpp`) | 0 | 6 | 11 | 1 | 50 | 18 |
 | 7 | FFI (`src/runtime/ffi.cpp`) | 0 | 0 | 0 | 0 | 22 | 0 |
 | 8 | GC (`src/core/gc.cpp`) | 0 | 0 | 0 | 0 | 7 | 0 |
 | 9 | Value (`src/core/value.cpp`, `src/core/value.h`) | 0 | 0 | 4 | 5 | 0 | 9 |
@@ -41,7 +41,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
 | 20 | Tooling and project | 0 | 0 | 3 | 1 | 36 | 4 |
-| | **Total** | **0** | **9** | **35** | **17** | **225** | **61** |
+| | **Total** | **0** | **9** | **36** | **17** | **225** | **62** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1024,6 +1024,26 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     runtime helpers the x86-64 backend already emits -- so the fast path stays a
     fast path and every other name falls back to the generic call instead of
     failing. Item 50 (map keys) is the same shape of gap in the same backend.
+
+57. **[P2] A range whose last value is the end of the `int` range never
+    terminates.**
+    `for i in 9223372036854775807..=9223372036854775807` and a descending range
+    that ends at `-9223372036854775808` loop forever, in the VM and in an AOT
+    image alike (`tests/native_build_range_iter.oskl` keeps the exclusive
+    boundary cases and names this item for the inclusive ones it cannot hold).
+    The cursor holds the current value and steps by ±1, so the turn after the
+    last value computes `INT64_MAX + 1`, which wraps to `INT64_MIN` and is back
+    inside the range; the helper, the 14.19 inline step and the 14.20
+    normalized step all share that rule, so the three agree and the defect is
+    the language's, not a divergence. A fix has to terminate on the last value
+    instead of past it, and the shape makes that a decision: the flag is
+    tested *before* the body, so "this was the last value" needs either a state
+    bit in the cursor's slot, a do-while shape for `for-in`, or an unsigned
+    offset-plus-count loop -- and the count of a *full* range (`INT64_MIN..=
+    INT64_MAX`, 2^64 turns) does not fit in the count itself, so that case
+    needs an answer too (a `break` on the first turn observes it). Unblocked by
+    taking that decision; then the VM helper, the AOT inline step, the WASM
+    step and the three fixtures change together.
 
 ## 9. Value (`src/core/value.cpp`, `src/core/value.h`)
 
