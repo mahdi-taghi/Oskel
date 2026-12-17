@@ -1487,7 +1487,7 @@ may change between minor versions.
   latency-bound on the cursor's store-to-load round trip; keeping it in a
   register is the promoted-loop path and the next step. A range whose last
   value is the end of the `int` range still never terminates, in either engine
-  (BACKLOG §6 item 57). Fixture: `tests/native_build_range_iter.oskl`.
+  (BACKLOG §6 item 64). Fixture: `tests/native_build_range_iter.oskl`.
 - **A construction reads the shared method table instead of calling for it.**
   The constructor fusion (14.17) removed the field-builder and `$setClass`
   calls and left `$class$methods$Name(self)` standing, a cache hit after the

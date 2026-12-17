@@ -1025,7 +1025,7 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     fast path and every other name falls back to the generic call instead of
     failing. Item 50 (map keys) is the same shape of gap in the same backend.
 
-57. **[P2] A range whose last value is the end of the `int` range never
+64. **[P2] A range whose last value is the end of the `int` range never
     terminates.**
     `for i in 9223372036854775807..=9223372036854775807` and a descending range
     that ends at `-9223372036854775808` loop forever, in the VM and in an AOT

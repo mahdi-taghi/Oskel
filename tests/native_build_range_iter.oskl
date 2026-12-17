@@ -143,7 +143,7 @@ fn twoRuns(): string {
 // The *inclusive* boundary (`MAX..=MAX`, or a descending one that ends at
 // `MIN`) is absent on purpose: it never terminates in either engine today,
 // because the cursor steps past the bound and wraps back into the range. That
-// is BACKLOG §6 item 57, a change to the iteration rule itself.
+// is BACKLOG §6 item 64, a change to the iteration rule itself.
 fn boundaryBounds(): string {
   var out = "";
   for i in 9223372036854775806..9223372036854775807 {

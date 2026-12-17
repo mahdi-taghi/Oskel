@@ -4072,7 +4072,7 @@ one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
   gained the two cases this phase can get wrong: the same `ITER` site run twice
   with different bounds (`twoRuns`) and the `int`-boundary bounds that make the
   `end - step` arithmetic observable; the *inclusive* boundary is absent because
-  it never terminates in either engine today, which is BACKLOG §6 item 57.
+  it never terminates in either engine today, which is BACKLOG §6 item 64.
 
 ### PHASE 15 — Real threads (`std.thread`) ✅
 
