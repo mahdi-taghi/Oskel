@@ -1795,8 +1795,8 @@ print(a, c, a == c);</code></pre></div><pre class="out" data-label="Output"><cod
 [1, 2, 3] [1, 2, 3, 4] false</code></pre>
 
 <table><thead><tr><th>Value</th><th>Representation</th><th>Assignment</th></tr></thead><tbody>
-<tr><td><code>nil</code>, <code>bool</code>, <code>int</code>, <code>float</code>, <code>double</code>, <code>range</code></td><td>Immediate scalar</td><td>Copies the value.</td></tr>
-<tr><td><code>string</code></td><td>Immutable bytes</td><td>Shares the bytes; safe because they never change.</td></tr>
+<tr><td><code>nil</code>, <code>bool</code>, <code>int</code>, <code>float</code>, <code>double</code></td><td>Immediate scalar</td><td>Copies the value.</td></tr>
+<tr><td><code>string</code>, <code>range</code></td><td>Immutable value</td><td>Shares the value; safe because it never changes.</td></tr>
 <tr><td><code>array</code>, <code>map</code>, <code>function</code>, <code>error</code>, class instance</td><td>Heap object</td><td>Aliases; use <code>.clone()</code> for a shallow copy.</td></tr>
 <tr><td><code>ptr</code>, <code>cstring</code></td><td>Opaque handle</td><td>Aliases the handle, not the bytes behind it.</td></tr>
 </tbody></table>
@@ -1953,8 +1953,9 @@ holds.</p>
 
 <p>Threads share the heap and the global table, so an object allocated by one worker can be read by
 another. The runtime guarantees atomic ownership transfer and a safe collector; it does not
-synchronize arbitrary writes. A worker gets a fresh arena for its own allocations, keeps the same
-global table, and must not outlive the values it publishes without synchronization.</p>
+synchronize arbitrary writes. In a compiled image each worker allocates from a fresh arena but keeps
+the same global table; a value published to another thread must stay reachable and must not be used
+after its owner releases it.</p>
 
 <h3 id="s21-rules">Rules of thumb</h3>
 <ul>
