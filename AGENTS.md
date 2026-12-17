@@ -2029,7 +2029,9 @@ corpus are clean.
   merge; the fixture is `tests/native_build_arm64.oskl`, also on the x86-64
   parity list so its expectations are checked on every runner, and
   `arm64_runtime_test`'s execution half pins the builtins and the extern thunks
-  (values and failure texts) on an Apple Silicon host.
+  (values and failure texts) on an Apple Silicon host. `abs`, `min` and
+  `max` are not builtins: they are ordinary functions in `std/math.oskl`, so
+  they start working when the builtins that module calls do.
 - The multi-object e2e helper is an `OBJECT` library compiled with
   `-fno-sanitize=all` when the build is sanitized: the object is linked into a
   plain emitted binary that does not carry the ASan runtime. The archive test
