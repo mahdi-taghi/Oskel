@@ -384,6 +384,25 @@ static const char* const kExternSource =
 [[maybe_unused]] static const char* const kAssertSource = "assert(false, \"nope\");\n";
 [[maybe_unused]] static const char* const kNonNullSource = "let x = nil;\nprint(x!!);\n";
 
+// The map-key fixture: the literal/index form renders a non-string key and
+// escapes a string that begins with the tag byte.
+[[maybe_unused]] static const char* const kMapKeySource =
+    "let m = {};\n"
+    "m[1] = \"one\";\n"
+    "m[true] = \"yes\";\n"
+    "m[1.5] = \"half\";\n"
+    "m[2.0] = \"two\";\n"
+    "m[nil] = \"none\";\n"
+    "m[[1, 2]] = \"pair\";\n"
+    "print(m);\n"
+    "print(m[1], m[true], m[1.5], m[2.0], m[nil], m[[1, 2]]);\n"
+    "print(m[\"1\"], m[2], len(m));\n"
+    "let tagged = chr(1) + \"i1\";\n"
+    "let escaped = {};\n"
+    "escaped[tagged] = 7;\n"
+    "print(escaped[tagged], len(escaped));\n"
+    "for k in m { print(k); }\n";
+
 // The range fixture: construction, rendering, `len`/`length`, the structural
 // equality and iteration in both directions.
 [[maybe_unused]] static const char* const kRangeSource =
@@ -444,6 +463,19 @@ static void testExecution() {
            "5\n4\n3\n2\n1\n"
            "3\n2\n1\n0\n",
            "the range image matches the VM");
+
+  // A map's literal/index key: a non-string key is rendered through `str`, so
+  // `{1: ...}` and `{"1": ...}` name one entry, and a string that begins with
+  // the tag byte is escaped so a literal can never be read as a tagged key.
+  const arm64::Arm64Image mapKeyImage = arm64::lowerArm64Program(compileSource(kMapKeySource));
+  runImage(linkProgram(mapKeyImage),
+           "{\"1\": \"one\", \"true\": \"yes\", \"1.5\": \"half\", \"2\": \"two\", "
+           "\"nil\": \"none\", \"[1, 2]\": \"pair\"}\n"
+           "one yes half two none pair\n"
+           "one two 6\n"
+           "7 1\n"
+           "1\ntrue\n1.5\n2\nnil\n[1, 2]\n",
+           "the map-key image matches the VM");
 
   // The failure paths: `panic` renders its argument (a string's bytes, an
   // error value's message), `assert` names its own message, and `!!` reports
