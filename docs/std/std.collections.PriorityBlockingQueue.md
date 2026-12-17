@@ -98,3 +98,4 @@ Returns a copy of the values in priority order.
 #### `each(f: function): PriorityBlockingQueue`
 
 Calls `f(value)` for every value in priority order.
+

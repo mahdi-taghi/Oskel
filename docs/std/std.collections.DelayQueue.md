@@ -99,3 +99,4 @@ Returns a copy of the values in deadline order.
 #### `each(f: function): DelayQueue`
 
 Calls `f(value)` for every value in deadline order.
+

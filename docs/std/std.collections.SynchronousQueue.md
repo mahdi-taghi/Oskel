@@ -92,3 +92,4 @@ Returns the waiting value, if any.
 #### `each(f: function): SynchronousQueue`
 
 Calls `f(value)` when a value is waiting.
+

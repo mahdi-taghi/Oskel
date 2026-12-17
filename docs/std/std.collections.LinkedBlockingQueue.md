@@ -95,3 +95,4 @@ True when `value` is queued (structural equality).
 #### `each(f: function): LinkedBlockingQueue`
 
 Calls `f(value)` for every queued value, head first.
+
