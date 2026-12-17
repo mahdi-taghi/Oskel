@@ -903,8 +903,8 @@ exit-65 refusal rather than an incomplete image.
   builtins), `repr`, `isError`, `error`/`assert`, `$range`, `$nonNull`, `len()`
   over a range, non-string map keys, the source-position tracking the x86-64
   image carries, the AAPCS64 extern thunk (callbacks and struct-by-value) and
-  the `-r` relocatable merge. A shape the lowering cannot handle throws instead of
-  emitting a wrong image; an argument of the wrong type now quotes the VM's
+  the `-r` relocatable merge. A shape the lowering cannot handle throws
+  instead of emitting a wrong image; an argument of the wrong type now quotes the VM's
   wording, and the type-name table is emitted only when a program reaches it
   (`type()`/`len()`/`ord()`/`chr()` or a string method that checks its
   argument).
