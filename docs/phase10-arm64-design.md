@@ -20,7 +20,9 @@ Each closes with its own fixture; the order is the "Order of work" list below.
   the `__const` data section and an ADRP/PAGEOFF12 reference to it, and a boxed
   upvalue needs the cell layout the x86-64 runtime uses. `§6 #50` is the map-key
   half: a literal or indexed key is still refused by the arm64 lowering.
-- **FFI** (step 5): an AAPCS64 extern thunk, callbacks and struct by value.
+- **FFI** (step 5, scalar surface done): the AAPCS64 extern thunk marshals
+  every scalar and pointer class; callbacks, a struct by value and a C variadic
+  are still refused by name.
 - **Unwind** (step 6, done): arm64 compact unwind and `LC_FUNCTION_STARTS`.
 - **The CLI** (step 7): route `aarch64-macos-aapcs64` to
   `arm64::lowerArm64Program` once the surface is complete, and re-enable the
