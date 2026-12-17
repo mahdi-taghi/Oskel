@@ -36,12 +36,17 @@ fn main(): void {
 
   let sync = concurrent.SynchronousQueue();
   let waiter = thread.start(() => sync.take());
-  thread.pause(30);
   sync.put(42);
   print(waiter.join(), sync.size(), sync.capacity(), sync.remainingCapacity());
   let waiter2 = thread.start(() => sync.take());
-  thread.pause(30);
-  print(sync.offer(7), waiter2.join());
+  var offered = false;
+  while (!offered) {
+    offered = sync.offer(7);
+    if (!offered) {
+      thread.pause(1);
+    }
+  }
+  print(offered, waiter2.join());
   sync.close();
   print(isError(sync.take()), pcall(() => sync.put(8)).ok);
 
