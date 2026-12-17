@@ -11,8 +11,13 @@ and a browser demo are one language and one toolchain instead of four.
 
 ![The std.ui widget gallery running natively](examples/ui/screenshots/gallery.png)
 
-*`examples/ui/gallery.oskl`, a `std.ui` widget gallery; the same widget tree
-also runs in a browser through WebAssembly (`examples/ui/browser`).*
+*`examples/ui/gallery.oskl`, a `std.ui` widget gallery running natively.*
+
+![The same widget tree in a browser](examples/ui/browser/screenshots/gallery.png)
+
+*The same widget tree through WebAssembly in Chromium
+(`examples/ui/browser/gallery.oskl`). One source, two hosts: SDL3 and Skia on
+the desktop, the DOM and Canvas 2D in the browser.*
 
 **Oskel** is a dynamic, general-purpose programming language implemented from scratch in **C++17**. The project includes the lexer, the parser, the AST, the bytecode compiler, the register-based virtual machine and the standard library, with no external dependencies beyond the C++ standard library.
 
