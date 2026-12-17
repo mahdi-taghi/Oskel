@@ -203,7 +203,7 @@ class Runtime {
    *
    * A C callback stub can be stored by C and invoked later (an `atexit`
    * handler), so it must not be released when the `extern "C"` call that
-   * registered it returns (BACKLOG §6 item 27).
+   * registered it returns (BACKLOG §6 item 56).
    *
    * @param object the handle to keep alive
    */

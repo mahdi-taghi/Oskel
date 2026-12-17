@@ -40,8 +40,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
 | 17 | Arena (`src/frontend/native/arena.cpp`) | 0 | 0 | 0 | 0 | 3 | 0 |
 | 18 | Platform | 0 | 0 | 0 | 0 | 8 | 0 |
 | 19 | Tests | 0 | 0 | 2 | 0 | 13 | 2 |
-| 20 | Tooling and project | 0 | 0 | 3 | 1 | 36 | 4 |
-| | **Total** | **0** | **9** | **34** | **17** | **225** | **60** |
+| 20 | Tooling and project | 0 | 0 | 3 | 0 | 38 | 3 |
+| | **Total** | **0** | **9** | **34** | **16** | **227** | **59** |
 
 <!-- backlog-dashboard:end -->
 
@@ -1141,19 +1141,3 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     does not, say so in `docs/oskelp.md` and keep `OSKEL_REGISTRY` explicitly
     local. The local registry already publishes and yanks; the missing decision
     is the trust model, not the code.
-
-50. **[P3]** The backlog's item numbers are duplicated between the active list
-    and the closed index, so a `§N #M` reference is ambiguous: `docs/BACKLOG.md`
-    §6 numbers 42, 43, 50 and 51 while `docs/BACKLOG_CLOSED.md`'s §6 index uses
-    the same four for different items (the typed-locals item and the register
-    file, the signature rule and the handle divergence, the arm64 map key and
-    `std.zstd`'s decoder, the string index cache and the PostgreSQL driver);
-    §20 collides on 19 the same way, and §6 carried two item 54s until one was
-    renumbered. The rule in this file's header is that a number is stable and
-    never reused, so the fix is a sweep, not a rename: pick the free numbers
-    (the next unused §6 number is 56), renumber one side, and update every
-    `§N #M` reference in `AGENTS.md`, `DEVELOPMENT.md`, `docs/` and the source
-    comments in the same change. It needs its own pull request because it
-    touches references across the tree, which is why it was recorded instead of
-    folded into the documentation-drift change that found it.
-

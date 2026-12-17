@@ -1613,6 +1613,16 @@ if(BUILD_TESTING)
       -DROOT=${CMAKE_CURRENT_SOURCE_DIR}
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_backlog_dashboard.cmake")
 
+  # --- The backlog's item numbers are unambiguous ---
+  # A `§N #M` reference resolves in the active list first and in the closed
+  # index after it, so a number answered by both files (or twice inside one
+  # section) makes the reference ambiguous, and a renumbering sweep leaves the
+  # stale ones behind. `tools/backlog_numbers.py` checks all three.
+  add_test(NAME backlog_numbers
+    COMMAND ${CMAKE_COMMAND}
+      -DROOT=${CMAKE_CURRENT_SOURCE_DIR}
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_backlog_numbers.cmake")
+
   # --- `oskelc` links no interpreter ---
   # The include graph is checked above; this one checks the *archive* `oskelc`
   # links, not the linked binary: an unreferenced runtime object sitting in
@@ -3195,7 +3205,7 @@ if(BUILD_TESTING)
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_call_checks.oskl"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
 
-    # A wrong arity through a function value (BACKLOG §12 item 3). A direct
+    # A wrong arity through a function value (PHASE 7c.5b.6). A direct
     # call is rejected at compile time, so the runtime guard is only reachable
     # through a value; `pcall` turns its message into a comparable value, which
     # pins the wording on both engines instead of only the exit code.

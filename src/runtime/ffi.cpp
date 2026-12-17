@@ -428,7 +428,7 @@ struct CallbackParam {
 // the C function pointer stays valid for the process lifetime. C may store the
 // pointer and invoke it after the extern call returns (an `atexit` handler),
 // so the engine retains the object instead of releasing it with the call
-// (BACKLOG §6 item 27).
+// (BACKLOG §6 item 56).
 struct CallbackObj : RefCounted {
   Runtime* runtime = nullptr;
   Value function;
@@ -1045,7 +1045,7 @@ Value callDynamic(Runtime& rt, const std::string& name, void* address,
     }
     // C may keep the function pointer and call it after this extern call
     // returns, so the stub outlives the call. The pool owns it for the process
-    // lifetime, exactly like the AOT backend's stub page (BACKLOG §6 item 27).
+    // lifetime, exactly like the AOT backend's stub page (BACKLOG §6 item 56).
     rt.retainHostObject(std::move(callback));
   }
 
@@ -1310,7 +1310,7 @@ Value makeExternNative(Runtime& rt, const std::string& name, void* address,
         in.fail(callback->pendingMessage, callback->pendingLine, callback->pendingCol);
       }
       // A callback C stores for a later call must stay valid past this call,
-      // matching the AOT backend's process-lifetime stub (BACKLOG §6 item 27).
+      // matching the AOT backend's process-lifetime stub (BACKLOG §6 item 56).
       in.retainHostObject(std::move(callback));
     }
 #endif
