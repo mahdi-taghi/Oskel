@@ -206,6 +206,8 @@ theme" button rebuilds the content with the other palette, which is the
 shortest demonstration of `ui.applyTheme` and `withRadius`. Start here when
 reading the widget API.
 
+![Oskel Window](ui/screenshots/window.png)
+
 ### `ui/gallery.oskl` — application widgets
 
 A dark-theme page with the application widgets together: `Select`, `Spinner`,

@@ -21,9 +21,10 @@
  * rather than a random source, which keeps the structure reproducible and
  * avoids a dependency on `random`; the distribution is still one level in two.
  */
+import { NavigableSet } from std.collections.contracts;
 
 /** A set kept in comparator order by a skip list. */
-class SkipListSet {
+class SkipListSet implements NavigableSet {
   /** One key per node; slot 0 is the head sentinel. */
   _keys: array = [];
   /** Flat `node * _maxLevel + level` forward links, or -1. */
@@ -179,6 +180,11 @@ class SkipListSet {
   /** True when a comparator-equal value is present. */
   fn contains(value: any): bool {
     return self._findNode(value) >= 0;
+  }
+
+  /** True when `a` comes before `b` in this set's order. */
+  fn less(a: any, b: any): bool {
+    return self._less(a, b);
   }
 
   /** Removes `value`; returns whether it was present. */

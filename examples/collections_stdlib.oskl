@@ -210,6 +210,10 @@ let multi = MultiMap();
 multi.put("fruit", "apple").put("fruit", "pear").put("veg", "leek");
 print("mmap    = ${multi.keys()} ${multi.get("fruit")} values=${multi.size()}");
 
+let treeMulti = TreeMultiMap((a: any, b: any) => a < b);
+treeMulti.put("b", 2).put("a", 1).put("b", 20);
+print("tmmap   = ${treeMulti.keys()} ${treeMulti.get("b")} floor=${treeMulti.floorKey("bb")}");
+
 let trie = Trie();
 trie.insert("car").insert("cart").insert("cat");
 print("trie    = ${trie.words()} prefix=${trie.startsWith("ca")}");

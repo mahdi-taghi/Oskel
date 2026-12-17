@@ -41,6 +41,10 @@ Returns the value under `key`, or `fallback` when absent.
 
 True when `key` is present.
 
+#### `less(a: any, b: any): bool`
+
+True when `a` comes before `b` in this map's key order.
+
 #### `remove(key: any): bool`
 
 Removes `key`; returns whether it was present.
@@ -92,4 +96,26 @@ Returns the AVL height, useful for diagnostics and tests.
 #### `clear(): TreeMap`
 
 Empties the map and returns it.
+
+#### `ceilingEntry(key: any): any`
+
+#### `ceilingKey(key: any): any`
+
+#### `floorEntry(key: any): any`
+
+#### `floorKey(key: any): any`
+
+#### `higherEntry(key: any): any`
+
+#### `higherKey(key: any): any`
+
+#### `lowerEntry(key: any): any`
+
+#### `lowerKey(key: any): any`
+
+#### `pollFirstEntry(): any`
+
+#### `pollLastEntry(): any`
+
+#### `rangeEntries(low: any, lowInclusive: bool, high: any, highInclusive: bool): array`
 
