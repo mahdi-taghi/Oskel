@@ -101,4 +101,3 @@ Returns the highest forward-link count in use.
 #### `clear(): SkipListMap`
 
 Empties the map and returns it.
-

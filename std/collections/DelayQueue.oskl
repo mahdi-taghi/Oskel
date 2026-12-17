@@ -15,9 +15,9 @@
  * clock the portable surface exposes is `time()`, in whole seconds, so a
  * delay is rounded up to the next second; `take` parks until the earliest
  * deadline has passed and `poll`/`peekOr` only answer an already-due value.
- * `close` wakes a parked consumer, which then returns an error value. This
- * module imports `std.thread`, so freestanding and WebAssembly images refuse
- * it with the thread module's hosted-only error.
+ * `close` wakes a consumer parked on an empty queue, which then returns an
+ * error value. This module imports `std.thread`, so freestanding and
+ * WebAssembly images refuse it with the thread module's hosted-only error.
  */
 import std.thread;
 

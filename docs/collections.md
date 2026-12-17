@@ -528,7 +528,7 @@ A blocking queue from `std.collections.concurrent` whose elements become
 available after a per-element delay in milliseconds. The portable wall clock is
 `time()` in whole seconds, so a delay is rounded up to the next second; `take`
 parks until the earliest deadline passes, and `poll` and `peekOr` only answer an
-already-due value.
+already-due value. `close` wakes a consumer parked on an empty queue.
 
 | Method | Result |
 | --- | --- |
