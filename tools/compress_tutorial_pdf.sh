@@ -10,6 +10,16 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 pdf=${1:-"$root/docs/tutorial.pdf"}
+
+if ! command -v gs >/dev/null 2>&1; then
+  echo "compress_tutorial_pdf: ghostscript (gs) is required" >&2
+  exit 1
+fi
+if [ ! -f "$pdf" ]; then
+  echo "compress_tutorial_pdf: no such file: $pdf" >&2
+  exit 1
+fi
+
 tmp=$(mktemp "${pdf}.tmp.XXXXXX")
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
 
