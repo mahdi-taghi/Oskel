@@ -6920,6 +6920,12 @@ endif()
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_arm64_fixtures.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/arm64_runtime_test.cpp"
       WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    # A slice pasted at the end of a phase instead of its numeric place is a
+    # plan that reads out of order; the numbering is checked, not reviewed.
+    add_test(NAME development_plan
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_development_plan.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/DEVELOPMENT.md"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
   endif()
 
   # --- Fuzzing harnesses (tests/fuzz) ---

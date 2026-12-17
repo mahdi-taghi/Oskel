@@ -3421,9 +3421,9 @@ Phase 9: ✅ completed (the scalar core, arrays/maps, the array/string/map/range
 Phase 12.1/12.2/12.3: ✅ completed (`interface`/`trait` with default bodies, `class ... implements`, imported interfaces, and `extends`/`super`; see the sections above)
 Phase 7: ✅ completed (7a-7g: the register VM lowering, the freestanding ELF and PE images, the embedded runtime with every builtin it can back without the host, bare metal, and FFI in the hosted link mode -- scalars, `cstring`/`ptr`, a struct by value in both ABI classes, a callback with a struct parameter or return, and a C variadic, on Linux, macOS x86-64 and Windows; callback stubs are pooled in shared executable pages (7f.16); a struct in a variadic's fixed prefix is accepted by both engines, and a prefix that spills to the stack is rejected with a dedicated message, pinned by `tests/errors/variadic_prefix_spill.oskl`, BACKLOG §6 item 45)
 Phase 8: 🔶 in progress (JIT for the development VM, slices 1-8 done: integer and float/double leaf protos with constant folding, strength reduction, compare-branch fusion, web-based register allocation with copy coalescing, hot-call tiering, scalar module-global reads and integer `POW` with a constant exponent)
-Phase 10: 🔶 in progress (10.1, 10.2, 10.2b and 10.3a done: `oskelld`, `--linker own`, `--emit-object`, `-L`, `--link-object`, multi-object/`ar`, `-r`, `.data`/`.bss`, the common x86-64 ELF relocations, and the Windows COFF→PE32+ path with UCRT/kernel32 imports. 10.3b `-r` COFF, `.lib`, `args` and the `.pdata`/TLS rejection done, and 10.3d done for x86-64 (`-r`, ad-hoc signature and `LC_FUNCTION_STARTS`). ARM64 has the encoder, the container, the runtime prelude/entry, the scalar lowering and the whole string-method surface -- functions and captures, variadics, arrays, maps, string concatenation/ordering/indexing/slicing/iteration and every bound method, `split`/`lines`/`replace`/`replaceFirst`/`padStart`/`padEnd`/`upper`/`lower` included -- and `oskel build --target macos-arm64` reaches it through the CLI; what remains is the rest of the `Core` builtin catalogue, a map key that is not a string, the source-position tracking the x86-64 image carries, the AAPCS64 extern thunk, the arm64 unwind/function-start tables and the `-r` merge, kept current in BACKLOG §6 item 30 (with the map-key and library-block gaps in items 50 and 28); 10.5 closes the library object into a shared library through the host C compiler (`--emit-shared`; the own linker has no `ET_DYN` yet) and writes its C header (`--emit-header`))
+Phase 10: 🔶 in progress (10.1, 10.2, 10.2b and 10.3a done: `oskelld`, `--linker own`, `--emit-object`, `-L`, `--link-object`, multi-object/`ar`, `-r`, `.data`/`.bss`, the common x86-64 ELF relocations, and the Windows COFF→PE32+ path with UCRT/kernel32 imports. 10.3b `-r` COFF, `.lib`, `args` and the `.pdata`/TLS rejection done, and 10.3d done for x86-64 (`-r`, ad-hoc signature and `LC_FUNCTION_STARTS`). ARM64 has the encoder, the container, the runtime prelude/entry, the scalar lowering and the whole string-method surface -- functions and captures, variadics, arrays, maps, string concatenation/ordering/indexing/slicing/iteration and every bound method, `split`/`lines`/`replace`/`replaceFirst`/`padStart`/`padEnd`/`upper`/`lower` included -- and `oskel build --target macos-arm64` reaches it through the CLI; what remains is the rest of the `Core` builtin catalogue, a map key that is not a string, the source-position tracking the x86-64 image carries, the AAPCS64 extern thunk and the `-r` merge, kept current in `docs/architecture.md` §6.7 and BACKLOG §6 item 30 (with the map-key and library-block gaps in items 50 and 28); 10.5 closes the library object into a shared library through the host C compiler (`--emit-shared`; the own linker has no `ET_DYN` yet) and writes its C header (`--emit-header`))
 Phase 13: ✅ completed (13.1: `asm fn` declaration, the target-neutral instruction list, the x86-64 mini-assembler, the VM trap, the WebAssembly rejection and the `.oskc` v9 round trip; 13.2 adds the 32-bit sub-registers, 13.3 the 16-bit and low-byte sub-registers, 13.4 the high-byte registers, 13.5 the XMM registers and scalar double arithmetic, 13.6 explicit memory widths, 13.7 floating-point parameters/returns and 13.8 struct/callback parameters plus a C variadic; labels/branches and indexed memory operands landed)
-Phase 14: ✅ completed (14.1 `std.mem` `Buffer`/`Span`/`CString` over the portable pointer builtins; 14.2 `Reader`/`Writer` cursors and the `f32`/`f64` bit-cast accessors; 14.3 borrowed pointers for C writes; 14.4-14.17 are the x86-64 backend's performance slices -- direct calls, scalar entry, indexed `for-in`, inline array store, the result carry, one allocation per concat chain, liveness, the method and field inline caches and the in-place field builder -- and are recorded under PHASE 14 below)
+Phase 14: ✅ completed (14.1 `std.mem` `Buffer`/`Span`/`CString` over the portable pointer builtins; 14.2 `Reader`/`Writer` cursors and the `f32`/`f64` bit-cast accessors; 14.3 borrowed pointers for C writes; 14.4-14.18 are the x86-64 backend's performance slices -- direct calls, scalar entry, indexed `for-in`, inline array store, the result carry, one allocation per concat chain, liveness, the method and field inline caches, the in-place field builder and the inlined constructor -- and are recorded under PHASE 14 below)
 Phase 15: ✅ completed (15.1 real OS threads, shared heap and global table, `std.thread` `Thread`/`Mutex`/`Channel`; 15.2a hosted AOT `start`/`join`/`isAlive`/`currentId`/`pause`/`yield`; 15.2b hosted AOT `Mutex`; 15.2c hosted AOT `Channel`; 15.3 `Atomic`/`Condition`/`RwLock`/`thread.scope`; freestanding/WASM reject the module cleanly)
 Post-1.0: 🔶 generics (type erasure), package manager (`oskelp`), local registry, UI backend, linter and dynamic FFI (`dlopen`/`dlsym`/`cfn`) landed; Cosmopolitan, hot reload, TLS, the network registry and the embedded VM pending
 
@@ -3737,7 +3737,7 @@ three lowerings.
   `tests/native_build_mem_ptr_at.oskl` (a hosted `memset` writes through the
   borrowed address and the buffer sees the bytes).
 
-#### The AOT performance slices (14.4–14.17)
+#### The AOT performance slices (14.4–14.18)
 
 The `14.x` numbering is shared by two plans: the `std.mem` library slices above
 (14.1–14.3) and the x86-64 backend's performance slices, which continue here.
@@ -3939,30 +3939,6 @@ one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
   -- unmoved. Tests: `tests/native_build_ctor.oskl` grows a literal past its
   declared capacity, iterates and prints it, grows a clone of an instance and
   pushes into an array literal.
-- **14.18 (done) — a construction reads the shared method table instead of
-  calling for it.** 14.17 removed the field-builder and `$setClass` calls from
-  a constructor's prologue and left the third one standing:
-  `$class$methods$Name(self)` is a cache hit after the first instance -- the
-  builder stores its table in a hidden slot and every later call returns it --
-  so each construction paid a call, an arity check and a dispatch for a value
-  that already sits in the global table. `analyzeConstructor` now resolves the
-  builder proto, the lowering hands the site that slot, and the site reads the
-  slot and calls the builder only while it is still empty. The value is the same
-  table, unbound bodies included, because the sharing analysis is what gates the
-  slot; a class whose builder is not shareable (a parent, a method read as a
-  value) keeps the call and its old code byte for byte. Measured (median of
-  five, 2 000 000 iterations, one tree with only this change swapped): a
-  one-field instance 28.4 -> 26.6 ns (-6%), with an empty map, a one-entry map
-  literal and the field and method inline caches unmoved. Two calls removed by
-  14.17 were worth ~3.5 ns and this one ~1.8, which is what a cache hit costs
-  when the call around it is all that is left: the ladder has now been measured
-  at every level, and the remaining ~26 ns are the map's allocation (~10), the
-  boxed frame, the field fill and the loop -- no single removable item, and the
-  typed-instance layout that would attack the allocation is a 5-7% change for a
-  representation rewrite (BACKLOG §6 item 56). Tests: `tests/native_build_ctor.oskl`
-  constructs two instances of one class and then 200 in a loop, so every
-  construction after the first reads the cached table; `102_shared_method_table`
-  and `native_build_shared_methods` pin the unbound bodies and the copy-on-write.
 - **14.17 (done) — a constructor's boilerplate stops being calls.** A class
   constructor is four calls per instance -- the field builder, the method-table
   builder, `$setClass` and `init` -- and two of them exist only because the
@@ -3995,6 +3971,31 @@ one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
   skipping it from instruction zero left `init` reading nil fields. Tests:
   `tests/native_build_ctor.oskl` already covers `init` with one and two
   parameters, a class with no fields and inheritance.
+
+- **14.18 (done) — a construction reads the shared method table instead of
+  calling for it.** 14.17 removed the field-builder and `$setClass` calls from
+  a constructor's prologue and left the third one standing:
+  `$class$methods$Name(self)` is a cache hit after the first instance -- the
+  builder stores its table in a hidden slot and every later call returns it --
+  so each construction paid a call, an arity check and a dispatch for a value
+  that already sits in the global table. `analyzeConstructor` now resolves the
+  builder proto, the lowering hands the site that slot, and the site reads the
+  slot and calls the builder only while it is still empty. The value is the same
+  table, unbound bodies included, because the sharing analysis is what gates the
+  slot; a class whose builder is not shareable (a parent, a method read as a
+  value) keeps the call and its old code byte for byte. Measured (median of
+  five, 2 000 000 iterations, one tree with only this change swapped): a
+  one-field instance 28.4 -> 26.6 ns (-6%), with an empty map, a one-entry map
+  literal and the field and method inline caches unmoved. Two calls removed by
+  14.17 were worth ~3.5 ns and this one ~1.8, which is what a cache hit costs
+  when the call around it is all that is left: the ladder has now been measured
+  at every level, and the remaining ~26 ns are the map's allocation (~10), the
+  boxed frame, the field fill and the loop -- no single removable item, and the
+  typed-instance layout that would attack the allocation is a 5-7% change for a
+  representation rewrite (BACKLOG §6 item 56). Tests: `tests/native_build_ctor.oskl`
+  constructs two instances of one class and then 200 in a loop, so every
+  construction after the first reads the cached table; `102_shared_method_table`
+  and `native_build_shared_methods` pin the unbound bodies and the copy-on-write.
 
 ### PHASE 15 — Real threads (`std.thread`) ✅
 

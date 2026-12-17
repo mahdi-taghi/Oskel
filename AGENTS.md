@@ -2006,8 +2006,8 @@ corpus are clean.
   bytes. What is still missing is the rest of the `Core` builtin catalogue
   (`abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
   `$range`, `$nonNull`), `len()` over a range, non-string map keys, the
-  source-position tracking the x86-64 image carries, the AAPCS64 extern thunk
-  with the unwind/function-start tables and the `-r` relocatable merge; the
+  source-position tracking the x86-64 image carries, the AAPCS64 extern thunk and the `-r` relocatable
+  merge; the
   fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
   its expectations are checked on every runner, and `arm64_runtime_test`'s
   execution half pins the builtins (values and failure texts) on an Apple
