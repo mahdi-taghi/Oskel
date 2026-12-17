@@ -389,6 +389,50 @@ m.keys();       // ["a", "b"]
 | `keys()`, `values()`, `entries()`, `each(f)` | Copies in key order; `each` calls `f(key, value)`. |
 | `size()`, `isEmpty()`, `height()`, `clear()` | The usual shape. |
 
+## Navigation contracts
+
+`SortedSet`, `TreeSet`, `SkipListSet`, `SortedMap`, `TreeMap` and
+`SkipListMap` implement the compile-time contracts in
+`std.collections.contracts`:
+
+```oskel
+import { NavigableSet } from std.collections.contracts;
+import std.collections.SkipListSet;
+
+let s = SkipListSet((a: any, b: any) => a < b);
+s.addAll([1, 3, 5, 7, 9]);
+let nav: NavigableSet = s;
+nav.floor(6);       // 5
+nav.ceiling(6);     // 7
+nav.range(3, true, 7, true);   // [3, 5, 7]
+```
+
+An interface is compile-time metadata, so `implements` adds no runtime table
+entry and `type(s)` still reports the concrete class. The contracts are useful
+when a function accepts any ordered collection and only needs the navigation
+surface; the concrete class still supplies `add`/`put`.
+
+| Set method | Result |
+| --- | --- |
+| `floor(value)`, `ceiling(value)` | The greatest member `<= value` / least member `>= value`, or `nil`. |
+| `lower(value)`, `higher(value)` | The greatest member `< value` / least member `> value`, or `nil`. |
+| `pollFirst()`, `pollLast()` | Removes and returns the first/last member, or `nil` when empty. |
+| `range(low, lowInclusive, high, highInclusive)` | A copy of the members in the requested comparator range. |
+
+| Map method | Result |
+| --- | --- |
+| `floorKey(key)`, `ceilingKey(key)` | The greatest key `<= key` / least key `>= key`, or `nil`. |
+| `lowerKey(key)`, `higherKey(key)` | The greatest key `< key` / least key `> key`, or `nil`. |
+| `floorEntry(key)`, `ceilingEntry(key)`, `lowerEntry(key)`, `higherEntry(key)` | The matching `[key, value]` entry, or `nil`. |
+| `pollFirstEntry()`, `pollLastEntry()` | Removes and returns the first/last entry, or `nil` when empty. |
+| `rangeEntries(low, lowInclusive, high, highInclusive)` | A copy of the entries in the requested key range. |
+
+The default bodies walk the ordered snapshot (`toArray`, `keys` or `entries`),
+so a navigation query costs `O(n)` plus the returned range; the classes keep
+their `O(log n)` insertion, removal and `first`/`last` paths. The inclusive
+flags make the endpoint policy explicit instead of relying on a second
+overload. `range` and `rangeEntries` return copies, like `toArray`.
+
 ## `SortedBag` / `TreeBag`
 
 A multiset kept in comparator order. The counts live in a `SortedMap`, so
@@ -629,6 +673,31 @@ A map from a key to the list of values stored under it.
 | `size()`, `keyCount()`, `isEmpty()`, `clear()`, `each(f)` | Values / distinct keys and the usual shape. |
 
 Keys use the private type-tagged index, so `1` and `"1"` are distinct.
+
+## `TreeMultiMap`
+
+A map from a key to the list of values stored under it, with the keys kept in
+the order of a caller-supplied comparator. It implements `NavigableMap`, so the
+key navigation methods work over the distinct keys.
+
+| Method | Result |
+| --- | --- |
+| `put(key, value)` / `add(key, value)` | Appends one value and returns the map. |
+| `get(key)` / `getOr(key, fallback)` | A copy of the values, or `[]`/`fallback`. |
+| `containsKey(key)`, `containsEntry(key, value)` | Key and entry membership. |
+| `remove(key)`, `removeValue(key, value)` | Remove every value under a key, or one value. |
+| `keys()` | The distinct keys, in comparator order. |
+| `values()` | Every value, flattened in key order. |
+| `entries()` | Every `[key, values]` entry, in key order. |
+| `pairs()` | Every `[key, value]` pair, flattened in key order. |
+| `firstKey()`, `lastKey()`, `firstEntry()`, `lastEntry()` | The first/last key or `[key, values]` entry. |
+| `floorKey`, `ceilingKey`, `lowerKey`, `higherKey` | The `NavigableMap` key navigation forms. |
+| `floorEntry`, `ceilingEntry`, `lowerEntry`, `higherEntry`, `pollFirstEntry`, `pollLastEntry`, `rangeEntries` | The `NavigableMap` entry and range forms; each entry carries the key's value array. |
+| `size()`, `keyCount()`, `isEmpty()`, `height()`, `clear()`, `each(f)` | Values / distinct keys and the usual shape. |
+
+Values under one key keep insertion order. The tree stores one array per key,
+so a lookup is `O(log n)` and appending a value is `O(log n)` plus the array
+append.
 
 ## `Trie`
 
