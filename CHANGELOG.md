@@ -10,6 +10,20 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections` gains skip lists and the remaining blocking queues.**
+  `SkipListSet` and `SkipListMap` keep comparator order in a skip list, so
+  search, insertion and removal are `O(log n)` on average; the node level comes
+  from an insertion counter, not a random source, so the structure is
+  reproducible. `std.collections.concurrent` adds `LinkedBlockingQueue` (linked
+  nodes, optional capacity), `PriorityBlockingQueue` (unbounded, comparator
+  ordered), `SynchronousQueue` (zero-capacity rendezvous) and `DelayQueue`
+  (per-element deadlines; `time()` is the portable wall clock, so a delay is
+  rounded up to the next whole second). All are plain Oskel over `std.thread`,
+  so the blocking classes run on the VM and a hosted AOT image and a
+  freestanding/WebAssembly destination refuses them with the thread module's
+  error. `tests/163_std_skip_list.oskl` is the portable VM/AOT parity fixture;
+  `tests/native_build_blocking_collections.oskl` covers the blocking classes on
+  both engines.
 - **`std.collections.concurrent` gains copy-on-write and linked queues.**
   `CopyOnWriteArrayList` and `CopyOnWriteArraySet` publish a fresh snapshot on
   every mutation under one mutex, so a reader that took `snapshot()` never sees

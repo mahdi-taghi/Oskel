@@ -2138,6 +2138,17 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hosted_extern.cmake")
     set_tests_properties(oskel.build_hosted_concurrent_collections PROPERTIES TIMEOUT 60)
 
+    # The linked, priority, rendezvous and delay queues are the second half of
+    # `std.collections.concurrent`; a separate process keeps the image's fixed
+    # 64-slot mutex table from being exhausted by the older fixture's queues.
+    add_test(NAME oskel.build_hosted_blocking_collections
+      COMMAND ${CMAKE_COMMAND}
+        "-DOSKEL_TEST_NAME=oskel.build_hosted_blocking_collections"
+        "-DOSKEL_EXE=$<TARGET_FILE:oskel>"
+        "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_blocking_collections.oskl"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hosted_extern.cmake")
+    set_tests_properties(oskel.build_hosted_blocking_collections PROPERTIES TIMEOUT 60)
+
     # `Atomic`, `Condition`, `RwLock` and `thread.scope` (PHASE 15.3) are plain
     # Oskel over the mutex and channel surface, so the hosted image must agree
     # with the VM and a signal/broadcast must wake the parked workers.
@@ -4639,7 +4650,7 @@ if(BUILD_TESTING)
       109_annotations_import 110_union_narrowing union_member_common 147_module_public 149_match 150_match_expr
       151_imported_struct 154_unicode_whitespace 158_std_collection_advanced 159_override
       160_std_collection_containers 161_std_collection_aliases member_builtin_surface statement_terminator native_build_memsize
-      native_build_arm64
+      163_std_skip_list native_build_arm64
     )
     if(NOT WIN32)
       # `poll` answers a bad descriptor with zero ready descriptors, while the
