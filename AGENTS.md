@@ -2004,14 +2004,17 @@ corpus are clean.
   program that reads its name, so an image without it keeps its imports
   (`hello` still imports the same twenty-nine libSystem symbols) and its
   bytes. What is still missing is the rest of the `Core` builtin catalogue
-  (`abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
+  (`int`/`double`/`float`/`bool`, the transcendentals and `floor`/`ceil`/
+  `round` that `std.math` calls, `repr`, `isError`, `panic`/`error`/`assert`,
   `$range`, `$nonNull`), `len()` over a range, non-string map keys, the
   source-position tracking the x86-64 image carries, the AAPCS64 extern thunk and the `-r` relocatable
   merge; the
   fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
   its expectations are checked on every runner, and `arm64_runtime_test`'s
   execution half pins the builtins (values and failure texts) on an Apple
-  Silicon host.
+  Silicon host. `abs`, `min` and `max` are not builtins: they are ordinary
+  functions in `std/math.oskl`, so they start working when the builtins that
+  module calls do.
 - The multi-object e2e helper is an `OBJECT` library compiled with
   `-fno-sanitize=all` when the build is sanitized: the object is linked into a
   plain emitted binary that does not carry the ASan runtime. The archive test
