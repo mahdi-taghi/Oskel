@@ -336,6 +336,10 @@ Expand a group to preview each program. Follow its filename to read the source.
 
 ![Rows scrolling under a fixed table header](ui/screenshots/table_sticky.gif)
 
+#### [`ui/table_virtual_sort.oskl`](ui/table_virtual_sort.oskl)
+
+![Sorting a 1000-row virtualized table by name](ui/screenshots/table_virtual_sort.gif)
+
 #### [`ui/virtual_tree.oskl`](ui/virtual_tree.oskl)
 
 ![Scrolling through a large tree of items](ui/screenshots/virtual_tree.gif)

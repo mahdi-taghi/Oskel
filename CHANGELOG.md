@@ -65,6 +65,17 @@ may change between minor versions.
   plain Oskel over the portable primitive surface, so the VM, the AOT backend
   and WebAssembly agree; fixtures `tests/162_std_http_cookie_mime.oskl` and
   `tests/native_build_http_cookie_mime.oskl` pin the behavior.
+- **The arm64 backend lowers the value and error builtins.** `bool()` applies
+  the VM's truthiness, `isError`/`$isError` read the error tag, `$nonNull` (the
+  `!!` operator) raises the hosted sentence on nil, `$range`/`range(start, end)`
+  build the `AotRange` with the literal's inclusive flag, `len()` counts a
+  range, `error(message[, code])` builds the error header with the message
+  rendered by `str()`, and `assert(cond[, message])` raises the message or
+  `assertion failed`. A `for-in` over a range now keeps its cursor inline in
+  either direction, and a key/value loop over an array, a string or a range
+  raises the VM's `key/value iteration ('for k, v in ...') requires a map, got
+  '<type>'` instead of iterating with a nil value. `arm64_runtime_test` pins the
+  success and failure paths on an Apple Silicon host.
 - **The arm64 backend lowers `type`, `len`, `ord` and `chr`.** `type()`
   answers the VM's own type names from an interned table, and a class instance
   answers its class name, read from the map's `className`; `len()` counts a
@@ -206,6 +217,15 @@ may change between minor versions.
   encoding needs no stack size, so a frame of any size is described exactly. The
   x86-64 object and image stay byte for byte.
 ### Fixed
+- **`extends`/`implements` name the modules the file imports when the parent is
+  unknown.** A plain `import modules.animals;` binds `animals.Animal`, so
+  `class Dog extends Animal` failed with `class 'Dog' extends unknown class
+  'Animal'` and nothing else, which reads like a typo in the parent's name. The
+  diagnostic now appends the `(this file imports: ...)` hint `unknown type name`
+  already carried, on both the `extends` and the `implements` path, and
+  `docs/language.md` §4.7.1 says which import form binds the plain name.
+  Fixtures: `tests/errors/extends_unqualified_import.oskl` and
+  `tests/errors/implements_unqualified_import.oskl`.
 - **`type()` answered `nil` for every value on arm64, and the type-quoting
   failure messages were malformed.** `emitTypeNameOf` compared a tag and bound
   its branch target on the very next instruction, so the chain fell through

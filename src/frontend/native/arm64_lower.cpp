@@ -277,6 +277,7 @@ struct Runtime {
   Message lenMember;
   Message indexTypeFail;
   Message iterFail;
+  Message keyValuePrefix;
   Message strBoundsFail;
   Message methodUnsupported;
   Message repeatNegative;
@@ -460,6 +461,18 @@ bool chunkMentions(const Bytecode& proto, const std::string& text) {
   }
   for (const auto& child : proto.children) {
     if (chunkMentions(*child, text)) return true;
+  }
+  return false;
+}
+
+// True when a chunk (or a child) has a key/value `for k, v in ...` loop: the
+// ITER lowering then needs the type-name table for the rejection message.
+bool hasKeyValueIteration(const Bytecode& proto) {
+  for (const Instruction& ins : proto.code) {
+    if (ins.op == OpCode::ITER && ins.d >= 0) return true;
+  }
+  for (const auto& child : proto.children) {
+    if (hasKeyValueIteration(*child)) return true;
   }
   return false;
 }
@@ -7076,6 +7089,7 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
         Encoder::Label iterDone = e.newLabel();
         Encoder::Label iterEnd = e.newLabel();
         Encoder::Label failIter = e.newLabel();
+        Encoder::Label failKeyValue = e.newLabel();
         Encoder::Label failCursor = e.newLabel();
         Encoder::Label iterFinal = e.newLabel();
         const std::uint32_t iterable = static_cast<std::uint32_t>(kSlotSize * ins.b);
@@ -7095,6 +7109,7 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
         e.b(failIter);
 
         e.bind(iterArray);
+        if (ins.d >= 0) e.b(failKeyValue);
         e.ldrUoff(10, kRegFileBase, iterable + kSlotPayload);
         e.ldrUoff(11, kRegFileBase, cursor);
         e.cmpImm(11, static_cast<std::uint32_t>(kTagNil));
@@ -7189,6 +7204,7 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
         e.b(iterEnd);
 
         e.bind(iterStr);
+        if (ins.d >= 0) e.b(failKeyValue);
         e.ldrUoff(10, kRegFileBase, iterable + kSlotPayload);
         e.ldrUoff(11, kRegFileBase, cursor);
         e.cmpImm(11, static_cast<std::uint32_t>(kTagNil));
@@ -7246,6 +7262,7 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
         // runtime do. The cursor is the current value, so the first turn uses
         // the start and every later turn the previous value's step.
         e.bind(iterRange);
+        if (ins.d >= 0) e.b(failKeyValue);
         e.ldrUoff(10, kRegFileBase, iterable + kSlotPayload);  // AotRange*
         e.ldrUoff(11, kRegFileBase, cursor);
         e.cmpImm(11, static_cast<std::uint32_t>(kTagNil));
@@ -7318,6 +7335,14 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
 
         e.bind(iterEnd);
         e.b(iterFinal);
+        // A key/value pair is a map's shape; the hosted engine rejects an
+        // array, a string or a range by name instead of answering nil.
+        if (ins.d >= 0) {
+          e.bind(failKeyValue);
+          e.ldrUoff(9, kRegFileBase, iterable);
+          e.ldrUoff(10, kRegFileBase, iterable + kSlotPayload);
+          emitTypeFail(e, rt, 9, 10, rt.keyValuePrefix);
+        }
         e.bind(failIter);
         emitFailCall(e, rt.fail, rt.iterFail);
         e.bind(failCursor);
@@ -9468,18 +9493,24 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
     if (slot >= 0) usesMath = true;
   }
   // The type-name table also backs every string method's argument tail, so a
-  // program that calls one of them emits it even without `type()`.
+  // program that calls one of them emits it even without `type()`. A key/value
+  // loop over a non-map names the type too.
+  const bool usesKeyValueIter = hasKeyValueIteration(proto);
+  if (usesKeyValueIter) {
+    rt.keyValuePrefix =
+        addStringMessage(e, blobs, "key/value iteration ('for k, v in ...') requires a map, got '");
+  }
   const bool usesTypeTail =
-      usesCoreBuiltins || usesMath || globals.intSlot >= 0 || globals.floatSlot >= 0 ||
-      chunkMentions(proto, "contains") || chunkMentions(proto, "startsWith") ||
-      chunkMentions(proto, "endsWith") || chunkMentions(proto, "indexOf") ||
-      chunkMentions(proto, "repeat") || chunkMentions(proto, "substr") ||
-      chunkMentions(proto, "replace") || chunkMentions(proto, "replaceFirst") ||
-      chunkMentions(proto, "padStart") || chunkMentions(proto, "padEnd") ||
-      chunkMentions(proto, "split") || chunkMentions(proto, "error") ||
-      chunkMentions(proto, "panic") || chunkMentions(proto, "assert") ||
-      chunkMentions(proto, "isError") || chunkMentions(proto, "$isError") ||
-      chunkMentions(proto, "$nonNull");
+      usesCoreBuiltins || usesMath || usesKeyValueIter || globals.intSlot >= 0 ||
+      globals.floatSlot >= 0 || chunkMentions(proto, "contains") ||
+      chunkMentions(proto, "startsWith") || chunkMentions(proto, "endsWith") ||
+      chunkMentions(proto, "indexOf") || chunkMentions(proto, "repeat") ||
+      chunkMentions(proto, "substr") || chunkMentions(proto, "replace") ||
+      chunkMentions(proto, "replaceFirst") || chunkMentions(proto, "padStart") ||
+      chunkMentions(proto, "padEnd") || chunkMentions(proto, "split") ||
+      chunkMentions(proto, "error") || chunkMentions(proto, "panic") ||
+      chunkMentions(proto, "assert") || chunkMentions(proto, "isError") ||
+      chunkMentions(proto, "$isError") || chunkMentions(proto, "$nonNull");
   if (usesTypeTail) {
     TypeNames typeNames;
     typeNames.table = {
