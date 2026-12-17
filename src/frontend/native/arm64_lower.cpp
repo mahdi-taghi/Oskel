@@ -9447,21 +9447,20 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   // loop over a non-map names the type too.
   const bool usesKeyValueIter = hasKeyValueIteration(proto);
   if (usesKeyValueIter) {
-    rt.keyValuePrefix = addStringMessage(
-        e, blobs, "key/value iteration ('for k, v in ...') requires a map, got '");
+    rt.keyValuePrefix =
+        addStringMessage(e, blobs, "key/value iteration ('for k, v in ...') requires a map, got '");
   }
   const bool usesTypeTail =
       usesCoreBuiltins || usesMath || usesKeyValueIter || globals.intSlot >= 0 ||
-      globals.floatSlot >= 0 ||
-      chunkMentions(proto, "contains") || chunkMentions(proto, "startsWith") ||
-      chunkMentions(proto, "endsWith") || chunkMentions(proto, "indexOf") ||
-      chunkMentions(proto, "repeat") || chunkMentions(proto, "substr") ||
-      chunkMentions(proto, "replace") || chunkMentions(proto, "replaceFirst") ||
-      chunkMentions(proto, "padStart") || chunkMentions(proto, "padEnd") ||
-      chunkMentions(proto, "split") || chunkMentions(proto, "error") ||
-      chunkMentions(proto, "panic") || chunkMentions(proto, "assert") ||
-      chunkMentions(proto, "isError") || chunkMentions(proto, "$isError") ||
-      chunkMentions(proto, "$nonNull");
+      globals.floatSlot >= 0 || chunkMentions(proto, "contains") ||
+      chunkMentions(proto, "startsWith") || chunkMentions(proto, "endsWith") ||
+      chunkMentions(proto, "indexOf") || chunkMentions(proto, "repeat") ||
+      chunkMentions(proto, "substr") || chunkMentions(proto, "replace") ||
+      chunkMentions(proto, "replaceFirst") || chunkMentions(proto, "padStart") ||
+      chunkMentions(proto, "padEnd") || chunkMentions(proto, "split") ||
+      chunkMentions(proto, "error") || chunkMentions(proto, "panic") ||
+      chunkMentions(proto, "assert") || chunkMentions(proto, "isError") ||
+      chunkMentions(proto, "$isError") || chunkMentions(proto, "$nonNull");
   if (usesTypeTail) {
     TypeNames typeNames;
     typeNames.table = {
