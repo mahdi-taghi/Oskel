@@ -7,6 +7,7 @@
 // every image and checks stdout; on every other host the image cannot execute,
 // so only the structure is checked.
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -291,6 +292,12 @@ static void testExecution() {
   std::vector<LinkInput> inputs = {{"object", object}};
   const std::vector<std::uint8_t> image = linkMachOExecutable(inputs, options);
   runImage(image, "hello\n", "the prelude image writes its message");
+
+  // The `extern "C"` thunks against the real libSystem: an int, a string
+  // argument, a `cstring` return (with its NULL and its `type`), and a double.
+  const arm64::Arm64Image externImage = arm64::lowerArm64Program(compileSource(kExternSource));
+  runImage(linkProgram(externImage), "7 7\n5 0\ncstring\ntrue\ntrue\n",
+           "the extern thunk image matches the VM");
 }
 #endif
 
@@ -302,6 +309,107 @@ static std::vector<std::uint8_t> linkProgram(const arm64::Arm64Image& lowered) {
   options.target = Target::macArm64();
   std::vector<LinkInput> inputs = {{"object", object}};
   return linkMachOExecutable(inputs, options);
+}
+
+// The `extern "C"` fixture: an int, a string argument, a `cstring` return and a
+// double, all against libSystem symbols every macOS runner exports.
+static const char* const kExternSource =
+    "extern \"C\" {\n"
+    "  fn abs(x: int): int;\n"
+    "  fn strlen(s: cstring): int;\n"
+    "  fn getenv(name: cstring): cstring;\n"
+    "  fn sqrt(x: double): double;\n"
+    "}\n"
+    "print(abs(-7), abs(7));\n"
+    "print(strlen(\"hello\"), strlen(\"\"));\n"
+    "print(type(getenv(\"PATH\")));\n"
+    "print(getenv(\"OSKEL_NO_SUCH_VARIABLE\") == nil);\n"
+    "print(sqrt(2.0) > 1.41);\n";
+
+static std::string cStringAt(const std::vector<std::uint8_t>& b, std::size_t off) {
+  std::string s;
+  while (off < b.size() && b[off] != 0) s.push_back(static_cast<char>(b[off++]));
+  return s;
+}
+
+// The undefined symbols of a Mach-O object: one per import its relocations name.
+static std::vector<std::string> undefinedSymbols(const std::vector<std::uint8_t>& object) {
+  std::vector<std::string> names;
+  const std::size_t symtab = findCommand(object, 0x2);  // LC_SYMTAB
+  if (symtab == 0) return names;
+  const std::uint32_t symoff = read32(object, symtab + 8);
+  const std::uint32_t nsyms = read32(object, symtab + 12);
+  const std::uint32_t stroff = read32(object, symtab + 16);
+  for (std::uint32_t i = 0; i < nsyms; ++i) {
+    const std::size_t base = symoff + i * 16u;
+    if ((object[base + 4] & 0x0Eu) != 0) continue;  // not N_UNDF
+    std::string name = cStringAt(object, stroff + read32(object, base));
+    if (!name.empty()) names.push_back(std::move(name));  // index 0 is the null symbol
+  }
+  return names;
+}
+
+static void testExternThunks() {
+  const arm64::Arm64Image image = arm64::lowerArm64Program(compileSource(kExternSource));
+  const std::vector<std::uint8_t> object = buildRelocatableObject(
+      Target::macArm64(), image.text, {}, image.externals, image.exports, {}, {}, image.functions);
+  const std::vector<std::string> imports = undefinedSymbols(object);
+  const auto importsName = [&imports](const char* name) {
+    return std::find(imports.begin(), imports.end(), name) != imports.end();
+  };
+  check(importsName("_abs"), "the object imports abs");
+  check(importsName("_strlen"), "the object imports strlen");
+  check(importsName("_getenv"), "the object imports getenv");
+  check(importsName("_sqrt"), "the object imports sqrt");
+  check(importsName("_malloc"), "the object imports malloc for the result boxes");
+
+  // One `bl` per declaration reaches a stub: the thunk is what the program
+  // calls, and the symbol is what the thunk calls.
+  const std::vector<std::uint8_t> executable = linkProgram(image);
+  const Section text = findSection(executable, "__TEXT", "__text");
+  const Section stubs = findSection(executable, "__TEXT", "__stubs");
+  check(text.found && stubs.found, "the extern image has __text and __stubs");
+  if (text.found && stubs.found) {
+    check(stubs.size == imports.size() * 12u, "the extern image has one stub per import");
+    const char* wanted[] = {"abs", "strlen", "getenv", "sqrt"};
+    for (const char* symbol : wanted) {
+      bool reaches = false;
+      for (const ExternalRef& ref : image.externals) {
+        if (ref.symbol != symbol) continue;
+        const std::uint32_t word = read32(executable, text.offset + ref.patchAt);
+        std::int64_t imm = static_cast<std::int64_t>(word & 0x03FFFFFFu);
+        if (imm & 0x02000000) imm -= 0x04000000;
+        const std::int64_t target = static_cast<std::int64_t>(text.addr + ref.patchAt) + imm * 4;
+        if (target >= static_cast<std::int64_t>(stubs.addr) &&
+            target < static_cast<std::int64_t>(stubs.addr + stubs.size)) {
+          reaches = true;
+        }
+      }
+      check(reaches, symbol == std::string("abs")      ? "bl abs reaches a stub"
+                     : symbol == std::string("strlen") ? "bl strlen reaches a stub"
+                     : symbol == std::string("getenv") ? "bl getenv reaches a stub"
+                                                       : "bl sqrt reaches a stub");
+    }
+  }
+
+  // A shape the thunk cannot marshal is refused by name when the program calls
+  // it, and an unused declaration stays harmless.
+  bool refused = false;
+  try {
+    arm64::lowerArm64Program(compileSource(
+        "extern \"C\" {\n  fn printf(fmt: cstring, ...): int;\n}\nprint(printf(\"hi\"));\n"));
+  } catch (const LoweringError& error) {
+    refused = std::string(error.what()).find("C variadic") != std::string::npos;
+  }
+  check(refused, "a used C variadic is refused by name");
+  bool unusedBuilds = true;
+  try {
+    arm64::lowerArm64Program(compileSource(
+        "extern \"C\" {\n  fn printf(fmt: cstring, ...): int;\n}\nprint(\"no call\");\n"));
+  } catch (const LoweringError&) {
+    unusedBuilds = false;
+  }
+  check(unusedBuilds, "an unused variadic declaration stays harmless");
 }
 
 static void testProgram() {
@@ -1190,6 +1298,7 @@ static void testProgram() {
 int main() {
   testPreludeWords();
   testObjectAndImage();
+  testExternThunks();
   testProgram();
 #if defined(__APPLE__) && defined(__aarch64__)
   testExecution();

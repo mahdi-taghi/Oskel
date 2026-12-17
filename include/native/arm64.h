@@ -108,6 +108,7 @@ class Encoder {
   void scvtf(int rd, int rn);         // scvtf d<rd>, x<rn>
   void fcvtToDouble(int rd, int rn);  // fcvt d<rd>, s<rn>
   void fcvtToSingle(int rd, int rn);  // fcvt s<rd>, d<rn>
+  void fcvtzs(int rd, int rn);        // fcvtzs x<rd>, d<rn> (toward zero)
   // Single-source floating point: the four `std.math` primitives the ISA
   // computes exactly. `frintp` is `ceil`, `frintm` is `floor` and `frinta` is
   // C's `round` (nearest, ties away from zero), which is what the VM calls.

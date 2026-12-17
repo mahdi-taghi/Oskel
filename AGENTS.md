@@ -2024,12 +2024,12 @@ corpus are clean.
   What is still missing is the rest of the `Core` builtin catalogue
   (`int`/`double`/`float`/`bool` as conversions, `repr`, `isError`,
   `error`/`assert`, `$range`, `$nonNull`), `len()` over a range, non-string
-  map keys, the source-position tracking the x86-64 image carries, the
-  AAPCS64 extern thunk and the `-r` relocatable merge; the
+  map keys, the source-position tracking the x86-64 image carries, a
+  struct/callback/variadic extern thunk and the `-r` relocatable merge; the
   fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
   its expectations are checked on every runner, and `arm64_runtime_test`'s
-  execution half pins the builtins (values and failure texts) on an Apple
-  Silicon host.
+  execution half pins the builtins and the extern thunks (values and failure
+  texts) on an Apple Silicon host.
 - **Register 31 is `XZR` in `add`/`sub`'s shifted-register form, and `sp` in
   the extended one.** `add sp, sp, x9` is `8B2963FF` (extended, option `0b011`
   = UXTX), not `8B0903FF` (shifted, which reads `xzr`): the base of the

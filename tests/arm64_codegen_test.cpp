@@ -86,6 +86,7 @@ static void testInstructions() {
   expectWord("fmov s3, w5", 0x1E2700A3u, [](arm64::Encoder& e) { e.fmovToFp32(3, 5); });
   expectWord("fmov w5, s3", 0x1E260065u, [](arm64::Encoder& e) { e.fmovFromFp32(5, 3); });
   expectWord("scvtf d0, x1", 0x9E620020u, [](arm64::Encoder& e) { e.scvtf(0, 1); });
+  expectWord("fcvtzs x9, d10", 0x9E780149u, [](arm64::Encoder& e) { e.fcvtzs(9, 10); });
   expectWord("fcvt d0, s0", 0x1E22C000u, [](arm64::Encoder& e) { e.fcvtToDouble(0, 0); });
   expectWord("fcvt s0, d0", 0x1E624000u, [](arm64::Encoder& e) { e.fcvtToSingle(0, 0); });
   // `std.math`'s four exact primitives. Each expected word is the output of an
