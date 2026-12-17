@@ -104,6 +104,23 @@ may change between minor versions.
   binder and not the other's.
 
 ### Fixed
+- **`type()` answered `nil` for every value on arm64, and the type-quoting
+  failure messages were malformed.** `emitTypeNameOf` compared a tag and bound
+  its branch target on the very next instruction, so the chain fell through
+  into the first entry and `type(1)` printed `nil`; the loop now jumps over the
+  entry it did not match. The four message prefixes and the closing-quote tail
+  that `emitTypeFail` concatenates were raw `addMessage` blobs read as
+  `AotString` headers, and the closing quote was concatenated *before* the
+  prefix, so `ord(1)` printed `'ord() expects ... got 'int`; the prefixes now
+  come from `addStringMessage` and the tail is the second operand. `ord()` and
+  `chr()` also read their argument's payload before loading it, so the failure
+  path quoted an uninitialised register. The string methods' argument errors
+  now carry the VM's full wording (`contains() expects a string text, got
+  'int'`, `substr() expects an integer length, got 'string'`) instead of the
+  shared `string method argument must be a string`, and every method checks
+  its arity before reading an argument (`chars() expects 0 arguments, got 1`,
+  `substr() expects between 1 and 2 arguments, got 0`). `arm64_runtime_test`
+  carries the VM's text for all of them.
 - **`bindgen --cxx` no longer ends the generated module with a blank line.**
   The trailing separator after the last function failed `oskel-fmt --check`
   and was only invisible because the checked-in `std/internal/skia.oskl` had

@@ -170,7 +170,6 @@ struct Runtime {
   Message mapKeyTypeFail;
   Message strBoundsFail;
   Message methodUnsupported;
-  Message methodArgType;
   Message repeatNegative;
   Message repeatLarge;
   Message strIndexTypeFail;
@@ -323,6 +322,15 @@ Encoder::Label addString(Encoder& e, std::vector<Blob>& blobs, const std::string
   blob.bytes += text;
   blobs.push_back(std::move(blob));
   return blobs.back().label;
+}
+
+// A message whose label names an `AotString` blob: `emitTypeFail` concatenates
+// the prefix as a value, so a raw `addMessage` blob would be read as a header.
+Message addStringMessage(Encoder& e, std::vector<Blob>& blobs, std::string text) {
+  Message message;
+  message.text = std::move(text);
+  message.label = addString(e, blobs, message.text);
+  return message;
 }
 
 void emitBlobs(Encoder& e, const std::vector<Blob>& blobs) {
@@ -2021,12 +2029,12 @@ void emitTypeNameOf(Encoder& e, Encoder::Label label, const TypeNames& names) {
   e.cmpImm(0, static_cast<std::uint32_t>(kTagMap));
   e.bCond(Encoder::Eq, mapPath);
   for (const auto& entry : names.table) {
-    Encoder::Label target = e.newLabel();
+    Encoder::Label next = e.newLabel();
     e.cmpImm(0, static_cast<std::uint32_t>(entry.first));
-    e.bCond(Encoder::Eq, target);
-    e.bind(target);
+    e.bCond(Encoder::Ne, next);
     e.adr(0, entry.second);
     e.ret();
+    e.bind(next);
   }
   e.adr(0, names.unknownName);
   e.ret();
@@ -2066,7 +2074,9 @@ void emitBuiltinEpilogue(Encoder& e) {
 }
 
 // `"<prefix>" + type name + "'"`: the tail every argument failure carries, so
-// the image words it the way the VM's `wantString`/`wantInt` do.
+// the image words it the way the VM's `wantString`/`wantInt` do. The prefix and
+// `rt.typeTail` must name `AotString` blobs (`addStringMessage`), because both
+// travel through `concat` as values.
 void emitTypeFail(Encoder& e, const Runtime& rt, int tagReg, int payloadReg,
                   const Message& prefix) {
   e.movReg(0, tagReg);
@@ -2078,10 +2088,10 @@ void emitTypeFail(Encoder& e, const Runtime& rt, int tagReg, int payloadReg,
   e.movz(2, static_cast<std::uint16_t>(kTagStr));
   e.movReg(3, 23);
   e.bl(rt.concat);
-  e.movReg(2, 0);
-  e.movReg(3, 1);
-  e.adr(1, rt.typeTail.label);
-  e.movz(0, static_cast<std::uint16_t>(kTagStr));
+  // Append the closing quote to the concatenation already in x0/x1: the tail is
+  // the second operand, not the first.
+  e.adr(3, rt.typeTail.label);
+  e.movz(2, static_cast<std::uint16_t>(kTagStr));
   e.bl(rt.concat);
   e.movReg(9, 1);
   e.ldrUoff(1, 9, static_cast<std::uint32_t>(offsetof(AotString, length)));
@@ -2175,9 +2185,9 @@ void emitOrdBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label, const M
   e.cmpImm(1, 1);
   e.bCond(Encoder::Ne, failArity);
   e.ldrUoff(9, 19, 0);
+  e.ldrUoff(20, 19, 8);
   e.cmpImm(9, static_cast<std::uint32_t>(kTagStr));
   e.bCond(Encoder::Ne, failType);
-  e.ldrUoff(20, 19, 8);
   e.movReg(0, 20);
   e.bl(rt.utf8Length);
   e.cmpImm(0, 1);
@@ -2214,9 +2224,9 @@ std::size_t emitChrBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label,
   e.cmpImm(1, 1);
   e.bCond(Encoder::Ne, failArity);
   e.ldrUoff(9, 19, 0);
+  e.ldrUoff(20, 19, 8);
   e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
   e.bCond(Encoder::Ne, failType);
-  e.ldrUoff(20, 19, 8);
   e.movz(9, 0);
   e.cmpReg(20, 9);
   e.bCond(Encoder::Lt, failRange);
@@ -5197,6 +5207,20 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
           const int recvReg = info.first;
           const std::string& name = info.second;
           const auto slot = [](int reg) { return static_cast<std::uint32_t>(kSlotSize * reg); };
+          // A method's argument errors quote the VM's wording: the arity
+          // prefix names the count and the shared body appends `, got N`; the
+          // type tail appends `, got '<type>'`.
+          const auto failArity = [&](const char* method, const char* expected, int argc) {
+            emitMethodArityFail(
+                e, rt, argc,
+                addMessage(e, *plan.blobs, std::string(method) + "() expects " + expected));
+          };
+          const auto failType = [&](const char* method, const char* expected, int tagReg,
+                                    int payloadReg) {
+            const Message prefix = addStringMessage(
+                e, *plan.blobs, std::string(method) + "() expects " + expected + ", got '");
+            emitTypeFail(e, rt, tagReg, payloadReg, prefix);
+          };
           Encoder::Label unsupported = e.newLabel();
           Encoder::Label done = e.newLabel();
           e.ldrUoff(9, kRegFileBase, slot(recvReg));
@@ -5204,12 +5228,18 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
           e.bCond(Encoder::Ne, unsupported);
           if (name == "contains" || name == "startsWith" || name == "endsWith" ||
               name == "indexOf") {
+            if (ins.b != 1) failArity(name.c_str(), "1 argument", ins.b);
             e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
             e.ldrUoff(10, kRegFileBase, slot(ins.a + 1));
             e.cmpImm(10, static_cast<std::uint32_t>(kTagStr));
             Encoder::Label argOk = e.newLabel();
             e.bCond(Encoder::Eq, argOk);
-            emitFailCall(e, rt.fail, rt.methodArgType);
+            e.ldrUoff(11, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
+            failType(name.c_str(),
+                     name == "startsWith"
+                         ? "a string prefix"
+                         : (name == "endsWith" ? "a string suffix" : "a string text"),
+                     10, 11);
             e.bind(argOk);
             e.ldrUoff(1, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
             if (name == "contains") {
@@ -5224,11 +5254,13 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
             emitStore(e, ins.a, 0, 1);
             e.b(done);
           } else if (name == "repeat") {
+            if (ins.b != 1) failArity("repeat", "1 argument", ins.b);
             e.ldrUoff(10, kRegFileBase, slot(ins.a + 1));
             e.cmpImm(10, static_cast<std::uint32_t>(kTagInt));
             Encoder::Label argOk = e.newLabel();
             e.bCond(Encoder::Eq, argOk);
-            emitFailCall(e, rt.fail, rt.methodArgType);
+            e.ldrUoff(11, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
+            failType("repeat", "an integer count", 10, 11);
             e.bind(argOk);
             e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
             e.ldrUoff(1, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
@@ -5236,11 +5268,13 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
             emitStore(e, ins.a, 0, 1);
             e.b(done);
           } else if (name == "reversed") {
+            if (ins.b != 0) failArity("reversed", "0 arguments", ins.b);
             e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
             e.bl(rt.strReverse);
             emitStore(e, ins.a, 0, 1);
             e.b(done);
           } else if (name == "trim" || name == "trimStart" || name == "trimEnd") {
+            if (ins.b != 0) failArity(name.c_str(), "0 arguments", ins.b);
             e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
             const std::uint32_t side = name == "trim" ? 0u : (name == "trimStart" ? 1u : 2u);
             e.movz(1, static_cast<std::uint16_t>(side));
@@ -5248,11 +5282,13 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
             emitStore(e, ins.a, 0, 1);
             e.b(done);
           } else if (name == "substr") {
+            if (ins.b < 1 || ins.b > 2) failArity("substr", "between 1 and 2 arguments", ins.b);
             e.ldrUoff(10, kRegFileBase, slot(ins.a + 1));
             e.cmpImm(10, static_cast<std::uint32_t>(kTagInt));
             Encoder::Label argOk = e.newLabel();
             e.bCond(Encoder::Eq, argOk);
-            emitFailCall(e, rt.fail, rt.methodArgType);
+            e.ldrUoff(11, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
+            failType("substr", "an integer start", 10, 11);
             e.bind(argOk);
             e.ldrUoff(1, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
             if (ins.b == 2) {
@@ -5260,7 +5296,8 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
               e.cmpImm(10, static_cast<std::uint32_t>(kTagInt));
               Encoder::Label arg2Ok = e.newLabel();
               e.bCond(Encoder::Eq, arg2Ok);
-              emitFailCall(e, rt.fail, rt.methodArgType);
+              e.ldrUoff(11, kRegFileBase, slot(ins.a + 2) + kSlotPayload);
+              failType("substr", "an integer length", 10, 11);
               e.bind(arg2Ok);
               e.ldrUoff(3, kRegFileBase, slot(ins.a + 2) + kSlotPayload);
               e.movz(2, 1);
@@ -5273,6 +5310,7 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
             emitStore(e, ins.a, 0, 1);
             e.b(done);
           } else if (name == "chars") {
+            if (ins.b != 0) failArity("chars", "0 arguments", ins.b);
             e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
             e.bl(rt.strChars);
             emitStore(e, ins.a, 0, 1);
@@ -5301,7 +5339,9 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
               e.cmpImm(9, static_cast<std::uint32_t>(kTagStr));
               Encoder::Label ok = e.newLabel();
               e.bCond(Encoder::Eq, ok);
-              emitFailCall(e, rt.fail, rt.methodArgType);
+              e.ldrUoff(10, kRegFileBase, slot(ins.a + arg) + kSlotPayload);
+              failType(name.c_str(),
+                       arg == 1 ? "a string search text" : "a string replacement text", 9, 10);
               e.bind(ok);
             }
             e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
@@ -5319,14 +5359,16 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
             e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
             Encoder::Label widthOk = e.newLabel();
             e.bCond(Encoder::Eq, widthOk);
-            emitFailCall(e, rt.fail, rt.methodArgType);
+            e.ldrUoff(10, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
+            failType(name.c_str(), "an integer width", 9, 10);
             e.bind(widthOk);
             if (ins.b == 2) {
               e.ldrUoff(9, kRegFileBase, slot(ins.a + 2));
               e.cmpImm(9, static_cast<std::uint32_t>(kTagStr));
               Encoder::Label fillOk = e.newLabel();
               e.bCond(Encoder::Eq, fillOk);
-              emitFailCall(e, rt.fail, rt.methodArgType);
+              e.ldrUoff(10, kRegFileBase, slot(ins.a + 2) + kSlotPayload);
+              failType(name.c_str(), "a string fill", 9, 10);
               e.bind(fillOk);
             }
             e.ldrUoff(0, kRegFileBase, slot(recvReg) + kSlotPayload);
@@ -5347,7 +5389,8 @@ void lowerBody(Encoder& e, const Bytecode& proto, const Plan& plan, const Frame&
               e.cmpImm(9, static_cast<std::uint32_t>(kTagStr));
               Encoder::Label sepOk = e.newLabel();
               e.bCond(Encoder::Eq, sepOk);
-              emitFailCall(e, rt.fail, rt.methodArgType);
+              e.ldrUoff(10, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
+              failType("split", "a string separator", 9, 10);
               e.bind(sepOk);
               e.ldrUoff(1, kRegFileBase, slot(ins.a + 1) + kSlotPayload);
               e.ldrUoff(9, 1, static_cast<std::uint32_t>(kAotStringLengthOffset));
@@ -6258,10 +6301,10 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.typeArity = addMessage(e, blobs, "type() expects 1 argument");
   rt.ordArity = addMessage(e, blobs, "ord() expects 1 argument");
   rt.chrArity = addMessage(e, blobs, "chr() expects 1 argument");
-  rt.lenBadTypePrefix = addMessage(e, blobs, "len() is not defined for values of type '");
-  rt.ordTypePrefix = addMessage(e, blobs, "ord() expects a string argument, got '");
-  rt.chrTypePrefix = addMessage(e, blobs, "chr() expects an integer argument, got '");
-  rt.typeTail = addMessage(e, blobs, "'");
+  rt.lenBadTypePrefix = addStringMessage(e, blobs, "len() is not defined for values of type '");
+  rt.ordTypePrefix = addStringMessage(e, blobs, "ord() expects a string argument, got '");
+  rt.chrTypePrefix = addStringMessage(e, blobs, "chr() expects an integer argument, got '");
+  rt.typeTail = addStringMessage(e, blobs, "'");
   rt.ordSingleChar = addMessage(e, blobs, native::messages::kOrdExpectsASingleCharacter);
   rt.chrOutOfRange = addMessage(e, blobs, native::messages::kChrCodePointOutOfRange);
   rt.chrSurrogate = addMessage(e, blobs, native::messages::kChrCodePointIsASurrogate);
@@ -6387,7 +6430,6 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   const std::size_t stringStepMalloc = emitStringStep(e, rt.stringStep);
   emitStringCompare(e, rt.stringCompare);
   rt.methodUnsupported = addMessage(e, blobs, "arm64: this method is not lowered yet");
-  rt.methodArgType = addMessage(e, blobs, "string method argument must be a string");
   rt.repeatNegative = addMessage(e, blobs, "repeat count cannot be negative");
   rt.repeatLarge = addMessage(e, blobs, "repeat result is too large");
   emitStrFindFrom(e, rt.strFindFrom);
@@ -6427,7 +6469,16 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   std::size_t chrMalloc = 0;
   const bool usesCoreBuiltins =
       globals.lenSlot >= 0 || globals.typeSlot >= 0 || globals.ordSlot >= 0 || globals.chrSlot >= 0;
-  if (usesCoreBuiltins) {
+  // The type-name table also backs every string method's argument tail, so a
+  // program that calls one of them emits it even without `type()`.
+  const bool usesTypeTail =
+      usesCoreBuiltins || chunkMentions(proto, "contains") || chunkMentions(proto, "startsWith") ||
+      chunkMentions(proto, "endsWith") || chunkMentions(proto, "indexOf") ||
+      chunkMentions(proto, "repeat") || chunkMentions(proto, "substr") ||
+      chunkMentions(proto, "replace") || chunkMentions(proto, "replaceFirst") ||
+      chunkMentions(proto, "padStart") || chunkMentions(proto, "padEnd") ||
+      chunkMentions(proto, "split");
+  if (usesTypeTail) {
     TypeNames typeNames;
     typeNames.table = {
         {kTagNil, addString(e, blobs, "nil")},       {kTagBool, addString(e, blobs, "bool")},
@@ -6440,6 +6491,8 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
     typeNames.mapName = typeNames.table[7].second;
     typeNames.unknownName = addString(e, blobs, "unknown");
     emitTypeNameOf(e, rt.typeNameOf, typeNames);
+  }
+  if (usesCoreBuiltins) {
     emitTypeBuiltin(e, rt, rt.typeBody, rt.typeArity);
     emitLenBuiltin(e, rt, rt.lenBody, rt.lenArity);
     emitOrdBuiltin(e, rt, rt.ordBody, rt.ordArity, rt.ordSingleChar);

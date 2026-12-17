@@ -300,10 +300,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     method, and both passes (measure, then write) re-encode the mapped code
     point, so a mapping that changes the byte length is exact. Any method the
     backend does not lower yet exits 70 with a dedicated message rather than
-    mis-compiling; an argument of the wrong type still reports the shared
-    `string method argument must be a string` rather than the VM's
-    `<name>() expects a string <what>, got '<type>'`, the one wording gap left
-    on this surface.
+    mis-compiling. A wrong argument type builds the VM's own tail
+    (`<name>() expects a <what>, got '<type>'`) from the type-name table the
+    `Core` builtins share, and every method checks its arity before reading an
+    argument; `type()`, `len()`, `ord()` and `chr()` use the same table, which
+    is emitted only for a program that reaches it.
     The `Core` builtin catalogue is growing: `type()` answers the VM's own
     type names from an interned table (a class instance reports its class,
     read from the map's `className`), `len()` counts a string's code points,
@@ -326,10 +327,8 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     rest of the `Core` builtin catalogue (the runtime seeds `print`, `str`,
     `$str`, `$slice`, `type`, `len`, `ord`, `chr` and the string methods --
     `abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
-    `$range` and `$nonNull` are still missing), `len()` over a range, the
-    source-position tracking the x86-64 image carries, and the shared
-    `string method argument must be a string` wording the *methods* still use
-    (the builtins now carry the full tail).
+    `$range` and `$nonNull` are still missing), `len()` over a range, and the
+    source-position tracking the x86-64 image carries.
 
 32. **[P1]** `async`/`await` has a scheduler (PHASE 11.2.2), a resumable
     state-machine splitter (PHASE 11.2.3a/11.2.3b) and a top-level `await`
