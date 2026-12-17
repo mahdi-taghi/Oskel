@@ -181,6 +181,12 @@ bool analyzeConstructor(const Bytecode& proto, const Bytecode& chunk,
     break;
   }
   if (out.fieldsBuilder == nullptr) return false;
+  for (const std::shared_ptr<Bytecode>& child : chunk.children) {
+    if (child && child->name == methodsName) {
+      out.methodsBuilder = child.get();
+      break;
+    }
+  }
   out.bodyStart = base;
   out.setClassIndex = base + 11;
   out.selfRegister = code[base + 8].a;

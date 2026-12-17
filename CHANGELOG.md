@@ -1439,6 +1439,15 @@ may change between minor versions.
   way.
 
 ### Changed
+- **A construction reads the shared method table instead of calling for it.**
+  The constructor fusion (14.17) removed the field-builder and `$setClass`
+  calls and left `$class$methods$Name(self)` standing, a cache hit after the
+  first instance: the builder stores its table in a hidden slot and every later
+  call returns it. The site now reads that slot and calls the builder only while
+  it is empty, which takes a call, an arity check and a dispatch out of every
+  construction: a one-field instance 28.4 -> 26.6 ns, with an empty map, a
+  map literal and the field and method inline caches unmoved. A class whose
+  builder is not shareable keeps its old code.
 - **One allocation per instance.** `oskel_table_new` allocated a map's header
   and its entries block in two arena calls, so a one-field instance cost 38 ns
   of which only 10 were the map itself. A literal already knows how many slots
