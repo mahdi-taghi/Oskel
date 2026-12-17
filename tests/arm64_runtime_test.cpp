@@ -1511,6 +1511,65 @@ static void testProgram() {
   const Bytecode dollarRangeBounds = compileSource("print(type(1..\"x\"));\n");
   runImageFailure(linkProgram(arm64::lowerArm64Program(dollarRangeBounds)), 70,
                   "range bounds must be integers", "$range rejects a non-integer bound");
+
+  // The value builtins: `bool`, `isError`/`$isError`, `$nonNull`, the range
+  // literal and `range()`, `len` over a range, `error`, `assert` and a `for-in`
+  // over a range in both directions and both bounds forms. The expected text is
+  // the VM's output for the same source.
+  const Bytecode values = compileSource(
+      "print(bool(0), bool(nil), bool(false), bool(\"\"));\n"
+      "let r = 0..3;\n"
+      "print(len(r), type(r));\n"
+      "var s = 0;\n"
+      "for i in 0..3 { s = s + i; }\n"
+      "print(s);\n"
+      "var d = 0;\n"
+      "for i in 3..0 { d = d + i; }\n"
+      "print(d);\n"
+      "var inc = 0;\n"
+      "for i in 0..=3 { inc = inc + i; }\n"
+      "print(inc);\n"
+      "let e = error(\"boom\", 7);\n"
+      "print(isError(e), isError(\"boom\"));\n"
+      "print(len(range(0, 5)), len(range(5, 0)), len(0..=5));\n"
+      "assert(true);\n"
+      "assert(len(0..=9) == 10, \"len\");\n"
+      "print(\"done\");\n");
+  const arm64::Arm64Image valuesImage = arm64::lowerArm64Program(values);
+  const std::vector<std::uint8_t> valuesExecutable = linkProgram(valuesImage);
+  check(read32(valuesExecutable, 12) == 2u, "the value-builtin image is MH_EXECUTE");
+  runImage(valuesExecutable, "true false false true\n3 range\n3\n6\n6\ntrue false\n5 5 6\ndone\n",
+           "bool/range/len/error/isError/assert match the VM");
+  const Bytecode nonNull = compileSource("let x: int? = nil;\nprint(x!!);\n");
+  const arm64::Arm64Image nonNullImage = arm64::lowerArm64Program(nonNull);
+  runImageFailure(linkProgram(nonNullImage), 70, "unexpected nil (non-null assertion '!!' failed)",
+                  "a `!!` on nil raises the hosted sentence");
+  const Bytecode assertFailed = compileSource("assert(false);\n");
+  const arm64::Arm64Image assertFailedImage = arm64::lowerArm64Program(assertFailed);
+  runImageFailure(linkProgram(assertFailedImage), 70, "assertion failed",
+                  "assert() raises the hosted sentence");
+  const Bytecode assertMessage = compileSource("assert(false, 42);\n");
+  const arm64::Arm64Image assertMessageImage = arm64::lowerArm64Program(assertMessage);
+  runImageFailure(linkProgram(assertMessageImage), 70, "42",
+                  "assert() renders a non-string message with str()");
+  const Bytecode errorCode = compileSource("error(\"x\", \"y\");\n");
+  const arm64::Arm64Image errorCodeImage = arm64::lowerArm64Program(errorCode);
+  runImageFailure(linkProgram(errorCodeImage), 70, "error() expects an integer code, got 'string'",
+                  "error() quotes the code's type");
+  const Bytecode boolArity = compileSource("print(bool());\n");
+  const arm64::Arm64Image boolArityImage = arm64::lowerArm64Program(boolArity);
+  runImageFailure(linkProgram(boolArityImage), 70, "bool() expects 1 argument, got 0",
+                  "bool() reports its arity");
+  const Bytecode keyValueArray = compileSource("for k, v in [1, 2] { print(k); }\n");
+  const arm64::Arm64Image keyValueArrayImage = arm64::lowerArm64Program(keyValueArray);
+  runImageFailure(linkProgram(keyValueArrayImage), 70,
+                  "key/value iteration ('for k, v in ...') requires a map, got 'array'",
+                  "a key/value loop over an array names the type");
+  const Bytecode keyValueRange = compileSource("for k, v in 0..2 { print(k); }\n");
+  const arm64::Arm64Image keyValueRangeImage = arm64::lowerArm64Program(keyValueRange);
+  runImageFailure(linkProgram(keyValueRangeImage), 70,
+                  "key/value iteration ('for k, v in ...') requires a map, got 'range'",
+                  "a key/value loop over a range names the type");
 #endif
 }
 
