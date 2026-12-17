@@ -326,8 +326,13 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     arm64 macOS runner, over `tests/native_build_arm64.oskl`. Still open: the
     rest of the `Core` builtin catalogue (the runtime seeds `print`, `str`,
     `$str`, `$slice`, `type`, `len`, `ord`, `chr` and the string methods --
-    `abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
-    `$range` and `$nonNull` are still missing), `len()` over a range, the
+    the numeric conversions, `panic`/`error`/`assert`, `$range` and
+    `$nonNull` are still missing; `abs` and `min`/`max` are **not** on this
+    list because they are not builtins: they are ordinary `std/math.oskl`
+    functions, and what the backend owes them is the variadic `rest...` they
+    are written with), `len()` over a range (which is dead work until `$range`
+    lands: no arm64 program can build a range value today, so the branch would
+    have no fixture), the
     source-position tracking the x86-64 image carries, and the AAPCS64
     `extern "C"` thunk. That last one is a subsystem, not a switch:
     `collectExternThunks` classifies for System V (6 GPR / 8 SSE) and Win64
