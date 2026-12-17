@@ -8730,13 +8730,13 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   // The type-name table also backs every string method's argument tail, so a
   // program that calls one of them emits it even without `type()`.
   const bool usesTypeTail =
-      usesCoreBuiltins || usesMath || globals.intSlot >= 0 ||
-      globals.floatSlot >= 0 || chunkMentions(proto, "contains") ||
-      chunkMentions(proto, "startsWith") || chunkMentions(proto, "endsWith") ||
-      chunkMentions(proto, "indexOf") || chunkMentions(proto, "repeat") ||
-      chunkMentions(proto, "substr") || chunkMentions(proto, "replace") ||
-      chunkMentions(proto, "replaceFirst") || chunkMentions(proto, "padStart") ||
-      chunkMentions(proto, "padEnd") || chunkMentions(proto, "split");
+      usesCoreBuiltins || usesMath || globals.intSlot >= 0 || globals.floatSlot >= 0 ||
+      chunkMentions(proto, "contains") || chunkMentions(proto, "startsWith") ||
+      chunkMentions(proto, "endsWith") || chunkMentions(proto, "indexOf") ||
+      chunkMentions(proto, "repeat") || chunkMentions(proto, "substr") ||
+      chunkMentions(proto, "replace") || chunkMentions(proto, "replaceFirst") ||
+      chunkMentions(proto, "padStart") || chunkMentions(proto, "padEnd") ||
+      chunkMentions(proto, "split");
   if (usesTypeTail) {
     TypeNames typeNames;
     typeNames.table = {
