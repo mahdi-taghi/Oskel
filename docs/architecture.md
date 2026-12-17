@@ -876,6 +876,12 @@ exit-65 refusal rather than an incomplete image.
   class name there too. `type()` reads the same table (the compare/branch chain
   must jump over each entry, or every tag answers the first name), `len()`
   names the value's type, and `ord()`/`chr()` carry the same tail.
+- Every lowered function is recorded (`Arm64Image::functions`) and becomes a
+  local `__text` symbol plus a `__LD,__compact_unwind` entry, so the executable
+  carries `LC_FUNCTION_STARTS` and `__TEXT,__unwind_info`. The prologue is the
+  frame shape, so the encoding is `UNWIND_ARM64_MODE_FRAME` with the x19/x20
+  pair bit when the body has a register file; the unwinder restores `sp` from
+  x29, so no stack size is encoded and a frame of any size is described exactly.
 - The target is on the CLI: `oskel build --target macos-arm64` lowers through
   `arm64::lowerArm64Program`, wraps the text with
   `buildRelocatableObject(Target::macArm64(), ...)` and closes the image with
@@ -886,8 +892,7 @@ exit-65 refusal rather than an incomplete image.
   (`$nonNull`, `$range`, `len`, `type`, `ord`/`chr`, the numeric conversions and
   the transcendentals), non-string map keys, the source-position tracking the
   x86-64 image carries, the AAPCS64 extern thunk (callbacks and
-  struct-by-value), the arm64 unwind/function-start tables and the `-r`
-  relocatable merge. A shape the lowering cannot handle throws instead of
+  struct-by-value) and the `-r` relocatable merge. A shape the lowering cannot handle throws instead of
   emitting a wrong image; an argument of the wrong type now quotes the VM's
   wording, and the type-name table is emitted only when a program reaches it
   (`type()`/`len()`/`ord()`/`chr()` or a string method that checks its

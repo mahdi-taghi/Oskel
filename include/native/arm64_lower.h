@@ -6,6 +6,7 @@
 
 #include "bytecode.h"
 #include "native/codegen.h"
+#include "native/object.h"
 
 // The arm64 lowering (PHASE 10.3f.3). It is a parallel emitter, not a
 // re-parameterised `CodeGen`: the x86-64 interface is x86-specific, and the
@@ -86,6 +87,12 @@ struct Arm64Image {
   std::vector<ExternalRef> externals;
   std::vector<ExportedSymbol> exports;
   std::uint64_t mainOffset = 0;
+  /**
+   * Every lowered function, in emission order. The Mach-O object turns each
+   * into a local `__text` symbol (`LC_FUNCTION_STARTS` is rebuilt from those)
+   * and a frame-based one into a `__compact_unwind` entry.
+   */
+  std::vector<Arm64Function> functions;
 };
 
 Arm64Image lowerArm64Program(const Bytecode& proto);

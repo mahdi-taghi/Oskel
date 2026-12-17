@@ -397,6 +397,9 @@ constexpr std::uint32_t kConstAttributes = 0;  // S_REGULAR
 // x86-64 compact unwind encoding for `push rbp; mov rbp, rsp[; sub rsp, N]`
 // with no callee-saved pushes (UNWIND_X86_64_MODE_RBP_FRAME).
 constexpr std::uint32_t kCompactUnwindRbpFrame = 0x01000000;
+// arm64 compact unwind: `UNWIND_ARM64_MODE_FRAME` and the x19/x20 pair bit.
+constexpr std::uint32_t kCompactUnwindArm64Frame = 0x02000000;
+constexpr std::uint32_t kCompactUnwindArm64FrameX19X20 = 0x00000001;
 
 // A Mach-O name field is 16 bytes, NUL-padded and not necessarily NUL-
 // terminated when it fills the field.
@@ -417,13 +420,11 @@ struct MachSymbol {
 
 }  // namespace
 
-static std::vector<std::uint8_t> buildMachOObject(const Target& target,
-                                                  const std::vector<std::uint8_t>& text,
-                                                  const std::vector<std::uint8_t>& rodata,
-                                                  const std::vector<ExternalRef>& externals,
-                                                  const std::vector<ExportedSymbol>& exports,
-                                                  const std::vector<FunctionUnwind>& functions,
-                                                  const std::vector<std::uint8_t>& data) {
+static std::vector<std::uint8_t> buildMachOObject(
+    const Target& target, const std::vector<std::uint8_t>& text,
+    const std::vector<std::uint8_t>& rodata, const std::vector<ExternalRef>& externals,
+    const std::vector<ExportedSymbol>& exports, const std::vector<FunctionUnwind>& functions,
+    const std::vector<std::uint8_t>& data, const std::vector<Arm64Function>& arm64Functions) {
   const bool arm64 = target.arch == Arch::Aarch64;
   if (!arm64) requireSupportedTarget(target);
   // arm64 addresses data through an ADRP/PAGEOFF12 pair, which this writer
@@ -450,12 +451,24 @@ static std::vector<std::uint8_t> buildMachOObject(const Target& target,
     std::uint32_t length;
   };
   std::vector<CompactEntry> compact;
-  // arm64 compact unwind (UNWIND_ARM64_MODE_*) is a later step, so an arm64
-  // object carries no __compact_unwind yet.
-  for (std::size_t i = 0; !arm64 && i < functions.size(); ++i) {
-    const FunctionUnwind& f = functions[i];
-    if (f.root || !f.pushed.empty() || f.end <= f.start) continue;
-    compact.push_back({f.start, static_cast<std::uint32_t>(f.end - f.start)});
+  std::vector<std::uint32_t> encodings;
+  if (arm64) {
+    // Every lowered proto shares one prologue shape, so `UNWIND_ARM64_MODE_
+    // FRAME` (plus the x19/x20 pair bit when the body saves registers)
+    // describes it exactly: the unwinder restores `sp` from x29, which is why
+    // the encoding carries no stack size.
+    for (const Arm64Function& f : arm64Functions) {
+      if (f.end <= f.start) continue;
+      compact.push_back({f.start, static_cast<std::uint32_t>(f.end - f.start)});
+      encodings.push_back(kCompactUnwindArm64Frame |
+                          (f.frame ? kCompactUnwindArm64FrameX19X20 : 0u));
+    }
+  } else {
+    for (std::size_t i = 0; i < functions.size(); ++i) {
+      const FunctionUnwind& f = functions[i];
+      if (f.root || !f.pushed.empty() || f.end <= f.start) continue;
+      compact.push_back({f.start, static_cast<std::uint32_t>(f.end - f.start)});
+    }
   }
   std::sort(compact.begin(), compact.end(),
             [](const CompactEntry& a, const CompactEntry& b) { return a.start < b.start; });
@@ -466,7 +479,7 @@ static std::vector<std::uint8_t> buildMachOObject(const Target& target,
     const CompactEntry& entry = compact[e];
     write64(compactData, entry.start);  // functionAddress: __text-relative addend
     write32(compactData, entry.length);
-    write32(compactData, kCompactUnwindRbpFrame);
+    write32(compactData, arm64 ? encodings[e] : kCompactUnwindRbpFrame);
     write64(compactData, 0);  // personality
     write64(compactData, 0);  // lsda
     // A local relocation: r_symbolnum = section ordinal of `__text`, r_pcrel =
@@ -493,13 +506,14 @@ static std::vector<std::uint8_t> buildMachOObject(const Target& target,
   // Every lowered function becomes a local __text symbol so the executable can
   // rebuild LC_FUNCTION_STARTS from the symbol table (the object has no
   // __TEXT-relative address of its own to describe the first function).
-  for (std::size_t i = 0; i < functions.size(); ++i) {
+  const std::size_t functionCount = arm64 ? arm64Functions.size() : functions.size();
+  for (std::size_t i = 0; i < functionCount; ++i) {
     MachSymbol symbol;
     symbol.name = "oskel_fn" + std::to_string(i);
     symbol.defined = true;
     symbol.local = true;
     symbol.section = 1;
-    symbol.value = functions[i].start;
+    symbol.value = arm64 ? arm64Functions[i].start : functions[i].start;
     symbolIndex.emplace(symbol.name, static_cast<std::uint32_t>(symbols.size()));
     symbols.push_back(std::move(symbol));
   }
@@ -993,23 +1007,22 @@ static std::vector<std::uint8_t> buildCoffObject(const Target& target,
   return out;
 }
 
-std::vector<std::uint8_t> buildRelocatableObject(const Target& target,
-                                                 const std::vector<std::uint8_t>& text,
-                                                 const std::vector<std::uint8_t>& rodata,
-                                                 const std::vector<ExternalRef>& externals,
-                                                 const std::vector<ExportedSymbol>& exports,
-                                                 const std::vector<FunctionUnwind>& functions,
-                                                 const std::vector<std::uint8_t>& data) {
+std::vector<std::uint8_t> buildRelocatableObject(
+    const Target& target, const std::vector<std::uint8_t>& text,
+    const std::vector<std::uint8_t>& rodata, const std::vector<ExternalRef>& externals,
+    const std::vector<ExportedSymbol>& exports, const std::vector<FunctionUnwind>& functions,
+    const std::vector<std::uint8_t>& data, const std::vector<Arm64Function>& arm64Functions) {
   if (target.arch == Arch::Aarch64) {
     if (target.os != Os::MacOs || target.abi != Abi::Aapcs64) {
       throw std::invalid_argument("native/object: arm64 objects are Mach-O only");
     }
-    return buildMachOObject(target, text, rodata, externals, exports, functions, data);
+    return buildMachOObject(target, text, rodata, externals, exports, functions, data,
+                            arm64Functions);
   }
   requireSupportedTarget(target);
   (void)functions;  // only the Mach-O container records function starts
   if (target.os == Os::MacOs) {
-    return buildMachOObject(target, text, rodata, externals, exports, functions, data);
+    return buildMachOObject(target, text, rodata, externals, exports, functions, data, {});
   }
   if (target.os == Os::Windows) {
     return buildCoffObject(target, text, rodata, externals, exports, data);
