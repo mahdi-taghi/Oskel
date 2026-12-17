@@ -156,6 +156,10 @@ model and standard library are unchanged.
 4. (in progress) The rest of the language: a string constant needs the `__const`
    data section, a boxed upvalue needs the x86-64 cell layout, a map key that is
    not a string needs `§6 #50`, and the remaining string methods, float/double
+   printing and the parity fixtures follow. The numeric builtins landed here:
+   `sqrt`/`floor`/`ceil`/`round` (`fsqrt`, `frintm`/`frintp`/`frinta`), the
+   six libSystem primitives, `double()` over every type it accepts and
+   `panic()`, which is what makes `std.math` run in an arm64 image.
    printing and the parity fixtures follow.
 5. (done) The AAPCS64 `extern "C"` thunk for the scalar surface:
    `collectExternThunks`/`emitExternThunk` in `arm64_lower.cpp` classify the
