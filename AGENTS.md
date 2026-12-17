@@ -2028,7 +2028,9 @@ corpus are clean.
   fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
   its expectations are checked on every runner, and `arm64_runtime_test`'s
   execution half pins the builtins, the extern thunks and the container
-  rendering (values and failure texts) on an Apple Silicon host.
+  rendering (values and failure texts) on an Apple Silicon host. `abs`, `min`
+  and `max` are not builtins: they are ordinary functions in `std/math.oskl`,
+  so they start working when the builtins that module calls do.
   `print`/`str` of an array or a map answers the whole text as one `AotString`
   from `oskel_repr`, so the two share it: a string is *quoted* inside a
   container (the VM's `repr` form) and bare at the top level (`print`'s display
