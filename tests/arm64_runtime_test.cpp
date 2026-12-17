@@ -283,6 +283,67 @@ static void runImageFailure(const std::vector<std::uint8_t>& image, int expected
   check(ok, what);
 }
 
+#endif
+
+static std::vector<std::uint8_t> linkProgram(const arm64::Arm64Image& lowered) {
+  const std::vector<std::uint8_t> object =
+      buildRelocatableObject(Target::macArm64(), lowered.text, {}, lowered.externals,
+                             lowered.exports, {}, {}, lowered.functions);
+  LinkOptions options;
+  options.target = Target::macArm64();
+  std::vector<LinkInput> inputs = {{"object", object}};
+  return linkMachOExecutable(inputs, options);
+}
+
+// The `extern "C"` fixture: an int, a string argument, a `cstring` return and a
+// double, all against libSystem symbols every macOS runner exports.
+static const char* const kExternSource =
+    "extern \"C\" {\n"
+    "  fn abs(x: int): int;\n"
+    "  fn strlen(s: cstring): int;\n"
+    "  fn getenv(name: cstring): cstring;\n"
+    "  fn sqrt(x: double): double;\n"
+    "}\n"
+    "print(abs(-7), abs(7));\n"
+    "print(strlen(\"hello\"), strlen(\"\"));\n"
+    "print(type(getenv(\"PATH\")));\n"
+    "print(getenv(\"OSKEL_NO_SUCH_VARIABLE\") == nil);\n"
+    "print(sqrt(2.0) > 1.41);\n";
+
+// The container fixture: the shapes `print`/`str` bracket, including the
+// escapes and the ellipsis a cycle-less nest reaches at depth 8.
+static const char* const kContainerSource =
+    "print([1, \"a\", nil, true, 1.5]);\n"
+    "print({\"a\": [1, 2], \"b\": nil});\n"
+    "print([]);\n"
+    "print({});\n"
+    "print(str([1, 2]));\n"
+    "print([\"q\\\"uote\", \"tab\\there\"]);\n"
+    "print([[[[[[[[[[1]]]]]]]]]]);\n"
+    "print(\"a,b,,c\".split(\",\"));\n";
+
+// The failure fixtures: each program raises on its first statement, so the
+// expected text is the one `oskel_fail` writes.
+static const char* const kPanicSource = "panic(\"boom\");\n";
+static const char* const kPanicErrorSource = "panic(error(\"deep\", 7));\n";
+static const char* const kAssertSource = "assert(false, \"nope\");\n";
+static const char* const kNonNullSource = "let x = nil;\nprint(x!!);\n";
+
+// The range fixture: construction, rendering, `len`/`length`, the structural
+// equality and iteration in both directions.
+static const char* const kRangeSource =
+    "print(1..3, 1..=3, 5..1);\n"
+    "print(len(1..=3), len(1..3), (1..=3).length);\n"
+    "print(range(3), range(2, 5));\n"
+    "print(1..3 == 1..3, 1..3 == 1..=3, str(2..=4), type(1..2));\n"
+    "var total = 0;\n"
+    "for i in 0..5 { total = total + i; }\n"
+    "print(total);\n"
+    "for i in 0..=3 { print(i); }\n"
+    "for i in 5..0 { print(i); }\n"
+    "for i in 3..=0 { print(i); }\n";
+
+#if defined(__APPLE__) && defined(__aarch64__)
 static void testExecution() {
   const arm64::RuntimePrelude prelude = arm64::emitRuntimePrelude("hello\n");
   const std::vector<std::uint8_t> object = buildRelocatableObject(
@@ -344,63 +405,6 @@ static void testExecution() {
 }
 #endif
 
-static std::vector<std::uint8_t> linkProgram(const arm64::Arm64Image& lowered) {
-  const std::vector<std::uint8_t> object =
-      buildRelocatableObject(Target::macArm64(), lowered.text, {}, lowered.externals,
-                             lowered.exports, {}, {}, lowered.functions);
-  LinkOptions options;
-  options.target = Target::macArm64();
-  std::vector<LinkInput> inputs = {{"object", object}};
-  return linkMachOExecutable(inputs, options);
-}
-
-// The `extern "C"` fixture: an int, a string argument, a `cstring` return and a
-// double, all against libSystem symbols every macOS runner exports.
-static const char* const kExternSource =
-    "extern \"C\" {\n"
-    "  fn abs(x: int): int;\n"
-    "  fn strlen(s: cstring): int;\n"
-    "  fn getenv(name: cstring): cstring;\n"
-    "  fn sqrt(x: double): double;\n"
-    "}\n"
-    "print(abs(-7), abs(7));\n"
-    "print(strlen(\"hello\"), strlen(\"\"));\n"
-    "print(type(getenv(\"PATH\")));\n"
-    "print(getenv(\"OSKEL_NO_SUCH_VARIABLE\") == nil);\n"
-    "print(sqrt(2.0) > 1.41);\n";
-
-// The container fixture: the shapes `print`/`str` bracket, including the
-// escapes and the ellipsis a cycle-less nest reaches at depth 8.
-static const char* const kContainerSource =
-    "print([1, \"a\", nil, true, 1.5]);\n"
-    "print({\"a\": [1, 2], \"b\": nil});\n"
-    "print([]);\n"
-    "print({});\n"
-    "print(str([1, 2]));\n"
-    "print([\"q\\\"uote\", \"tab\\there\"]);\n"
-    "print([[[[[[[[[[1]]]]]]]]]]);\n"
-    "print(\"a,b,,c\".split(\",\"));\n";
-
-// The failure fixtures: each program raises on its first statement, so the
-// expected text is the one `oskel_fail` writes.
-static const char* const kPanicSource = "panic(\"boom\");\n";
-static const char* const kPanicErrorSource = "panic(error(\"deep\", 7));\n";
-static const char* const kAssertSource = "assert(false, \"nope\");\n";
-static const char* const kNonNullSource = "let x = nil;\nprint(x!!);\n";
-
-// The range fixture: construction, rendering, `len`/`length`, the structural
-// equality and iteration in both directions.
-static const char* const kRangeSource =
-    "print(1..3, 1..=3, 5..1);\n"
-    "print(len(1..=3), len(1..3), (1..=3).length);\n"
-    "print(range(3), range(2, 5));\n"
-    "print(1..3 == 1..3, 1..3 == 1..=3, str(2..=4), type(1..2));\n"
-    "var total = 0;\n"
-    "for i in 0..5 { total = total + i; }\n"
-    "print(total);\n"
-    "for i in 0..=3 { print(i); }\n"
-    "for i in 5..0 { print(i); }\n"
-    "for i in 3..=0 { print(i); }\n";
 
 static std::string cStringAt(const std::vector<std::uint8_t>& b, std::size_t off) {
   std::string s;
