@@ -1613,6 +1613,16 @@ if(BUILD_TESTING)
       -DROOT=${CMAKE_CURRENT_SOURCE_DIR}
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_backlog_dashboard.cmake")
 
+  # --- The backlog's item numbers are unambiguous ---
+  # A `§N #M` reference resolves in the active list first and in the closed
+  # index after it, so a number answered by both files (or twice inside one
+  # section) makes the reference ambiguous, and a renumbering sweep leaves the
+  # stale ones behind. `tools/backlog_numbers.py` checks all three.
+  add_test(NAME backlog_numbers
+    COMMAND ${CMAKE_COMMAND}
+      -DROOT=${CMAKE_CURRENT_SOURCE_DIR}
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_backlog_numbers.cmake")
+
   # --- `oskelc` links no interpreter ---
   # The include graph is checked above; this one checks the *archive* `oskelc`
   # links, not the linked binary: an unreferenced runtime object sitting in
@@ -3195,7 +3205,7 @@ if(BUILD_TESTING)
         "-DOSKEL_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/native_build_call_checks.oskl"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_binary.cmake")
 
-    # A wrong arity through a function value (BACKLOG §12 item 3). A direct
+    # A wrong arity through a function value (PHASE 7c.5b.6). A direct
     # call is rejected at compile time, so the runtime guard is only reachable
     # through a value; `pcall` turns its message into a comparable value, which
     # pins the wording on both engines instead of only the exit code.
@@ -4634,7 +4644,7 @@ if(BUILD_TESTING)
       74_std_uuid 75_std_url 76_std_cli 77_std_log 78_std_semver 79_std_terminal
       81_incdec 82_deep_recursion 83_annotations 84_class_inheritance 137_class_inheritance_modules 138_std_net
       85_std_http 139_std_mem 92_generics 93_std_regex 99_bound_method_cache 100_map_index_threshold 101_std_sql 104_std_sql_builder 102_shared_method_table native_build_ctor native_build_cli native_build_hash native_build_http native_build_http_cookie_mime native_build_log native_build_log_file
-      native_build_net native_build_regex native_build_semver native_build_shared_methods native_build_string_iteration native_build_terminal native_build_url native_build_uuid native_build_dispatch_ic native_build_field_ic
+      native_build_net native_build_regex native_build_semver native_build_shared_methods native_build_string_iteration native_build_terminal native_build_url native_build_uuid native_build_dispatch_ic native_build_field_ic native_build_range_iter
       103_lambda_inference native_build_concat_chain 105_language_features 106_labeled_loops
       109_annotations_import 110_union_narrowing union_member_common 147_module_public 149_match 150_match_expr
       151_imported_struct 154_unicode_whitespace 158_std_collection_advanced 159_override

@@ -2123,7 +2123,7 @@ reassignment and a class whose method is read as a value (not shared).
       a stored callback. The development engine now follows the same contract:
       `Runtime` retains each `CallbackObj` and the CLI's `VM` lives until the
       process exits, so a stored callback and an `atexit` handler work on both
-      engines (item 27). A C variadic is lowered separately (7f.10), and a
+      engines (item 56). A C variadic is lowered separately (7f.10), and a
       struct *parameter* is supported on both engines since 7f.13. Covered by
       `tests/native_build_extern_callback.oskl` (`qsort`,
       VM parity), `tests/native_build_extern_callback_stored.oskl`,
@@ -3914,7 +3914,7 @@ one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
   (-40%), and the control -- an empty class with one method, no field builder to
   fill -- 69.7 -> 71.4 ms, unmoved. `benchmarks/classes-shared.oskl`
   40.7 -> 38.0 ms; the `classes` row barely moves (47.4 -> 46.7) because the
-  image shift dominates at that size (§6 item 42), so the fixtures are the
+  image shift dominates at that size (§6 item 59), so the fixtures are the
   metric of record. Tests:
   `tests/native_build_ctor.oskl` (every constant kind, the three refused
   shapes, `len`/iteration/printing/`type`, an `init` that overrides the filled
@@ -3992,11 +3992,43 @@ one line each and the detail lives in `CHANGELOG.md`; 14.6 was never used. From
   at every level, and the remaining ~26 ns are the map's allocation (~10), the
   boxed frame, the field fill and the loop -- no single removable item, and the
   typed-instance layout that would attack the allocation is a 5-7% change for a
-  representation rewrite (BACKLOG §6 item 56). Tests: `tests/native_build_ctor.oskl`
+  representation rewrite (BACKLOG §6 item 42). Tests: `tests/native_build_ctor.oskl`
   constructs two instances of one class and then 200 in a loop, so every
   construction after the first reads the cached table; `102_shared_method_table`
   and `native_build_shared_methods` pin the unbound bodies and the copy-on-write.
-
+- **14.19 (done) — a `for-in` over a range steps the cursor inline.** 14.7
+  gave an array an inline walk and left every other iterable on
+  `oskel_iter_next`, which recomputed the direction, the bound, the
+  inclusiveness and the step on every turn behind a call -- so `for i in 0..n`,
+  the loop a program actually writes, cost ten times the `while` loop that
+  measures the same work. The ITER site now steps a range itself: the tag check
+  is one compare, the cursor holds the current value (nil starts at `start`,
+  exactly as the helper does), and the direction is decided once per turn from
+  `start` versus `end`, which also picks the step (+1 or -1). An exclusive range
+  stops before its bound and an inclusive one after it, a descending range
+  mirrors the comparison, and a `for k, v in range` or a cursor that is neither
+  nil nor an int still reaches the helper and its diagnostics. The tag is
+  re-checked every turn because the body may reassign the iterated variable: the
+  cursor rule ("the current value", not an index) is what makes the inline and
+  the generic path agree in that case, and the fixture pins it. Measured (median
+  of nine runs of the whole process, 2 000 000 iterations, one tree with only
+  this change swapped, the compiler rebuilt either way): a loop that reads its
+  variable 7.9 -> 5.0 ns per turn (-38%), one that does not 6.5 -> 4.3 (-33%)
+  and a nested pair 4.4 -> 3.2 (-29%). The equivalent `while` is 0.7 ns, unmoved,
+  so what is left is the per-turn slot traffic -- the item, the cursor and the
+  done flag are three `AotValue` stores -- and the range header read, not the
+  dispatch; hoisting the header (it cannot change: a range is immutable, so only
+  a reassigned variable can make it stale) and promoting the cursor to a
+  register are the next two steps. `benchmarks/` does not see any of this
+  because every row measures `while` on purpose, which is why the gap survived.
+  Test:
+  `tests/native_build_range_iter.oskl` -- ascending and descending, exclusive
+  and inclusive, an empty ascending range and the adjacent descending one that
+  still yields a value, negative bounds, a single element, a range held in a
+  variable and iterated twice, one that comes out of an array and one out of a
+  function, the iterated variable reassigned inside the body, nested loops,
+  `break`/`continue`, and `for k, v in range` through `pcall`, whose message the
+  two engines must word identically.
 ### PHASE 15 — Real threads (`std.thread`) ✅
 
 `async fn` stays the cooperative layer: one interpreter thread, tasks that
