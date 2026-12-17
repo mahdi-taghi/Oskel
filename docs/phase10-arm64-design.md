@@ -77,8 +77,11 @@ model and standard library are unchanged.
   through `ITER` and `length`), maps (`NEWTABLE` literal, string-keyed
   `GETTABLE`/`SETTABLE`, `for` key/value and `length`) and the string
   core (concatenation, ordering, `length`/`byteLength`, indexing and
-  `for c in s`) and `str()`/interpolation are done; slicing and the string
-  methods remain.
+  `for c in s`), `str()`/interpolation, slicing and the string methods are
+  done, and so are `int`/`float`/`bool`/`isError`: the conversions follow the
+  VM's own parse, so `int` takes its base from the literal prefix and `float`
+  keeps a non-finite text only when it is spelled `inf`/`infinity`/`nan`, both
+  parsing a trimmed, NUL-terminated copy with `strtoll`/`strtod`.
 - The executable half is done structurally: `linkMachOExecutable` accepts
   `aarch64-macos-aapcs64`, writes `CPU_TYPE_ARM64`, a 12-byte
   `adrp`/`ldr`/`br` stub per import, and applies `BRANCH26`/`UNSIGNED`
