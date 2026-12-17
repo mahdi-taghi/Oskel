@@ -155,13 +155,16 @@ model and standard library are unchanged.
    data section, a boxed upvalue needs the x86-64 cell layout, a map key that is
    not a string needs `§6 #50`, and the remaining string methods, float/double
    printing and the parity fixtures follow.
-5. FFI (next): AAPCS64 extern thunk, callbacks and struct-by-value. The
-   classification is the work: 8 GPR and 8 SIMD registers, HFA (1-4 floats in
-   v0-v3), a <=16-byte non-HFA struct in x0/x1, a larger one through memory or
-   x8, and callbacks through a `MAP_JIT` page
-   (`pthread_jit_write_protect_np`). `collectExternThunks` currently knows
-   System V and Win64 only, so passing `Abi::Aapcs64` would marshal the wrong
-   registers; the arm64 thunk needs its own classification before its emitter.
+5. (done) The AAPCS64 `extern "C"` thunk for the scalar surface:
+   `collectExternThunks`/`emitExternThunk` in `arm64_lower.cpp` classify the
+   parameters (x0-x7 integer and pointer, v0-v7 floating, stack from `sp + 0`
+   for whatever does not fit), stage every argument in the frame and load the
+   ABI registers last, call the symbol through one `bl`, and box the result per
+   return class (`cstring` as an `AotPtr` of kind `CString`, `ptr` as `Void`,
+   NULL as `nil`). Still open: a struct by value (the <=16-byte x0/x1 pair and
+   the larger one through memory or x8), HFA rules, callbacks through a
+   `MAP_JIT` page (`pthread_jit_write_protect_np`) and a C variadic -- each is
+   refused by name today, which is what keeps the wrong registers unreachable.
 6. (done) Unwind and function starts for arm64: every lowered function becomes a
    local `__text` symbol (rebuilt into `LC_FUNCTION_STARTS`) and a
    `__compact_unwind` entry (`UNWIND_ARM64_MODE_FRAME`), which `oskelld` and

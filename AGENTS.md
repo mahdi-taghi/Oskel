@@ -2003,15 +2003,33 @@ corpus are clean.
   now the *methods*' wording only. A builtin's body is emitted only for a
   program that reads its name, so an image without it keeps its imports
   (`hello` still imports the same twenty-nine libSystem symbols) and its
-  bytes. What is still missing is the rest of the `Core` builtin catalogue
-  (`abs`, `min`/`max`, the numeric conversions, `panic`/`error`/`assert`,
-  `$range`, `$nonNull`), `len()` over a range, non-string map keys, the
-  source-position tracking the x86-64 image carries, the AAPCS64 extern thunk
-  with the unwind/function-start tables and the `-r` relocatable merge; the
-  fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
-  its expectations are checked on every runner, and `arm64_runtime_test`'s
-  execution half pins the builtins (values and failure texts) on an Apple
-  Silicon host.
+  bytes. An `extern "C"` declaration is a thunk too (AAPCS64): the integer and
+  pointer parameters take x0-x7 in declaration order, the floating ones v0-v7,
+  and the call is one `bl` to the symbol; every argument is *staged* into the
+  frame first and the ABI registers are loaded last, because marshalling a
+  string argument calls `malloc` and a copy that would clobber a register
+  already loaded is a mis-compile. The result is boxed per return class --
+  `int`/`bool` normalized to their declared width, `double`/`float` as
+  binary64/binary32, `cstring` as an `AotPtr` of kind `CString` that owns the
+  bytes and their terminator (`length` counts both, as `cstring(text)` does,
+  and NULL is `nil`), and `ptr` as a `Void` handle -- so `type()` reports
+  `cstring`/`ptr`, `print`/`str` render the text and `==` compares identity,
+  which is what the VM answers. A struct by value, a callback and a C variadic
+  are refused *by name* when the program reads the declaration (an unused one
+  stays harmless), because AAPCS64 marshals them through x8/HFA rules this
+  thunk does not implement yet. The compiler's eight-value cap
+  (`kMaxExternArgs`) coincides with x0-x7/v0-v7, so the outgoing-stack path the
+  emitter carries is unreachable from Oskel source today; it exists so a
+  widened bound stays correct. What is still missing is the rest of the `Core`
+  builtin catalogue (`abs`, `min`/`max`, the numeric conversions,
+  `panic`/`error`/`assert`, `$range`, `$nonNull`), `len()` over a range,
+  non-string map keys, `print`/`str` of a collection (a fixture that prints a
+  `split` result stops there), the source-position tracking the x86-64 image
+  carries, a struct/callback/variadic extern thunk and the `-r` relocatable
+  merge; the fixture is `tests/native_build_arm64.oskl`, also on the x86-64
+  parity list so its expectations are checked on every runner, and
+  `arm64_runtime_test`'s execution half pins the builtins and the extern thunks
+  (values and failure texts) on an Apple Silicon host.
 - The multi-object e2e helper is an `OBJECT` library compiled with
   `-fno-sanitize=all` when the build is sanitized: the object is linked into a
   plain emitted binary that does not carry the ASan runtime. The archive test
