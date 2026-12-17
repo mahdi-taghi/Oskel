@@ -2038,16 +2038,23 @@ corpus are clean.
   stack buffer and requires the whole trimmed text to be consumed (`strtod`'s
   end pointer must land on the terminator); `inf`/`infinity`/`nan` are accepted
   in any case and with a sign, and an infinity the text did not spell is the
-  VM's `(use inf, -inf or nan)` error. What is still missing is the rest of the
-  `Core` builtin catalogue (`int`/`double`/`float`/`bool` as conversions,
-  `repr`, `isError`, `error`/`assert`, `$range`, `$nonNull`), `len()` over a
-  range, non-string map keys, the source-position tracking the x86-64 image
-  carries, a struct/callback/variadic extern thunk and the `-r` relocatable
-  merge; the fixture is `tests/native_build_arm64.oskl`, also on the x86-64
-  parity list so its expectations are checked on every runner, and
-  `arm64_runtime_test`'s execution half pins the builtins, the extern thunks
-  and the container rendering (values and failure texts) on an Apple Silicon
-  host. `print`/`str` of an array or a map answers the whole text as one
+  VM's `(use inf, -inf or nan)` error. The value and error half is bound as
+  well: `bool()` with the VM's truthiness, `isError`/`$isError`, `$nonNull`
+  (`!!`), the range literal and `range([start,] end)`, `len()` over a range,
+  `error(message[, code])`, `assert(cond[, message])`, and a `for-in` cursor
+  that walks a range inline in either direction; a key/value loop over anything
+  but a map raises the VM's `key/value iteration ... requires a map, got
+  '<type>'` instead of iterating with a nil value, which is what the array and
+  string branches used to do. What is still missing is the rest of the `Core`
+  builtin catalogue (`int`/`double`/`float` as conversions, `repr` and
+  `pcall`), the collection methods, non-string map keys, the source-position
+  tracking the x86-64 image carries, the struct/callback/variadic half of the
+  extern thunk and the `-r` relocatable merge; the fixture is
+  `tests/native_build_arm64.oskl`, also on the x86-64 parity list so its
+  expectations are checked on every runner, and `arm64_runtime_test`'s
+  execution half pins the builtins, the extern thunks and the container
+  rendering (values and failure texts) on an Apple Silicon host.
+  `print`/`str` of an array or a map answers the whole text as one
   `AotString` from `oskel_repr`, so the two share it: a string is *quoted*
   inside a container (the VM's `repr` form) and bare at the top level
   (`print`'s display form), and a value past depth 8 renders `...`, which is
