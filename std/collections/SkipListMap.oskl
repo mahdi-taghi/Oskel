@@ -21,9 +21,10 @@
  * and removal are O(log n) on average. The level is derived from a counter
  * rather than a random source, which keeps the structure reproducible.
  */
+import { NavigableMap } from std.collections.contracts;
 
 /** A map kept in comparator order by a skip list. */
-class SkipListMap {
+class SkipListMap implements NavigableMap {
   /** One key per node; slot 0 is the head sentinel. */
   _keys: array = [];
   /** The value for each node, parallel to `_keys`. */
@@ -197,6 +198,11 @@ class SkipListMap {
   /** True when `key` is present. */
   fn has(key: any): bool {
     return self._findNode(key) >= 0;
+  }
+
+  /** True when `a` comes before `b` in this map's key order. */
+  fn less(a: any, b: any): bool {
+    return self._less(a, b);
   }
 
   /** Removes `key`; returns whether it was present. */

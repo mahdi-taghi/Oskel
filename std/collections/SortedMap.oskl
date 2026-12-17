@@ -19,9 +19,10 @@
  * The entries live in an AVL tree, so insertion, removal and lookup are
  * O(log n). `TreeMap` is the same engine under the conventional name.
  */
+import { NavigableMap } from std.collections.contracts;
 
 /** A map kept in comparator order of its keys. */
-class SortedMap {
+class SortedMap implements NavigableMap {
   /** One key per tree node, indexed by the node slot. */
   _keys: array = [];
   /** The value for each node, parallel to `_keys`. */
@@ -272,6 +273,11 @@ class SortedMap {
   /** True when `key` is present. */
   fn has(key: any): bool {
     return self._findNode(key) >= 0;
+  }
+
+  /** True when `a` comes before `b` in this map's key order. */
+  fn less(a: any, b: any): bool {
+    return self._less(a, b);
   }
 
   /** Removes `key`; returns whether it was present. */

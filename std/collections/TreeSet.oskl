@@ -12,8 +12,10 @@
  *   s.add(3).add(1).add(2);
  *   s.toArray()    // [1, 2, 3]
  */
+import { NavigableSet } from std.collections.contracts;
+
 /** A set kept in comparator order. */
-class TreeSet {
+class TreeSet implements NavigableSet {
   /** One key per tree node, indexed by the node slot. */
   _keys: array = [];
   /** Left child slot, or -1. */
@@ -229,6 +231,11 @@ class TreeSet {
   /** True when a comparator-equal value is present. */
   fn contains(value: any): bool {
     return self._findNode(value) >= 0;
+  }
+
+  /** True when `a` comes before `b` in this set's order. */
+  fn less(a: any, b: any): bool {
+    return self._less(a, b);
   }
 
   /** Removes `value`; returns whether it was present. */

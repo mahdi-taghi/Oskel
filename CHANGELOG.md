@@ -10,6 +10,23 @@ may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- **`std.collections` gains `TreeMultiMap`.** `TreeMultiMap(less)` stores one
+  value array per key in a `TreeMap`, so its distinct keys stay in comparator
+  order while values under one key keep insertion order. It implements
+  `NavigableMap`, so `floorKey`/`ceilingKey`, `floorEntry`, `rangeEntries` and
+  the `poll*` forms work on the keys; `entries()` follows the map shape
+  (`[key, values]`) and `pairs()` returns the flattened `[key, value]` pairs.
+  `tests/165_std_tree_multimap.oskl` pins the VM, native and WebAssembly
+  output, including a descending comparator.
+- **`std.collections` gains navigation contracts.** `std.collections.contracts`
+  declares the compile-time `NavigableSet` and `NavigableMap` interfaces, and
+  `SortedSet`, `TreeSet`, `SkipListSet`, `SortedMap`, `TreeMap` and
+  `SkipListMap` implement them. The contracts add `floor`, `ceiling`, `lower`,
+  `higher`, `pollFirst`/`pollLast` and the inclusive `range` for sets, plus the
+  key/entry forms and `rangeEntries` for maps; an interface emits no runtime
+  table entry, so the concrete class still owns `type(instance)` and the
+  add/put surface. `tests/164_std_navigable.oskl` pins the VM, native and
+  WebAssembly output, including a descending comparator.
 - **`std.collections` gains skip lists and the remaining blocking queues.**
   `SkipListSet` and `SkipListMap` keep comparator order in a skip list, so
   search, insertion and removal are `O(log n)` on average; the node level comes
