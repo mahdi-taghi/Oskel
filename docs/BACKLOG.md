@@ -358,9 +358,11 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `join`-shaped workload at an arm64 image yet.
     Still open: the rest of the `Core` builtin catalogue (`int`/`double`/
     `float`/`bool` as conversions, `repr`, `isError`, `error`/`assert`,
-    `$range` and `$nonNull`), `len()` over a range, non-string map keys
-    (item 50), the bound-method surface beyond the inlined string fast path
-    (item 56), the source-position tracking the x86-64 image carries, the
+    `$range` and `$nonNull`), `len()` over a range (dead work until `$range`
+    lands: no arm64 program can build a range value today, so the branch would
+    have no fixture), non-string map keys (item 50), the bound-method surface
+    beyond the inlined string fast path (item 56), the source-position
+    tracking the x86-64 image carries, the
     struct/callback/variadic half of the extern thunk (HFA, a small non-HFA
     struct in x0/x1, a larger one through memory or a hidden x8 `sret`, and
     `mmap(MAP_JIT)` plus `pthread_jit_write_protect_np` for a callback's
