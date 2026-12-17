@@ -2029,10 +2029,12 @@ corpus are clean.
   widened bound stays correct. What is still missing is the rest of the `Core`
   builtin catalogue (`int`/`double`/`float`/`bool`, the transcendentals and
   `floor`/`ceil`/`round` that `std.math` calls, `repr`, `isError`,
-  `panic`/`error`/`assert`, `$range`, `$nonNull`), `len()` over a range,
-  non-string map keys, the source-position tracking the x86-64 image carries, a
-  struct/callback/variadic extern thunk and the `-r` relocatable merge; the
-  fixture is `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
+  `panic`/`error`/`assert`, `$nonNull`), `len()` and iteration over a range
+  (its `$range` literal helper and the `range` constructor are bound, so
+  `type(1..3)` answers `range`), non-string map keys, the source-position
+  tracking the x86-64 image carries, a struct/callback/variadic extern thunk
+  and the `-r` relocatable merge; the fixture is
+  `tests/native_build_arm64.oskl`, also on the x86-64 parity list so
   its expectations are checked on every runner, and `arm64_runtime_test`'s
   execution half pins the builtins, the extern thunks and the container
   rendering (values and failure texts) on an Apple Silicon host. `abs`, `min`

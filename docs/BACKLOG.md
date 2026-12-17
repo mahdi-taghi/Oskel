@@ -345,14 +345,16 @@ closed item and a `§N #M` reference that is not in this file resolves there.
     `join`-shaped workload at an arm64 image yet.
     Still open: the rest of the `Core` builtin catalogue (`int`, `double`,
     `float`, `bool`, the transcendentals and `floor`/`ceil`/`round` that
-    `std.math` calls, `repr`, `isError`, `panic`/`error`/`assert`, `$range` and
+    `std.math` calls, `repr`, `isError`, `panic`/`error`/`assert` and
     `$nonNull`; `abs`, `min` and `max` are ordinary functions in
     `std/math.oskl`, so they start working when the builtins they call do),
-    `len()` over a range, non-string map keys (item 50), the bound-method
-    surface beyond the inlined string fast path (item 56), the source-position
-    tracking the x86-64 image carries, the struct/callback/variadic half of the
-    extern thunk (HFA, a small non-HFA struct in x0/x1, a larger one through
-    memory or a hidden x8 `sret`, and `mmap(MAP_JIT)` plus
+    `len()` and iteration over a range (its `$range` literal helper and the
+    `range` constructor are bound, so `type(1..3)` answers `range`), non-string
+    map keys (item 50), the bound-method surface beyond the inlined string fast
+    path (item 56), the source-position tracking the x86-64 image carries, the
+    struct/callback/variadic half of the extern thunk (HFA, a small non-HFA
+    struct in x0/x1, a larger one through memory or a hidden x8 `sret`, and
+    `mmap(MAP_JIT)` plus
     `pthread_jit_write_protect_np` for a callback's executable page), and the
     `-r` relocatable merge with the arm64 library block (item 28).
 

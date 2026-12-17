@@ -83,6 +83,62 @@ static Bytecode compileSource(const std::string& source) {
   return compiler.compile(program);
 }
 
+// True when `seq` appears in `text` in order, each word within `window`
+// instructions of the previous one. The lowering has no label table in the
+// image, so a body is pinned by the instructions it is known to contain.
+static bool hasWindowSequence(const std::vector<std::uint8_t>& text,
+                              const std::vector<std::uint32_t>& seq, std::size_t window) {
+  const std::size_t count = text.size() / 4;
+  for (std::size_t start = 0; start < count; ++start) {
+    if (read32(text, start * 4) != seq.front()) continue;
+    std::size_t at = start;
+    bool ok = true;
+    for (std::size_t k = 1; k < seq.size() && ok; ++k) {
+      std::size_t found = count;
+      for (std::size_t i = at + 1; i < count && i <= at + window; ++i) {
+        if (read32(text, i * 4) == seq[k]) {
+          found = i;
+          break;
+        }
+      }
+      if (found == count) {
+        ok = false;
+      } else {
+        at = found;
+      }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+// The arm64 register file grows upward, so a call's window has `args[i]` at
+// `+16*i` -- the opposite of the x86-64 stack window. Both range constructors
+// read past `args[0]`, and a downward read would still answer `type()` while
+// every use of the bounds read a neighbouring slot, so pin the loads and the
+// header stores on every host rather than only where the image runs.
+static void testRangeWindow() {
+  const Bytecode range = compileSource("print(type(1..3));\nprint(type(range(1, 4)));\n");
+  const std::vector<std::uint8_t> text = arm64::lowerArm64Program(range).text;
+  check(hasWindowSequence(text,
+                          {
+                              0xF9400A69u,  // ldr x9, [x19, #16]  args[1] tag
+                              0xF9400E69u,  // ldr x9, [x19, #24]  args[1] payload
+                              0xF9401269u,  // ldr x9, [x19, #32]  args[2] tag
+                              0xF940166Au,  // ldr x10, [x19, #40] args[2] payload
+                          },
+                          40),
+        "$range reads its window upward (args[1] at +16, args[2] at +32)");
+  check(hasWindowSequence(text,
+                          {
+                              0xF90002F4u,  // str x20, [x23, #0]   start
+                              0xF90006F6u,  // str x22, [x23, #8]   end
+                              0xF9000AE9u,  // str x9,  [x23, #16]  inclusive
+                          },
+                          16),
+        "range stores start/end/inclusive at 0/8/16");
+}
+
 struct Section {
   bool found = false;
   std::uint64_t addr = 0;
@@ -1142,6 +1198,8 @@ static void testProgram() {
       "print(type([1]));\n"
       "print(type({\"a\": 1}));\n"
       "print(type(1..3));\n"
+      "print(type(range(3)));\n"
+      "print(type(range(1, 4)));\n"
       "print(type(fn () => 1));\n"
       "print(type(P()));\n"
       "print(len(\"h\xC3\xA9llo\"));\n"
@@ -1159,7 +1217,7 @@ static void testProgram() {
   const std::vector<std::uint8_t> coreExecutable = linkProgram(coreImage);
   check(read32(coreExecutable, 12) == 2u, "the builtin image is MH_EXECUTE");
   runImage(coreExecutable,
-           "int\ndouble\nfloat\nbool\nnil\nstring\narray\nmap\nrange\nfunction\nP\n"
+           "int\ndouble\nfloat\nbool\nnil\nstring\narray\nmap\nrange\nrange\nrange\nfunction\nP\n"
            "5\n3\n2\n65\n233\n8364\n128512\nA\n\xC3\xA9\n\xE2\x82\xAC\n"
            "\xF0\x9F\x98\x80\n",
            "type/len/ord/chr match the VM");
@@ -1191,6 +1249,31 @@ static void testProgram() {
   const arm64::Arm64Image chrSurrogateImage = arm64::lowerArm64Program(chrSurrogate);
   runImageFailure(linkProgram(chrSurrogateImage), 70, "chr() code point is a surrogate",
                   "chr() rejects a surrogate");
+  // The two range constructors: the public `range` names a bad bound and its
+  // arity, and the hidden `$range` behind a literal rejects a non-integer bound
+  // with the VM's own sentence.
+  const Bytecode rangeEndType = compileSource("print(range(1, \"x\"));\n");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(rangeEndType)), 70,
+                  "range() expects an integer end, got 'string'",
+                  "range() quotes the end bound's type");
+  const Bytecode rangeStartType = compileSource("print(range(\"x\", 1));\n");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(rangeStartType)), 70,
+                  "range() expects an integer start, got 'string'",
+                  "range() quotes the start bound's type");
+  const Bytecode rangeOneEndType = compileSource("print(range(1.5));\n");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(rangeOneEndType)), 70,
+                  "range() expects an integer end, got 'double'",
+                  "range(end) quotes the end bound's type");
+  const Bytecode rangeArity = compileSource("print(range());\n");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(rangeArity)), 70,
+                  "range() expects between 1 and 2 arguments, got 0", "range() reports its arity");
+  const Bytecode rangeMany = compileSource("print(range(1, 2, 3));\n");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(rangeMany)), 70,
+                  "range() expects between 1 and 2 arguments, got 3",
+                  "range() rejects too many bounds");
+  const Bytecode dollarRangeBounds = compileSource("print(type(1..\"x\"));\n");
+  runImageFailure(linkProgram(arm64::lowerArm64Program(dollarRangeBounds)), 70,
+                  "range bounds must be integers", "$range rejects a non-integer bound");
 #endif
 }
 
@@ -1199,6 +1282,7 @@ int main() {
   testObjectAndImage();
   testExternThunks();
   testProgram();
+  testRangeWindow();
 #if defined(__APPLE__) && defined(__aarch64__)
   testExecution();
 #else

@@ -140,6 +140,8 @@ struct Runtime {
   Encoder::Label typeBody;
   Encoder::Label ordBody;
   Encoder::Label chrBody;
+  Encoder::Label rangeBody;        // range(...) public constructor
+  Encoder::Label dollarRangeBody;  // $range(start, end, inclusive) literal helper
   Encoder::Label typeNameOf;  // (tag, payload) -> AotString*
   Encoder::Label cstringBox;  // AotValue oskel_cstring_box(const char* text)
   Encoder::Label voidPtrBox;  // AotValue oskel_void_ptr_box(void* address)
@@ -236,6 +238,11 @@ struct Runtime {
   Message ordSingleChar;
   Message chrOutOfRange;
   Message chrSurrogate;
+  Message dollarRangeArity;
+  Message rangeArity;
+  Message rangeBounds;
+  Message rangeStartPrefix;
+  Message rangeEndPrefix;
   Message msgExternType;
   Message msgOom;
 };
@@ -321,6 +328,8 @@ struct GlobalPlan {
   int typeSlot = -1;
   int ordSlot = -1;
   int chrSlot = -1;
+  int rangeSlot = -1;
+  int dollarRangeSlot = -1;
 };
 
 const std::string& nameOf(const Bytecode& proto, int index) {
@@ -2397,6 +2406,113 @@ std::size_t emitChrBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label,
   emitFailCall(e, rt.fail, outOfRange);
   e.bind(failSurrogate);
   emitFailCall(e, rt.fail, surrogate);
+  return mallocCall;
+}
+
+// `$range(start, end, inclusive)`: the hidden helper a range literal
+// (`a..b` / `a..=b`) compiles to. Both bounds must be integers and the third
+// argument is the literal's inclusive flag, read with the VM's truthiness
+// rule (a bool payload, or non-nil). The header is three words, so it is one
+// `malloc` and three stores, like `chr` builds its string.
+std::size_t emitDollarRangeBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label,
+                                   const Message& arity, const Message& bounds) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label failBounds = e.newLabel();
+  Encoder::Label notBool = e.newLabel();
+  Encoder::Label inclusiveSet = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);  // args
+  e.cmpImm(1, 3);
+  e.bCond(Encoder::Ne, failArity);
+  e.ldrUoff(9, 19, 0);  // args[0] tag
+  e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failBounds);
+  e.ldrUoff(9, 19, 16);  // args[1] tag
+  e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failBounds);
+  e.movImm64(0, static_cast<std::uint64_t>(kAotRangeHeaderSize));
+  const std::size_t mallocCall = e.blExternal();
+  e.movReg(21, 0);      // the range header
+  e.ldrUoff(9, 19, 8);  // start
+  e.strUoff(9, 21, static_cast<std::uint32_t>(kAotRangeStartOffset));
+  e.ldrUoff(9, 19, 24);  // end
+  e.strUoff(9, 21, static_cast<std::uint32_t>(kAotRangeEndOffset));
+  e.ldrUoff(9, 19, 32);   // inclusive tag
+  e.ldrUoff(10, 19, 40);  // inclusive payload
+  e.cmpImm(9, static_cast<std::uint32_t>(kTagBool));
+  e.bCond(Encoder::Ne, notBool);
+  e.b(inclusiveSet);
+  e.bind(notBool);
+  e.cmpImm(9, static_cast<std::uint32_t>(kTagNil));
+  e.cset(10, Encoder::Ne);  // non-nil counts as true
+  e.bind(inclusiveSet);
+  e.strUoff(10, 21, static_cast<std::uint32_t>(kAotRangeInclusiveOffset));
+  e.movz(0, static_cast<std::uint16_t>(kTagRange));
+  e.movReg(1, 21);
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+  e.bind(failBounds);
+  emitFailCall(e, rt.fail, bounds);
+  return mallocCall;
+}
+
+// `range(end)` / `range(start, end)`: the public constructor. The one-argument
+// form starts at 0, the two-argument form takes both bounds, and the range is
+// always exclusive. A non-integer bound names the bound in the VM's tail.
+std::size_t emitRangeBuiltin(Encoder& e, const Runtime& rt, Encoder::Label label,
+                             const Message& arity, const Message& startPrefix,
+                             const Message& endPrefix) {
+  Encoder::Label failArity = e.newLabel();
+  Encoder::Label oneArg = e.newLabel();
+  Encoder::Label failStart = e.newLabel();
+  Encoder::Label failEnd = e.newLabel();
+  Encoder::Label boundsSet = e.newLabel();
+  e.bind(label);
+  emitBuiltinPrologue(e);
+  e.movReg(19, 0);  // args
+  e.cmpImm(1, 1);
+  e.bCond(Encoder::Eq, oneArg);
+  e.cmpImm(1, 2);
+  e.bCond(Encoder::Ne, failArity);
+  // Two arguments: args[0] is start, args[1] is end.
+  e.ldrUoff(9, 19, 0);
+  e.ldrUoff(20, 19, 8);  // start payload, kept for the header
+  e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failStart);
+  e.ldrUoff(9, 19, 16);
+  e.ldrUoff(22, 19, 24);  // end payload
+  e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failEnd);
+  e.b(boundsSet);
+  // One argument: args[0] is the end, the start defaults to 0.
+  e.bind(oneArg);
+  e.ldrUoff(9, 19, 0);
+  e.ldrUoff(22, 19, 8);  // end payload
+  e.cmpImm(9, static_cast<std::uint32_t>(kTagInt));
+  e.bCond(Encoder::Ne, failEnd);
+  e.movz(20, 0);
+  e.bind(boundsSet);
+  e.movImm64(0, static_cast<std::uint64_t>(kAotRangeHeaderSize));
+  const std::size_t mallocCall = e.blExternal();
+  e.movReg(23, 0);
+  e.strUoff(20, 23, static_cast<std::uint32_t>(kAotRangeStartOffset));
+  e.strUoff(22, 23, static_cast<std::uint32_t>(kAotRangeEndOffset));
+  e.movz(9, 0);
+  e.strUoff(9, 23, static_cast<std::uint32_t>(kAotRangeInclusiveOffset));
+  e.movz(0, static_cast<std::uint16_t>(kTagRange));
+  e.movReg(1, 23);
+  emitBuiltinEpilogue(e);
+  e.bind(failArity);
+  emitArityFailCall(e, rt.arityFail, arity);
+  e.bind(failStart);
+  e.ldrUoff(9, 19, 0);
+  e.ldrUoff(10, 19, 8);
+  emitTypeFail(e, rt, 9, 10, startPrefix);
+  e.bind(failEnd);
+  // Both bound paths leave the failing tag in x9 and its payload in x22.
+  emitTypeFail(e, rt, 9, 22, endPrefix);
   return mallocCall;
 }
 
@@ -7104,6 +7220,10 @@ void collectGlobalsWalk(const Bytecode& proto, GlobalPlan& plan) {
       plan.ordSlot = slotFor("ord");
     else if (name == "chr")
       plan.chrSlot = slotFor("chr");
+    else if (name == "range")
+      plan.rangeSlot = slotFor("range");
+    else if (name == "$range")
+      plan.dollarRangeSlot = slotFor("$range");
   }
   for (const auto& child : proto.children) collectGlobalsWalk(*child, plan);
 }
@@ -7147,6 +7267,8 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
     if (globals.typeSlot >= 0) ++closures;
     if (globals.ordSlot >= 0) ++closures;
     if (globals.chrSlot >= 0) ++closures;
+    if (globals.rangeSlot >= 0) ++closures;
+    if (globals.dollarRangeSlot >= 0) ++closures;
     closures += static_cast<int>(globals.externs.size());
     globalsFrame = globalsBytes + 32 * static_cast<std::uint32_t>(closures);
     adjustStack(e, globalsFrame, false);  // the table and the builtin closures
@@ -7179,6 +7301,8 @@ void emitMain(Encoder& e, const GlobalPlan& globals, Encoder::Label program, con
     if (globals.typeSlot >= 0) seed(globals.typeSlot, rt.typeBody);
     if (globals.ordSlot >= 0) seed(globals.ordSlot, rt.ordBody);
     if (globals.chrSlot >= 0) seed(globals.chrSlot, rt.chrBody);
+    if (globals.rangeSlot >= 0) seed(globals.rangeSlot, rt.rangeBody);
+    if (globals.dollarRangeSlot >= 0) seed(globals.dollarRangeSlot, rt.dollarRangeBody);
     for (const ExternThunk& thunk : globals.externs) seed(thunk.globalSlot, thunk.body);
   }
   e.bl(program);
@@ -7336,6 +7460,8 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.typeBody = e.newLabel();
   rt.ordBody = e.newLabel();
   rt.chrBody = e.newLabel();
+  rt.rangeBody = e.newLabel();
+  rt.dollarRangeBody = e.newLabel();
   rt.typeNameOf = e.newLabel();
 
   std::vector<Blob> blobs;
@@ -7384,6 +7510,11 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   rt.ordSingleChar = addMessage(e, blobs, native::messages::kOrdExpectsASingleCharacter);
   rt.chrOutOfRange = addMessage(e, blobs, native::messages::kChrCodePointOutOfRange);
   rt.chrSurrogate = addMessage(e, blobs, native::messages::kChrCodePointIsASurrogate);
+  rt.dollarRangeArity = addMessage(e, blobs, "$range() expects 3 arguments");
+  rt.rangeArity = addMessage(e, blobs, "range() expects between 1 and 2 arguments");
+  rt.rangeBounds = addMessage(e, blobs, native::messages::kRangeBoundsMustBeIntegers);
+  rt.rangeStartPrefix = addStringMessage(e, blobs, "range() expects an integer start, got '");
+  rt.rangeEndPrefix = addStringMessage(e, blobs, "range() expects an integer end, got '");
   rt.padEndLarge = addMessage(e, blobs, "padEnd() result is too large");
   const bool usesUpper = chunkMentions(proto, "upper");
   const bool usesLower = chunkMentions(proto, "lower");
@@ -7603,12 +7734,12 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   // The type-name table also backs every string method's argument tail, so a
   // program that calls one of them emits it even without `type()`.
   const bool usesTypeTail =
-      usesCoreBuiltins || chunkMentions(proto, "contains") || chunkMentions(proto, "startsWith") ||
-      chunkMentions(proto, "endsWith") || chunkMentions(proto, "indexOf") ||
-      chunkMentions(proto, "repeat") || chunkMentions(proto, "substr") ||
-      chunkMentions(proto, "replace") || chunkMentions(proto, "replaceFirst") ||
-      chunkMentions(proto, "padStart") || chunkMentions(proto, "padEnd") ||
-      chunkMentions(proto, "split");
+      usesCoreBuiltins || globals.rangeSlot >= 0 || chunkMentions(proto, "contains") ||
+      chunkMentions(proto, "startsWith") || chunkMentions(proto, "endsWith") ||
+      chunkMentions(proto, "indexOf") || chunkMentions(proto, "repeat") ||
+      chunkMentions(proto, "substr") || chunkMentions(proto, "replace") ||
+      chunkMentions(proto, "replaceFirst") || chunkMentions(proto, "padStart") ||
+      chunkMentions(proto, "padEnd") || chunkMentions(proto, "split");
   if (usesTypeTail) {
     TypeNames typeNames;
     typeNames.table = {
@@ -7630,6 +7761,19 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
     emitLenBuiltin(e, rt, rt.lenBody, rt.lenArity);
     emitOrdBuiltin(e, rt, rt.ordBody, rt.ordArity, rt.ordSingleChar);
     chrMalloc = emitChrBuiltin(e, rt, rt.chrBody, rt.chrArity, rt.chrOutOfRange, rt.chrSurrogate);
+  }
+  // `$range` and `range` are the two ways a range value is built: the literal's
+  // hidden helper and the public constructor. Each is emitted only for a
+  // program that reads its name, so an image without one keeps its bytes.
+  std::size_t dollarRangeMalloc = 0;
+  std::size_t rangeMalloc = 0;
+  if (globals.dollarRangeSlot >= 0) {
+    dollarRangeMalloc =
+        emitDollarRangeBuiltin(e, rt, rt.dollarRangeBody, rt.dollarRangeArity, rt.rangeBounds);
+  }
+  if (globals.rangeSlot >= 0) {
+    rangeMalloc = emitRangeBuiltin(e, rt, rt.rangeBody, rt.rangeArity, rt.rangeStartPrefix,
+                                   rt.rangeEndPrefix);
   }
 
   const Encoder::Label program = e.newLabel();
@@ -7690,6 +7834,10 @@ Arm64Image lowerArm64Program(const Bytecode& proto) {
   if (usesLower) externals.push_back(ExternalRef{lowerMalloc, "malloc", true, RelocKind::Branch26});
   if (usesCoreBuiltins)
     externals.push_back(ExternalRef{chrMalloc, "malloc", true, RelocKind::Branch26});
+  if (globals.dollarRangeSlot >= 0)
+    externals.push_back(ExternalRef{dollarRangeMalloc, "malloc", true, RelocKind::Branch26});
+  if (globals.rangeSlot >= 0)
+    externals.push_back(ExternalRef{rangeMalloc, "malloc", true, RelocKind::Branch26});
   externals.insert(externals.end(), externThunkRefs.begin(), externThunkRefs.end());
   image.externals = std::move(externals);
   return image;
